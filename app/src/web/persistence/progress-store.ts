@@ -1,6 +1,6 @@
 // 回答の途中保存（ブラウザの localStorage）。キー `oshiete:v1:<アンケート id>`、値 `{hash, state, last, started, fromReview}`。
 // ここが、localStorage の Fault（使えない・書けない・壊れている）を受け止める所。使えなければ、メモリだけで動く（画面が、警告を出す）。
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import type { Answer, AnswerSheet, SurveyId } from '../../shared';
 import { answersSchema, sheetSchema } from './sheet-schema';
 
@@ -36,11 +36,11 @@ export interface ProgressStore {
 }
 
 const stored = z.object({
-  hash: z.string().optional(),
+  hash: z.optional(z.string()),
   state: sheetSchema,
-  last: z.string().nullable().optional(),
-  started: z.boolean().optional(),
-  sent: answersSchema.optional(),
+  last: z.optional(z.nullable(z.string())),
+  started: z.optional(z.boolean()),
+  sent: z.optional(answersSchema),
 });
 
 const keyOf = (surveyId: SurveyId): string => `oshiete:v1:${surveyId}`;

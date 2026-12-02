@@ -1,6 +1,6 @@
 // AI モード：サーバー（`{api}/…`）との通信。fetch・EventSource の Fault（つながらない・切れる）は、ここで受け止めて、Result・コールバックにする。
 // 応答は、境界で parse して、型つきの値にする（定義は shared の parseSurvey、回答は sheetSchema）。
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import {
   type AnswerSheet,
   asSurveyHash,
@@ -105,48 +105,55 @@ export interface SessionApi {
   connect(events: LiveEvents): { close(): void };
 }
 
-const questionId = z.string().transform((raw, ctx) => {
-  const parsed = parseQuestionId(raw);
-  if (parsed.ok) return parsed.value;
-  ctx.addIssue({ code: 'custom', message: String(parsed.errors) });
-  return z.NEVER;
-});
+const questionId = z.pipe(
+  z.string(),
+  z.transform((raw, ctx) => {
+    const parsed = parseQuestionId(raw);
+    if (parsed.ok) return parsed.value;
+    ctx.issues.push({ code: 'custom', message: String(parsed.errors), input: raw });
+    return z.NEVER;
+  }),
+);
 
 const meta = z.object({
-  closed: z.boolean().catch(false),
-  closeMessage: z.string().catch(''),
-  round: z.number().catch(1),
-  waiting: z.boolean().catch(false),
-  pendingMore: z.object({ question: questionId, count: z.number() }).nullable().catch(null),
-  notice: z.string().nullable().catch(null),
-  messages: z
-    .array(
+  closed: z.catch(z.boolean(), false),
+  closeMessage: z.catch(z.string(), ''),
+  round: z.catch(z.number(), 1),
+  waiting: z.catch(z.boolean(), false),
+  pendingMore: z.catch(z.nullable(z.object({ question: questionId, count: z.number() })), null),
+  notice: z.catch(z.nullable(z.string()), null),
+  messages: z.catch(
+    z.array(
       z.object({
-        id: z.union([z.string(), z.number()]).transform(String),
-        round: z.number().catch(1),
-        at: z.string().catch(''),
+        id: z.pipe(
+          z.union([z.string(), z.number()]),
+          z.transform((v) => String(v)),
+        ),
+        round: z.catch(z.number(), 1),
+        at: z.catch(z.string(), ''),
         body: z.string(),
       }),
-    )
-    .catch([]),
+    ),
+    [],
+  ),
 });
 
 const NO_META = meta.parse({});
 
 const stateResponse = z.object({
   survey: z.unknown(),
-  hash: z.string().optional(),
-  state: sheetSchema.catch(() => sheetSchema.parse({})),
-  meta: meta.catch(NO_META),
+  hash: z.optional(z.string()),
+  state: z.catch(sheetSchema, () => sheetSchema.parse({})),
+  meta: z.catch(meta, NO_META),
 });
 
 const surveyEvent = z.object({
   survey: z.unknown(),
-  hash: z.string().optional(),
-  meta: meta.optional(),
+  hash: z.optional(z.string()),
+  meta: z.optional(meta),
 });
 
-const closedEvent = z.object({ message: z.string().catch('') });
+const closedEvent = z.object({ message: z.catch(z.string(), '') });
 
 const JSON_HEADERS = { 'content-type': 'application/json' } as const;
 const RECONNECT_MS = 3000;

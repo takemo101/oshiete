@@ -105,6 +105,19 @@ describe('encodeCsv', () => {
       ]),
     ).toBe('\ufeffa,"b,c"\r\n"d""e","f\ng"\r\n');
   });
+
+  test("数式に見えるセルは、`'` を付けて無害化する（表計算で実行されない）。数・電話番号の形は、そのまま", () => {
+    const cell = (s: string) =>
+      encodeCsv([[s]])
+        .slice(1)
+        .trimEnd();
+    for (const danger of ['=HYPERLINK("http://x","y")', '@SUM(A1)', '+cmd|calc', '-cmd|calc', '\tx', '=1+1']) {
+      expect(cell(danger).replace(/^"/, '').startsWith("'")).toBe(true);
+    }
+    for (const safe of ['-5', '-3.2', '+81 3-1234-5678', '+81(3)1234', '普通の文', 'a=b']) {
+      expect(cell(safe)).toBe(safe);
+    }
+  });
 });
 
 describe('followupDefinition', () => {

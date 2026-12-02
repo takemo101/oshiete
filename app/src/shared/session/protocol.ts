@@ -6,6 +6,7 @@ import { isObject } from '../json';
 import { fail, ok, type Result } from '../result';
 import { fitOpinions, isAnswerable, type Question, questionIndex, type Survey, stripForCustomer } from '../survey';
 import type { InputIssue } from './errors';
+import { MORE_COUNT_MAX, MORE_PROMPT_MAX } from './limits';
 import type { Reply, Session } from './session';
 
 /**
@@ -18,11 +19,6 @@ let zodMessages: z.core.$ZodErrorMap | undefined;
 export function setZodMessages(messages: z.core.$ZodErrorMap): void {
   zodMessages = messages;
 }
-
-/** 「別の案を見たい」で頼める数 */
-export const MORE_COUNT_MAX = 3;
-/** 「別の案を見たい」の、相手の指示の最大文字数 */
-export const MORE_PROMPT_MAX = 1000;
 
 /** zod の問題を、path つきの日本語に（未知のキーは、使えるキーを添える） */
 function issuesOf(

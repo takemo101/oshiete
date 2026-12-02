@@ -162,24 +162,18 @@
 
 行ごとの状態の根拠は [docs/verification.md](docs/verification.md) です（追記専用）。**次は、まだ確かめていません。合格にしません。**
 
-- Safari・Firefox・Windows・Linux。
-- 実際のタッチ操作（ピンのドラッグ・拡大のピンチ・サイドバーの取っ手）。
-- 実際のエージェントでの `/oshiete` の通し（7 つすべて）。`poll` の終了で再開すること。
-- `watch` を、実際のエージェントの Monitor などで使うこと。
-- 「送りました」→ `pull` の流れを、実際のエージェントで動かすこと。
+- **Firefox**（Playwright の Firefox は、この環境で起動できませんでした）と、本物の Safari。確かめたのは、Chrome と、Playwright の WebKit（Safari 相当のエンジン）です。Windows・Linux。
+- 実機のタッチ操作（CDP で作った指の動きでは、ピンのドラッグ・ピンチ・取っ手のドラッグが動くことを確かめました）。
+- 実際のエージェントでの `/oshiete` の通しは、**オフラインモードだけ**、Claude Code・pi・omp・opencode で確かめました（`check` が通るアンケートを作成）。**AI モードの通し**（`poll` の終了で再開する・`watch`・「送りました」→ `pull`）は、どのエージェントでも未確認です。grok・agy・codex では、実行していません。
 - メール添付をそのまま開いたときの保存の挙動。企業のポリシーで localStorage が制限される環境。
-- Excel で、書き出した CSV を開く確認。
-- `beforeunload` の確認ダイアログの実表示。`prefers-reduced-motion`。全コントロールの Tab 巡回。`warn`・`ok` の色のコントラスト。
-- opencode が、`~/.claude/skills/` や専用の場所のスキルを読むこと。
-- 同じ名前のスキルが複数あるときの扱い。版を上げたときの更新。
+- Excel・Numbers で、書き出した CSV を開くこと（RFC 4180 の解析での読み戻しと、数式として実行されない無害化は確かめました）。
+- `beforeunload` の確認ダイアログの、実際の表示（出る・出ない条件は確かめました）。
+- opencode が、`~/.claude/skills/` や専用の場所のスキルを読むこと（`.opencode/skills/` は確かめました）。
+- 同じ名前のスキルが複数あるときの扱い。
 
 ## 7. 未決事項
 
-- **終えたセッションの再開**：`close` のあとは読み取り専用で、再開できません（[closed](docs/design.md#ai-が終えたあとclosed)）。再開できる `close` を持つかは、決めていません。
-- **リリースの流れ**：タグ・GitHub Release・配布物は、まだ決めていません（[開発手順](docs/development.md#リリース)）。
-- **but（GitButler）の高度な操作**：積んだ PR（スタック）・衝突の解決・`but unapply` は、試していません（[開発手順](docs/development.md#gitgithubgitbutler)）。
-- **画面の軽量化**：`zod` を画面から外すと約 95KB 減る見込みです（測定値。未適用。[verification](docs/verification.md#2026-12-02移行後の確認typescriptreact-版)）。
-- **Safari・Firefox で `file://` の localStorage が使えるか**（[判断 4](docs/decisions.md#4-顧客環境の-file-での-localstorage--chrome-だけ確認他は保険で守る)）。
+いま、決まっていないことはありません（過去の未決は、§8 に決めた内容を書きました）。決める必要が出たら、ここに足します。
 
 ## 8. 利用者の判断
 
@@ -200,3 +194,8 @@
 | 2026-12-02 | 作業は、**mikan の Issue 進行と GitButler・PR**で進める（rikai と同じ運用） | [AGENTS.md](AGENTS.md#mikan-flow)・[開発手順](docs/development.md#mikan-の-issue-進行) |
 | 2026-12-02 | 対応するエージェントは、Claude Code・omp・pi・grok・agy・codex・opencode の 7 つ | [AGENTS.md](AGENTS.md#対応するエージェント) |
 | 2026-12-02 | GitHub（`takemo101/oshiete`）で**公開**した | [verification](docs/verification.md#2026-12-02github-を指定するインストールコマンド公開後) |
+| 2026-12-02 | **終えたセッションは、再開しない**。回答は読み取り専用で残し、続けたいときは、新しいセッション（`oshiete open`・`followup`）にする。AI は、相手が「終わり」と言ったときだけ `close` する | [判断 11](docs/decisions.md#11-終えたセッションは再開しない) |
+| 2026-12-02 | **コードの見直し**：規則は 1 か所・型で網羅・境界で分類 | [判断 12](docs/decisions.md#12-コードの見直し2026-12-02) |
+| 2026-12-02 | リリースは、**リポジトリが配布の本体**。版（`package.json`＝`plugin.json`）・タグ `vX.Y.Z`・GitHub Release（手動で入れる人のための zip つき） | [開発手順](docs/development.md#リリース) |
+| 2026-12-02 | Git は、変更ごとに branch → PR → 通常の merge（`--merge`）。`but` で試した結果と落とし穴は開発手順に記録 | [開発手順](docs/development.md#gitgithubgitbutler) |
+| 2026-12-02 | 画面から zod 本体を外す（`zod/mini`・shared の副作用なし）。app.html 639KB → 約 569KB | [verification](docs/verification.md#2026-12-02画面apphtmlから-zod-本体を外す) |

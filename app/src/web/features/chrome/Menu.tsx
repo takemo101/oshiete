@@ -15,6 +15,7 @@ export function Menu() {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   // 画面が変わったら、閉じる
   // biome-ignore lint/correctness/useExhaustiveDependencies: 画面の移動を合図に、閉じる
@@ -27,7 +28,10 @@ export function Menu() {
       if (!(e.target instanceof Node) || !wrap.current?.contains(e.target)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        trigger.current?.focus();
+      }
     };
     document.addEventListener('click', onPointer);
     document.addEventListener('keydown', onKey);
@@ -43,6 +47,8 @@ export function Menu() {
       role="menuitem"
       className={`menu-item ${cls}`}
       onClick={() => {
+        // 閉じる項目にフォーカスが残らないよう、先にボタンへ戻す（開いた確認・書き出しを閉じたとき、ここに戻る）
+        trigger.current?.focus();
         setOpen(false);
         run();
       }}
@@ -53,6 +59,7 @@ export function Menu() {
   return (
     <div className="menu-wrap" ref={wrap}>
       <button
+        ref={trigger}
         type="button"
         className="icon-btn menu-btn"
         aria-label="メニュー"

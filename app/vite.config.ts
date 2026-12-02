@@ -19,7 +19,11 @@ export default defineConfig({
     outDir: '../../../skills/oshiete/public',
     emptyOutDir: false, // mermaid.min.js など、別に置くファイルがある（scripts/build-web.ts が管理）
     chunkSizeWarningLimit: 2000,
-    rolldownOptions: { input: path.join(root, 'app.html') },
+    rolldownOptions: {
+      input: path.join(root, 'app.html'),
+      // shared は、import しただけでは、何も実行しない設計。画面が使わない部分（zod のスキーマを持つ session/protocol.ts など）を、バンドルから外す
+      treeshake: { moduleSideEffects: [{ test: /[\\/]src[\\/]shared[\\/]/, sideEffects: false }] },
+    },
   },
   server: { host: '127.0.0.1', port: 5173 },
 });

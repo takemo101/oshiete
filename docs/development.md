@@ -86,23 +86,54 @@ node skills/oshiete/oshiete.js --help
 
 ## Git・GitHub・GitButler
 
-基本のブランチは **`main`**（ローカルは、`master` から改名済み）。**GitButler（`but` 0.23）で進める**：target は `origin/main`。作業ツリー（HEAD）は、適用中のブランチの数で変わる：0 個なら `main`・1 個ならそのブランチ・**2 個以上を並行して適用したときだけ**、GitButler が管理する `gitbutler/workspace`（**手で動かさない**）。
+基本のブランチは **`main`**。リモートは GitHub の `takemo101/oshiete`（public。`main` は保護していない）。最初の 2 コミットは、利用者の依頼で、`main` に直接作った。**以降の変更は、専用の branch → PR → `main` へ merge** で行う。
 
-**現状（2026-12-02）**：リモートは GitHub の `takemo101/oshiete`（public）。最初のコミットは、利用者の依頼で、`main` に直接作り、push した（GitButler は通していない。`but setup`（target を `origin/main` にする手順）は、まだ試していない）。**以降の変更は、下の `but` の流れ（専用の branch → PR → `main` へ merge）で行う。**
+**GitButler（`but` 0.23）の流れ**（使い捨ての clone で確かめた：[verification.md](verification.md#2026-12-02gitbutlergithub-の流れ使い捨て-clone-で確認)）。`but setup` は要らない（target `origin/main` は設定済み）。
 
-- **Git の書込みは `but`**。raw Git の `add`・`commit`・`checkout`・`merge`・`rebase`・`push` で書き込まない（読取りは可）。変更は、専用の branch に `but commit -b <branch> -m <message> <ids…>`。`main` へ直接 commit しない。新しい branch は `but branch new <名前>`。
-- 変更の確認：`but diff`（未コミットの差分と ID）・`but status`（branch・commit の概観）。ID は、直前の出力からそのまま写す。
-- 同期：`but pull`（target の更新を、適用中のブランチに取り込む）。先に確認したいときは `but pull --check`。
-- **PR を merge したら、毎回、すぐに同期する**：`but pull` → `but status`（base が merge 後の `main`、統合された branch が消えている）。同期が済むまで、次の作業・PR を始めない。
-- PR：`but pr new <branch> -F <message-file>`（push を含む）。PR を依頼されたときだけ作る。PR の target・head・差分を確かめてから、`main` へ normal merge する。admin・force・保護の迂回・`but land` による PR 回避をしない。PR の説明に、変更の内容・確認した範囲・**確認していない範囲**を書く（[verification.md](verification.md) と整合）。
+```bash
+but branch new <b>                          # 変更ごとに 1 つ
+# …編集…
+but status --json | jq -r '.uncommittedChanges[]|"\(.cliId) \(.filePath)"'   # ID を確かめる（`but diff` でもよい）
+but commit -b <b> -m "docs: …" <ID…>
+but pr new <b> -F <message-file>            # push して PR を作る（1 行目が題）
+gh pr merge <N> --merge                     # merge。--delete-branch は付けない（下の「落とし穴」）
+gh api -X DELETE repos/takemo101/oshiete/git/refs/heads/<b>   # リモートの branch を消す
+but pull && but status                      # すぐ同期：merge 後の main が base、統合された branch は消える
+```
+
+- **HEAD の規則**：`main` で `but branch new` すると、HEAD はその branch（単一 branch）。2 つ目の branch を作るか `but apply` すると `gitbutler/workspace`（**手で動かさない**）。最後の 1 つを `but unapply` すると `main` に戻る。`gitbutler/workspace` を抜けるには `but teardown --checkout-to main`、戻るには `but switch --workspace`。
+- **commit の指定**：branch が 2 つ以上あるときは `-b <branch>` が必須（なければ「Unclear where to commit」）。ID は、直前の `but status` の出力から写す。
+- **PR の直し**：`but absorb`（先に `--dry-run`）→ `but push <b>`。push の「review synchronization failed」の警告は出るが、push 自体はできる。
+- **衝突**：`but apply` が、適用中の branch と衝突するときは断られる。`but pull` で衝突すると commit が `{conflicted}` になる。`but resolve conflicts` で一覧、`echo "<本文>" | but resolve apply <file>:<N> --commit <branch>` で解く（`--ours` は新しい base・`--theirs` は commit 側。この 2 つは試していない）。
+- **merge の方法**：merge commit・squash・rebase のどれでも、`but pull` は統合済みと判定する。このリポジトリは、**通常の merge（`--merge`）**。admin・force・保護の迂回・`but merge`（レビューを飛ばす）をしない。`but pr merge` というコマンドは、ない。
+- **落とし穴**
+  - `gh pr merge|close --delete-branch` は、**ローカルの git ref も消す**（GitButler の積み上げが壊れる）。使わない。
+  - **raw の `git commit`**：`gitbutler/workspace` 上でやると、以後 `but` が失敗する（`but teardown` で、その commit は取り消され、変更は残る）。`main` 上でやると、`but` が `main` を 1 つの branch として扱い、次の branch がその上に積まれる。`main` に commit しない。
+  - GitHub のネイティブの PR スタック（`but branch new -A`＋`but pr new`）は、`gh pr merge` が通らない（非同期 merge API が必要で、下位の PR も一緒に merge される）。**利用者が頼むまで、積んだ PR は作らない。**
+  - 空の branch は、commit するまで「(merged upstream)」と出る。
+- **エージェントのセッション**：コミットは、セッションの `commit` ヘルパー（eval の `commit.draft()`・`d.commit(...)`）で作る。HEAD が `gitbutler/workspace` のときは、先に `but teardown --checkout-to main` する。ヘルパーで作る場合の branch は、`git switch -c <branch>`（作るだけ）→ `commit` → `git push -u origin <branch>` → `gh pr create` → `gh pr merge <N> --merge`、でよい（`but` を通さない代わりに、`main` へ直接 commit しない規則は同じ）。
 - push・公開・リリース・認証は、利用者の依頼があるときだけ。**秘密・個人の情報（トークン・API キー・個人のパス・顧客の回答・サーバーの合言葉）をコミットしない**（コミットの前に確かめる）。`.oshiete/` は、`.oshiete/.gitignore` と、ルートの `.gitignore` で除かれる。
+- PR の説明に、変更の内容・確認した範囲・**確認していない範囲**を書く（[verification.md](verification.md) と整合）。PR の target・head・差分を確かめてから merge する。
 - コミットの作者は、リポジトリの設定（`user.name`・`user.email`）のまま。
 - コミットの粒度：利用者に見える一つの変更（実装・文書）を、まとめて 1 commit。無関係な変更を混ぜない。メッセージは、何を・なぜ変えたかを 1 行目に短く（`feat:`・`fix:`・`docs:`・`chore:`）。
-- 積んだ PR（スタック）・衝突の解決（`but resolve`）・`but unapply` は、**まだ試していない**。必要になったら、`but --help` で確かめてから、この節に書く。
 
 ## リリース
 
-タグ・GitHub Release・配布物は、まだ決めていない。いまの配布は、リポジトリの clone と `install.sh`（`~/.claude/skills/oshiete/` へのコピー）、プラグインとして入れる（`plugin.json`・`.claude-plugin/`・`.agents/plugins/marketplace.json`・`package.json` の `pi`。対応するエージェントは [AGENTS.md](../AGENTS.md#対応するエージェント)）。リリースは、利用者の依頼があるときだけ。
+配布の本体は、**リポジトリ**（プラグインとして入れる・clone して `install.sh`）。タグと GitHub Release は、版の目印と、手動で入れる人のための zip を出す。リリースは、利用者の依頼があるときだけ。
+
+1. **版を上げる**（下の「版」）：`package.json` と `plugin.json` の `version` を同じ値に。`pnpm build` → `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`。
+2. **PR → `main` へ merge**（上の流れ）。merge したら、`main` の最新を取り込む。
+3. **タグと Release**（`main` が merge 後の状態であること）：
+
+```bash
+X=0.3.1
+git tag -a v$X -m "oshiete $X" origin/main && git push origin v$X
+(cd skills && zip -qr ../oshiete-skill-$X.zip oshiete -x '*/node_modules/*')
+gh release create v$X oshiete-skill-$X.zip --title "oshiete $X" --notes-file <notes.md>   # notes：前のタグからの変更・確認した範囲・確認していない範囲
+rm oshiete-skill-$X.zip
+```
+
+プラグインの対応エージェントは [AGENTS.md](../AGENTS.md#対応するエージェント)。
 
 ### 版（プラグインの更新）
 

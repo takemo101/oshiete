@@ -1,6 +1,6 @@
 // 画面の好み（左の「質問の一覧」を開いておくか・幅・畳んだ節）。キー `oshiete:ui:v1`。書けなくても、困らない（その場で、開閉は効く）。
 // 古い記録（幅・畳んだ節のないもの）も読める：足したキーは、無ければ「なし」（既定）。
-import { z } from 'zod';
+import * as z from 'zod/mini';
 
 export interface UiPreferences {
   /** 広い画面で、左の質問の一覧を、開いておく（既定：開く） */
@@ -23,10 +23,10 @@ export const OUTLINE_WIDTH = { default: 260, min: 200, max: 480 } as const;
 
 const KEY = 'oshiete:ui:v1';
 const stored = z.object({
-  outlineOpen: z.boolean().catch(true),
-  outlineWidth: z.number().min(OUTLINE_WIDTH.min).max(OUTLINE_WIDTH.max).optional().catch(undefined),
-  collapsedSections: z.record(z.string(), z.array(z.string())).optional().catch(undefined),
-  dismissedMessages: z.record(z.string(), z.string()).catch({}),
+  outlineOpen: z.catch(z.boolean(), true),
+  outlineWidth: z.catch(z.optional(z.number().check(z.gte(OUTLINE_WIDTH.min), z.lte(OUTLINE_WIDTH.max))), undefined),
+  collapsedSections: z.catch(z.optional(z.record(z.string(), z.array(z.string()))), undefined),
+  dismissedMessages: z.catch(z.record(z.string(), z.string()), {}),
 });
 
 export const DEFAULT_PREFERENCES: UiPreferences = { outlineOpen: true, dismissedMessages: {} };
