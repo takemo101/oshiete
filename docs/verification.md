@@ -108,3 +108,18 @@
 - 完了画面の「回答を見る」→ 読み取り専用の確認画面（「直す」・完了・送信なし）。左の一覧から行へ飛べる。ベルと書き出しも使える。読み込み直しても同じ。
 - 実サーバーで `close` したデモのセッションを、実ブラウザ（Chrome）で開いて確認した（「直す」ボタン 0 個、コンソールエラー 0）。vitest・e2e（`live.spec.ts` の closed の流れ）を通過。全体：`pnpm test` 526 件・`pnpm test:e2e` 55 件。
 - 未確認：Chrome 以外のブラウザ。実際の操作での使い心地。
+
+### 2026-12-02：GitHub を指定するインストールコマンド（公開後）
+
+`takemo101/oshiete`（public・`main` = `d9aa8c9`）を、README のコマンドのまま、一時の `HOME` で実行した（`~/.claude`・`~/.codex`・`~/.pi`・`~/.grok`・`~/.gemini` には書いていない。実行後に、存在しないことを確かめた）。
+
+| エージェント | 実行したコマンド | 結果 |
+|---|---|---|
+| Claude Code | `claude plugin marketplace add takemo101/oshiete` → `claude plugin install oshiete@oshiete` → `list` | 入って有効（版は git のコミット `d9aa8c99acd5`） |
+| omp | `omp plugin marketplace add takemo101/oshiete` → `omp plugin install oshiete@oshiete` → `list` | 入った（0.3.0） |
+| pi | `pi install git:github.com/takemo101/oshiete` → `pi list` | 入った |
+| grok | `grok plugin install takemo101/oshiete --trust` → `list` | 入った |
+| codex | `codex plugin marketplace add takemo101/oshiete` → `codex plugin add oshiete@oshiete` → `list` | `installed, enabled`（0.3.0） |
+| agy | `git clone` → `agy plugin install ./oshiete`（`list`） | 入って有効（0.3.0。スキル 1 つ） |
+
+確認していない範囲：6 つのエージェントで `/oshiete` を実際に動かすこと（モデルを使う実行は、していない）。opencode（プラグインの仕組みがない。`~/.claude/skills/` に置く方法）。

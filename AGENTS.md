@@ -1,22 +1,23 @@
 # oshiete 開発規約
 
 oshiete は、顧客・利用者に聞きたいことを選択式のアンケート（単体 HTML／AI モード）にして渡し、回答（Markdown）を読んで考えるスキル（`/oshiete`）です。
-この規約は、同じ作者の [rikai](https://github.com/takemo101/rikai) の `AGENTS.md` から、このプロジェクトに必要なものを選んで書いた。**mikan の Issue 進行と GitButler・PR の運用は、rikai と同じ**にしている（利用者の判断：2026-12-02）。**SPEC.md・F-ID の運用は、引き継いでいない**（このプロジェクトには、まだ無い。`docs/design.md` が、契約の正本）。
+この規約は、同じ作者の [rikai](https://github.com/takemo101/rikai) の `AGENTS.md` から、このプロジェクトに必要なものを選んで書いた。**mikan の Issue 進行と GitButler・PR の運用は、rikai と同じ**にしている（利用者の判断：2026-12-02）。
 
 ## 文書の役割
 
 | 文書 | 役割 |
 |---|---|
+| [SPEC.md](SPEC.md) | **製品要件の入口**：位置づけ・用語・機能要件（F-ID と状態）・非機能要件・対象外・未決事項・利用者の判断。技術の詳細は持たない |
 | [README.md](README.md) | 利用者向けの概要と使い方。本書は作業規約であり、製品仕様の複製ではない |
 | [docs/development.md](docs/development.md) | **開発手順**：実行・検証の入口・変更の進め方・**mikan の Issue 進行**・**Git・GitButler・PR**・リリース |
-| [docs/design.md](docs/design.md) | **契約**：2 つのモード・ファイル形式（定義・回答ファイル）・shared の公開 API・AI モードの HTTP/CLI・compare。ここが仕様の正本 |
+| [docs/design.md](docs/design.md) | **契約**：2 つのモード・ファイル形式（定義・回答ファイル）・shared の公開 API・AI モードの HTTP/CLI・compare。ここが技術の契約の正本（要件は SPEC.md） |
 | [docs/design-principles.md](docs/design-principles.md) | **設計原則**（okite-ai を参考に、採用・不採用を選んだ）と、用語（ユビキタス言語） |
 | [docs/decisions.md](docs/decisions.md) | 判断の記録（なぜそうしたか・採らなかった案） |
 | [docs/verification.md](docs/verification.md) | 検証の記録（追記専用） |
 | [skills/oshiete/SKILL.md](skills/oshiete/SKILL.md) と `references/` | エージェントが `/oshiete` で読む手順。**コードの一部**（下の「進め方」） |
 
-- 作業の前に、依頼に関係する `docs/design.md` の節と、`docs/design-principles.md` の該当の節を読む。
-- 仕様に影響する判断は、利用者の判断を反映して、`docs/design.md` を更新する。別の引き継ぎ書は、作らない。過去の案・試作を、現在の仕様や検証済みの事実として扱わない。
+- 作業の前に、要件は [SPEC.md](SPEC.md)、契約は依頼に関係する `docs/design.md` の節、そして、`docs/design-principles.md` の該当の節を読む。
+- **要件は SPEC.md に置く。他の設計文書へ移さない。** 振る舞いを変えたら、SPEC.md の該当の行（と状態）と `docs/design.md` を、同じ変更で直す。**F-ID は再利用しない**（削除・統合しても、番号は残す）。仕様に影響する判断は、利用者の判断を反映して、SPEC.md §8 と `docs/design.md` に残す。別の引き継ぎ書は、作らない。過去の案・試作を、現在の仕様や検証済みの事実として扱わない。
 - 文書を追加・移動・削除するときは、`docs/README.md` の索引と、参照元のリンクを直す。存在しない文書へ案内しない。
 
 ## 書く場所は 1 か所

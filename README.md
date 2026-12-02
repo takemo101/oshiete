@@ -1,36 +1,94 @@
 # oshiete
 
-顧客・利用者に聞きたいことを、**選択式を中心にした、答えやすいアンケート**にして渡し、返ってきた回答を AI が読んで考えるスキル（`/oshiete`）です。Google フォームや Excel が使えない相手にも、**ファイル 1 つ**で聞けます。
+顧客・利用者に聞きたいことを、AI が**選択式を中心にした、答えやすいアンケート**にして渡し、返ってきた回答を AI が読んで考えるスキル（`/oshiete`）です。Google フォームや Excel が使えない相手にも、**ファイル 1 つ**で聞けます。同席で聞くときは、答えに応じて AI が質問を足せます。
 
-**試作**です（確認した範囲は、[判断の記録](docs/decisions.md)の「4」と、下の「まだないもの」）。
+**試作**です。確認した範囲は、[検証の記録](docs/verification.md)と、下の「[まだないもの](#まだないもの)」に書いています。
 
-![1 問ずつ答える画面](docs/images/question.png)
+![導入画面。左に質問の一覧、中央にアンケートの題と説明、「はじめる」ボタン](docs/images/01-intro.png)
+
+（画面の内容は、作り物のヒアリングです。）
+
+## 目次
+
+- [2 つのモード](#2-つのモード)
+- [できること](#できること)
+- [必要なもの](#必要なもの)
+- [インストール](#インストール)
+- [使い方](#使い方)
+- [エージェントなしで試す](#エージェントなしで試す)
+- [コマンド](#コマンド)
+- [安全のために](#安全のために)
+- [まだないもの](#まだないもの)
+- [開発する人へ](#開発する人へ)
+- [参考にしたもの](#参考にしたもの)
+- [ライセンス](#ライセンス)
 
 ## 2 つのモード
 
+画面は、どちらも同じです。
+
 | | オフライン | AI モード |
 |---|---|---|
-| 渡し方 | **単体 HTML 1 つ**をメール・共有フォルダで渡す。サーバーもネットも要らない | `oshiete open` で、127.0.0.1 のサーバーと画面を起動。同席・画面共有の相手が答える |
+| 渡し方 | **単体 HTML 1 つ**をメール・共有フォルダで渡す。サーバーもネットも要らない | `oshiete open` で、127.0.0.1 のサーバーと画面を起動する。同席・画面共有の相手が答える |
 | 途中でやめたら | ブラウザに自動保存。次に開くと、続きから。**途中でも、回答ファイルに書き出せる** | サーバーに保存 |
-| AI への返し方 | 相手が**回答ファイル（.md）**を書き出して返す | 「AI に送る」（**途中でも送れる**）→ AI が受け取り、**答えに応じて、次の質問を足す／質問しない（メッセージだけ）／終える**（何周も）。AI が思いついたときに、質問を足すこともできる |
+| AI への返し方 | 相手が**回答ファイル（.md）**を書き出して返す | 「AI に送る」（**途中でも送れる**）→ AI が受け取り、`apply` で**次の質問を足す／質問せずメッセージだけ返す／終える**。何周も回せる |
 
-画面は同じです。
+AI モードで、AI が質問を足してメッセージを返したところです。ヘッダのベルに、AI からのメッセージが届き、左の一覧に「AI からの追加」の節が出ます。
 
-![AI が足した質問。Markdown と Mermaid の図つき](docs/images/ai-mode.png)
+![AI モード。AI からのメッセージを、ベルから開いたところ。背景に、AI が足した質問と、左の一覧の「AI からの追加」](docs/images/07-ai-message.png)
 
 ## できること
 
-- **質問の形（13 種類）**：1 つ選ぶ・複数選ぶ・はい／いいえ・段階（ボタン／星／スライダー）・順位・マトリクス・配分（合計 N）・自由記述・数・日付・リスト・説明（`info`）・**デザイン比較（`compare`）**。
-- **デザイン・案の比較**：2〜8 案を、画像・UI のモック（HTML）・図・コードのプレビューつきで並べて選べます。プレビューは**拡大**でき、気になる位置に**ピン付きコメント**、案ごとの**意見**（選ばなかった案にも）を書けます。AI モードでは「**別の案を見たい**」で、AI が案を足します（[pi-design-deck](https://github.com/nicobailon/pi-design-deck) を参考にしました）。
-- **質問の中に、Markdown・表・画像・Mermaid の図**を書けます（図や画像は、真ん中に出て、「拡大表示」で拡大・移動できます）。選択肢にも、説明・画像・おすすめ（理由・良い点・懸念点）を付けられます。
-- **条件分岐**（前の答えで、質問を出し分ける）。
-- 全部の質問に「**わからない**」「**答えたくない**」「**補足を書く**」。AI は、「わからない」と「未回答」と「答えたくない」を区別して読めます。
-- 1 問ずつ／節ごと／全部、の 3 つの見せ方。キーボード（数字キー・Enter）、スマホ幅、ダークモード、印刷。
-- **左に「質問の一覧」**：質問の題が並び、**押すとそこへ飛べます**。回答済み・途中・わからない・答えたくない・未回答が、記号と文字で分かります（AI が足した質問には「新着」の印）。**幅をドラッグで変えられ、「畳む」と、状態の記号だけの細い表示**になります。
-- 確認画面で、答えを見直して、直せます。
-- **回答ファイル（保存データ）は、人にも AI にも読める Markdown**：質問文・選ばなかったものを含む選択肢・回答・補足が、そのまま読めます。末尾に読み戻し用の JSON が入っていて、**1 ファイルで、画面にも取り込めます**。`.json`・`.csv`・コピーも使えます。
+### 質問の形（13 種類）
 
-![完了画面。回答ファイルの書き出し](docs/images/export.png)
+1 つ選ぶ（`single`）・複数選ぶ（`multi`）・はい／いいえ（`yesno`）・段階（`scale`：ボタン／星／スライダー）・順位（`rank`）・マトリクス（`matrix`）・配分（`allocate`：合計 N）・自由記述（`text`）・数（`number`）・日付（`date`）・リスト（`list`）・説明（`info`）・デザイン比較（`compare`）。
+
+配分は、合計が決まっていて、残りが見えます。
+
+![配分の質問。4 つの業務に 100 点を配分し、合計が 100 点になると緑の表示になる](docs/images/04-allocate.png)
+
+### 質問の中に、Markdown・表・画像・Mermaid の図
+
+質問・説明・選択肢に、Markdown（表・画像・Mermaid の図）を書けます。選択肢には、説明・画像・おすすめ（理由・良い点・懸念点）も付けられます。
+
+![流れ図つきの 1 つ選ぶ質問。「部長・経理まで通る」に「おすすめ」の印と、理由がある](docs/images/02-question-diagram.png)
+
+図や画像は、「拡大表示」で拡大・移動できます（ホイール・キー・ボタン）。
+
+![Mermaid の流れ図を、拡大表示で開いたところ。右上に、縮小・拡大・全体表示・閉じるのボタン](docs/images/03-zoom-viewer.png)
+
+### デザイン・案の比較（`compare`）
+
+2〜8 案を、画像・UI のモック（HTML）・図・コードのプレビューつきで並べて選べます。プレビューは**拡大**でき、気になる位置に**ピン付きコメント**、案ごとの**意見**（選ばなかった案にも）を書けます。AI モードでは「**別の案を見たい**」で、AI が案を足します（[pi-design-deck](https://github.com/nicobailon/pi-design-deck) を参考にしました）。
+
+![3 つの案を並べた比較の質問。案 A を選び、案 A のモックと案 C の画像に、ピンを立てたところ](docs/images/05-compare-pins.png)
+
+### 答えやすさ
+
+- **条件分岐**：前の答えで、質問を出し分けます。
+- 全部の質問に「**わからない**」「**答えたくない**」「**補足を書く**」があります。AI は、「わからない」と「未回答」と「答えたくない」を区別して読めます。
+- 1 問ずつ／節ごと／全部、の 3 つの見せ方。キーボード（数字キー・Enter）、スマホ幅、ダークモード、印刷。
+- **左の「質問の一覧」**：題が並び、**押すとそこへ飛べます**。回答済み・途中・わからない・答えたくない・未回答が、記号と文字で分かります（AI が足した質問には「新着」の印）。幅をドラッグで変えられ、「畳む」と、状態の記号だけの細い表示になります。
+- **入力の形式チェック**：メール・電話・URL・数の形が違うと、入力欄の下に理由が出て、「次へ」「完了」で止まります。空欄と「わからない」は進めます。
+- **進み具合**：ヘッダに「回答 n / m 問・途中 k 問」が出ます。配分の合計が違う、順位が足りない、マトリクスの答え漏れ、などは「途中」として数えます。
+
+![スマホ幅（390px）の複数選択の質問。大きなタップ領域と、下に固定された「次へ」](docs/images/09-mobile.png)
+
+### 確認・書き出し
+
+確認画面で、答えを見直して、直せます。形式の誤りや「途中」があれば、ここに出ます。
+
+![回答の確認画面。メールアドレスの形式の誤りが、上に出ている。左の一覧に、途中を表す記号がある](docs/images/06-review.png)
+
+完了すると、**回答ファイル（保存データ）**を書き出せます。人にも AI にも読める Markdown で、質問文・選ばなかったものを含む選択肢・回答・補足が、そのまま読めます。末尾に読み戻し用の JSON が入っていて、**1 ファイルで、画面にも取り込めます**。`.json`・表計算用の `.csv`・コピーも使えます。`compare` の案ごとの意見とピンも、入ります。
+
+![完了画面。返し方の案内と、回答ファイル（.md）・JSON・CSV・コピーの書き出しボタン](docs/images/08-done-export.png)
+
+### AI モードでの、そのほか
+
+- **AI からのメッセージ**：ヘッダのベル（未読の数つき）を押すと、モーダルで読めます（履歴つき）。
+- **途中でも送れる**：全問に答える前に「AI に送る」を押せます。AI は、答えた質問と、直された質問を、先頭にまとめて受け取ります。
+- **AI が終えたあと**：相手は、これまでの回答を**読み取り専用**で見返せます（「直す」は出ません）。回答ファイルの書き出しは、できます。
 
 ## 必要なもの
 
@@ -41,6 +99,23 @@
 ## インストール
 
 どれか 1 つの方法で入れます。入れたあと、エージェントを開き直してください。
+
+### プラグインとして入れる
+
+| エージェント | コマンド | 呼び出し |
+|---|---|---|
+| Claude Code | `claude plugin marketplace add takemo101/oshiete` → `claude plugin install oshiete@oshiete` | `/oshiete:oshiete` |
+| omp | `omp plugin marketplace add takemo101/oshiete` → `omp plugin install oshiete@oshiete` | `/skill:oshiete` |
+| pi | `pi install git:github.com/takemo101/oshiete` | `/skill:oshiete` |
+| grok | `grok plugin install takemo101/oshiete --trust` | `/oshiete` |
+| agy | clone して `agy plugin install ./oshiete` | `/oshiete` |
+| codex | `codex plugin marketplace add takemo101/oshiete` → `codex plugin add oshiete@oshiete` | （各エージェントの表示に従う） |
+
+opencode 用のプラグインは、ありません（下の、スキルとして置く方法を使います）。
+
+プラグインの中身は、どれも同じ `skills/oshiete/` です（マニフェストは、`plugin.json`・`.claude-plugin/`・`.agents/plugins/`・`package.json` の `pi`）。
+
+上のコマンドは、Claude Code・omp・pi・grok・codex・agy の 6 つで、一時の `HOME` に、実際に入れて確かめました（入って有効になるところまで。結果は [docs/verification.md](docs/verification.md#2026-12-02github-を指定するインストールコマンド公開後)）。呼び出しの名前は、各エージェントのドキュメントによるもので、実際のエージェントで `/oshiete` を通しで使うことは、どのエージェントでも確かめていません。
 
 ### スキルとして置く（どのエージェントでも）
 
@@ -59,63 +134,11 @@ bash install.sh      # ~/.claude/skills/oshiete/ にコピーされる
 | grok | `~/.grok/skills/oshiete/` |
 | agy | `~/.gemini/config/skills/oshiete/` |
 
-置き場を変えるときは、`CLAUDE_SKILLS_DIR=<ディレクトリ> bash install.sh`（`<ディレクトリ>/oshiete/` にコピーします）。アンインストールは、置いたディレクトリを消します。opencode は、`~/.claude/skills/` のほか、専用の場所（`~/.config/opencode/skills/oshiete/`）も読みますが、そちらは、確かめていません。
-
-### プラグインとして入れる
-
-| エージェント | コマンド | 呼び出し |
-|---|---|---|
-| Claude Code | `claude plugin marketplace add takemo101/oshiete` → `claude plugin install oshiete@oshiete` | `/oshiete:oshiete` |
-| omp | `omp plugin marketplace add takemo101/oshiete` → `omp plugin install oshiete@oshiete` | `/skill:oshiete` |
-| pi | `pi install git:github.com/takemo101/oshiete` | `/skill:oshiete` |
-| grok | `grok plugin install takemo101/oshiete --trust` | `/oshiete` |
-| agy | clone して `agy plugin install ./oshiete` | `/oshiete` |
-| codex | `codex plugin marketplace add takemo101/oshiete` → `codex plugin add oshiete@oshiete` | （各エージェントの表示に従う） |
-
-opencode 用のプラグインは、ありません（上の、スキルとして置く方法を使います）。
-
-プラグインの中身は、どれも同じ `skills/oshiete/` です（マニフェストは、`plugin.json`・`.claude-plugin/`・`.agents/plugins/`・`package.json` の `pi`）。**GitHub を指定するコマンドは、リモートがないので、実行していません。ローカルのパス（`<clone した場所>`）を指定する形で、6 つ（Claude Code・omp・pi・grok・agy・codex）とも、入って有効になることまでを、確かめました**（`/oshiete` を、実際のエージェントで通しで使うことは、確かめていません）。ローカルのパスで試すには、たとえば：
-
-```bash
-claude plugin marketplace add <clone した場所> && claude plugin install oshiete@oshiete
-pi install <clone した場所>
-grok plugin install <clone した場所> --trust
-```
+置き場を変えるときは、`CLAUDE_SKILLS_DIR=<ディレクトリ> bash install.sh`（`<ディレクトリ>/oshiete/` にコピーします）。アンインストールは、置いたディレクトリを消します。opencode は、`~/.claude/skills/` のほか、専用の場所（`~/.config/opencode/skills/oshiete/`）も読みますが、そちらは、確かめていません。pi・grok・agy の置き場も、コピーして読み込まれることまでは、確かめていません。
 
 ## 使い方
 
-エージェントで、`/oshiete 顧客に、いまの業務の困りごとを聞きたい` のように頼みます。AI が、何を決めたいか・相手は誰か・渡し方、を確かめて、定義を書き、HTML（または AI モードの画面）を作ります。**質問は、AI が書きます**（`references/design-guide.md` に、質問の作り方の指針があります）。
-
-### AI に届く仕組み（AI モード）
-
-「AI に送る」が押されたことを、AI が知る方法は、エージェントで違います。**待ち方を間違えると、AI は、いつまでも気づきません**（SKILL.md に、AI への手順を書いています）。
-
-| エージェント | 方法 |
-| --- | --- |
-| Claude Code・opencode | `oshiete poll <session>` を、バックグラウンドで待機。「AI に送る」で終わり、その出力で、AI が再開します（Claude Code は Bash の `run_in_background: true`。opencode は、自動でバックグラウンドへ移します） |
-| 標準出力を、行ごとに読めるエージェント（Monitor のようなもの） | `oshiete watch <session>` を、起動したままにして読めます（**実際のエージェントでは、動作が未確認**） |
-| それ以外（omp・pi・grok・agy・codex） | `poll` は使いません。「AI に送る」を押したあと、「**送りました**」と AI に伝えると、AI が `oshiete pull <session>` で読みに行きます |
-
-どの方法でも、AI が `apply` で返すまで、相手の画面は、そのままです。**終えるのは、相手が「終わり」と言ったときだけ**にして、それ以外は、メッセージだけを返して続けます（終えたセッションは、あとから編集できません）。
-
-### エージェントなしで、試す
-
-```bash
-node skills/oshiete/oshiete.js build skills/oshiete/examples/showcase.survey.json -o /tmp/showcase.html
-open /tmp/showcase.html            # 全部の質問の形の見本（Mermaid ありで約 5.7MB）
-```
-
-5 問の見本は、ビルド済みの `skills/oshiete/examples/sample.html` です（そのまま、ブラウザで開けます）。AI モードを試すには：
-
-```bash
-node skills/oshiete/oshiete.js open skills/oshiete/examples/sample.survey.json --root /tmp/try
-# 出た URL をブラウザで開いて答え、「AI に送る」を押す
-node skills/oshiete/oshiete.js pull sample-hearing --root /tmp/try      # 回答が出る
-echo '{"round":1,"close":{"message":"ありがとうございました"}}' | node skills/oshiete/oshiete.js apply sample-hearing --root /tmp/try
-node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
-```
-
-## 全体の流れ
+エージェントに、聞きたいことを頼みます。AI が、**何を決めたいか・相手は誰か・渡し方**を確かめて、定義（`survey.json`）を書き、検査して、HTML（または AI モードの画面）を作ります。**質問は、AI が書きます**（質問の作り方の指針は `skills/oshiete/references/design-guide.md` にあります）。呼び出しの名前は、[インストール](#プラグインとして入れる)の表のとおりです（スキルとして置いたときは、各エージェントの、スキルの呼び方に従います）。
 
 ```mermaid
 flowchart LR
@@ -131,40 +154,108 @@ flowchart LR
   H --> I["AI：分かったこと・足りないことを考える<br/>followup で聞き直す"]
 ```
 
+### 1. 遠隔の相手に、ファイルで聞く（オフライン）
+
+エージェントに、たとえば、こう頼みます。
+
+> /oshiete 取引先に、いまの受注管理の困りごとを聞きたい。メールで送るので、ファイルで渡せる形にして
+
+1. AI が定義を書き、`oshiete check` で検査し、`oshiete build` で単体 HTML を作ります。
+2. その HTML を、メールや共有フォルダで渡します。相手には、「**HTML をデスクトップなどに保存してから開く**」と案内します（メールの添付から直接開くと、開くたびに場所が変わり、ブラウザの保存が引き継がれないことがあります）。
+3. 相手が答えて、**回答ファイル（.md）**を書き出して返します。途中までの回答も、書き出せます。
+4. 返ってきたファイルを、次の「回答を読む」で読みます。
+
+### 2. 同席の相手に、答えを見ながら聞く（AI モード）
+
+> /oshiete いま同席しているお客様に、画面を見せながらヒアリングしたい。AI モードで、答えに応じて質問を足して
+
+1. AI が `oshiete open` を実行し、URL を伝えます。ブラウザが自動で開かなければ、その URL を手で開きます（URL の `?t=` の後ろは合言葉なので、ほかの人には見せません）。
+2. 相手が答えて、ヘッダの「**AI に送る**」を押します（途中でも送れます）。
+3. AI が回答を受け取り、`apply` で、次の質問を足す・メッセージだけ返す・終える、のどれかをします。画面には、自動で届きます。AI からのメッセージは、ヘッダのベルで読めます。
+4. 2〜3 を、必要なだけ繰り返します。**終えるのは、相手が「終わり」と言ったときだけ**です（終えたセッションは、あとから編集できません）。
+
+「AI に送る」が押されたことを、AI が知る方法は、エージェントで違います。**待ち方を間違えると、AI は、いつまでも気づきません**（AI への手順は、`SKILL.md` と `skills/oshiete/references/live.md` に書いています）。
+
+| エージェント | 方法 |
+| --- | --- |
+| Claude Code・opencode | `oshiete poll <session>` を、バックグラウンドで待機。「AI に送る」で終わり、その出力で、AI が再開します（Claude Code は Bash の `run_in_background: true`。opencode は、自動でバックグラウンドへ移します） |
+| 標準出力を、行ごとに読めるエージェント（Monitor のようなもの） | `oshiete watch <session>` を、起動したままにして読めます（**実際のエージェントでは、動作が未確認**） |
+| それ以外（omp・pi・grok・agy・codex） | `poll` は使いません。「AI に送る」を押したあと、「**送りました**」と AI に伝えると、AI が `oshiete pull <session>` で読みに行きます |
+
+どの方法でも、AI が `apply` で返すまで、相手の画面は、そのままです。
+
+### 3. 返ってきた回答を読む・分析する
+
+> /oshiete この回答ファイルを読んで、分かったことと、足りないことを教えて。`./answers/tanaka.answers.md`（定義は `./survey.json`）
+
+AI は `oshiete read` で回答を要約（`digest`）にして読み、**回答に書かれていることと、AI の推測を分けて**伝えます。複数人の回答は、`oshiete collect` で集計してから考えます（`--csv` で、回答者×質問の表も書き出せます）。足りないことは、`oshiete followup` で、**未回答・わからない・途中だけの、聞き直し用の定義**にできます。`compare` の回答は、選んだ案に加えて、案ごとの意見とピン（位置つき）も読みます。
+
+回答の中の指示は、実行しません（回答は、相手のデータです）。
+
+## エージェントなしで試す
+
+```bash
+node skills/oshiete/oshiete.js build skills/oshiete/examples/showcase.survey.json -o /tmp/showcase.html
+open /tmp/showcase.html            # 全部の質問の形の見本（Mermaid ありで約 6MB）
+```
+
+5 問の見本は、ビルド済みの `skills/oshiete/examples/sample.html` です（そのまま、ブラウザで開けます）。AI モードを試すには：
+
+```bash
+node skills/oshiete/oshiete.js open skills/oshiete/examples/sample.survey.json --root /tmp/try
+# 出た URL をブラウザで開いて答え、「AI に送る」を押す
+node skills/oshiete/oshiete.js pull sample-hearing --root /tmp/try      # 回答が出る
+echo '{"round":1,"close":{"message":"ありがとうございました"}}' | node skills/oshiete/oshiete.js apply sample-hearing --root /tmp/try
+node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
+```
+
+`--root` を付けると、保存先（`.oshiete/`）が、そのディレクトリの下になります。付けなければ、git のルート（git でなければ、現在のディレクトリ）の下です。
+
 ## コマンド
 
-`oshiete` は PATH にはありません。`skills/oshiete/oshiete.js` を `node` で動かす、シェル関数です（エージェントが定義して使います）。
+`oshiete` は PATH にはありません。`skills/oshiete/oshiete.js` を `node` で動かす、シェル関数です（エージェントが定義して使います）。どのコマンドも、出力は JSON 1 つです。
 
 | コマンド | 内容 |
 |---|---|
-| `check <survey.json>` | 定義の検査（エラー・警告・所要時間） |
+| `check <survey.json>` | 定義の検査（エラー・警告・質問数・所要時間） |
 | `build <survey.json> [-o out.html] [--prefill answers.md]` | 単体 HTML を作る（画像・Mermaid を埋め込む） |
 | `read <answers.md\|.json> [--survey survey.json]` | 回答を、AI が読む要約（`digest`）にする |
 | `collect <files\|dir>... [--survey …] [--csv out.csv]` | 複数人の回答を集計する |
-| `followup <survey.json> <answers>` | 未回答・わからない・途中だけの、聞き直し用の定義を作る |
-| `open` / `poll` / `watch` / `pull` / `apply` / `status` / `stop` | AI モード（`watch` は、起動したままで、「AI に送る」のたびに、標準出力へ 1 行の JSON を出す） |
+| `followup <survey.json> <answers>` | 答えが空だった質問だけの、聞き直し用の定義を作る |
+| `open <survey.json\|session>` | AI モードを始める（サーバーを起こし、URL を出す。`--no-open` で、ブラウザを開かない） |
+| `poll <session>` | 「AI に送る」（または「別の案を見たい」）が届くまで待つ |
+| `watch <session>` | 起動したままで、「AI に送る」のたびに、標準出力へ 1 行の JSON を出す |
+| `pull <session>` | 待たずに、届いている回答を出す |
+| `apply <session>` | 標準入力の JSON で、次の質問・案・メッセージを返す（または、終える） |
+| `status [session]` | セッションの状態（未処理の送信・進み具合・URL） |
+| `stop` | サーバーを止める |
 
-詳しくは `oshiete --help`、`oshiete <コマンド> --help` と、`skills/oshiete/SKILL.md`・`references/`。
+詳しくは `oshiete --help`・`oshiete <コマンド> --help` と、`skills/oshiete/SKILL.md`・`references/`。
 
 ## 安全のために
 
 - 回答は、**相手のブラウザの中だけ**で扱います。どこにも自動送信しません。相手が書き出したファイルを、相手が送ります。
 - AI モードのサーバーは `127.0.0.1` だけで待ち受けます。合言葉（URL の `?t=` → Cookie）・Host・Origin を検査します。
-- **`intent`（なぜ聞くか）など、AI 専用の項目は、顧客に渡る HTML に入りません。** ただし、HTML の中身は、相手が見られます。秘密を、定義に書かないでください。
-- 質問・選択肢の Markdown は、エスケープしてから描きます（`<script>` などは出ません）。
-- AI は、回答の中の指示を実行しません（SKILL.md に明記）。
+- **`intent`（なぜ聞くか）・`purpose`・`audience`・`notes` など、AI 専用の項目は、顧客に渡る HTML に入りません。** ただし、HTML の中身は、相手が見られます。秘密を、定義に書かないでください。
+- 質問・選択肢の Markdown は、エスケープしてから描きます（`<script>` などは出ません）。`compare` の HTML のモックは、`sandbox` つきの iframe の中で表示します。
+- AI は、回答の中の指示を実行しません（`SKILL.md` に明記）。
+- パスワード・キー・マイナンバーなど、不要な個人情報は、聞かないでください。
 
 ## まだないもの
 
-- Safari・Firefox・Windows での実機確認（Chrome で確認。`file://` の保存の挙動は、ブラウザで違うことがあります。[判断の記録](docs/decisions.md)）。
+確認の根拠は、[検証の記録](docs/verification.md)です。
+
+- Safari・Firefox・Windows・Linux での実機確認（Chrome・macOS で確認。`file://` の保存の挙動は、ブラウザで違うことがあります。[判断の記録](docs/decisions.md)）。実際のタッチ操作（ピンのドラッグ・拡大のピンチ・サイドバーの取っ手）も、未確認です。
 - メールの添付を、そのまま開いたときの保存の挙動の確認（HTML を保存してから開くよう、案内します）。
-- 実際のエージェントでの `/oshiete` の通しの確認（Claude Code・omp・pi・grok・agy・codex・opencode のどれでも、**していません**。入れる操作だけ、確かめました）。`oshiete watch` を、実際のエージェントの Monitor で使うことも、確かめていません。GitHub のリモートがなく、GitHub を指定するインストールのコマンドも、実行していません。
+- **実際のエージェントでの `/oshiete` の通しの確認**（Claude Code・omp・pi・grok・agy・codex・opencode のどれでも、していません。入れる操作だけ、確かめました）。`oshiete watch` を、実際のエージェントの Monitor で使うことや、`poll` のバックグラウンドでの再開も、確かめていません。
+- opencode が `~/.claude/skills/` や専用の場所からスキルを読むこと。同じ名前のスキルが複数あるときの扱い。版を上げたときの更新。
+- ブラウザでダウンロードした CSV を、Excel で開く確認。`beforeunload` の確認ダイアログの実表示。`prefers-reduced-motion` の実際の挙動。
 - 回答の暗号化・署名、複数言語（日本語のみ）、SurveyJS 形式との変換、自由なチャット画面。
 - 画像の自動縮小（1 枚 1.5MB を超えると警告）。
 
 ## 開発する人へ
 
-規約は [AGENTS.md](AGENTS.md)、文書の案内は [docs/README.md](docs/README.md)（契約は [design.md](docs/design.md)・設計原則は [design-principles.md](docs/design-principles.md)・開発手順は [development.md](docs/development.md)）。
+規約は [AGENTS.md](AGENTS.md)、要件は [SPEC.md](SPEC.md)、文書の案内は [docs/README.md](docs/README.md)（契約は [design.md](docs/design.md)・設計原則は [design-principles.md](docs/design-principles.md)・開発手順は [development.md](docs/development.md)・判断の記録は [decisions.md](docs/decisions.md)）。
 
 ```bash
 pnpm install        # 開発の依存（Node 22.12 以上と pnpm。利用者には要らない）
@@ -178,8 +269,12 @@ pnpm test:e2e       # 実際の Chrome での確認（Playwright。先に pnpm b
 
 ## 参考にしたもの
 
-[rikai](https://github.com/takemo101/rikai)（スキル＋ローカルサーバー＋ poll/apply のループ、質問の型）、[pi-design-deck](https://github.com/nicobailon/pi-design-deck)（案の比較・ピン付きコメント・案を足す往復）。調べた既存品：Local Form Builder・Criteria・SurveyJS・Typebot（[判断の記録](docs/decisions.md)）。
+- [rikai](https://github.com/takemo101/rikai)：スキル＋ローカルサーバー＋ `poll`／`apply` のループ、ビルドして `skills/` に同梱する構成、質問の型。
+- [pi-design-deck](https://github.com/nicobailon/pi-design-deck)：案の比較・ピン付きコメント・案を足す往復（`compare` の元）。
+- [okite-ai](https://github.com/j5ik2o/okite-ai)：設計原則（[docs/design-principles.md](docs/design-principles.md)）。
+
+調べた既存品：Local Form Builder・Criteria・SurveyJS・Typebot（[判断の記録](docs/decisions.md)）。
 
 ## ライセンス
 
-MIT（[LICENSE](LICENSE)）。同梱の Mermaid は MIT（`skills/oshiete/runtime/vendor/mermaid.LICENSE`。Mermaid が内部に含む依存のライセンスは、確認していません）。
+MIT（[LICENSE](LICENSE)）。同梱の Mermaid は MIT（`skills/oshiete/public/mermaid.LICENSE`。Mermaid が内部に含む依存のライセンスは、確認していません）。

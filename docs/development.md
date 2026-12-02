@@ -41,6 +41,8 @@ node skills/oshiete/oshiete.js --help
 
 ## 変更の進め方
 
+振る舞いを変えたら、[SPEC.md](../SPEC.md) の該当の行（F-ID・状態）を、同じ変更で直す（F-ID は再利用しない）。
+
 ### 質問の種類を足す
 
 1. `app/src/shared/survey/` に、種類のファイル（`QuestionKind`：parse・stateOf・textOf・clean・markdown）を足し、登録簿に並べる（足し忘れは型エラー）。
