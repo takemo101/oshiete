@@ -239,7 +239,7 @@ test.describe('showcase.survey.json', () => {
     ]) {
       await expect(page.getByRole('heading', { name: title })).toBeVisible();
     }
-    await expect(page.locator('.q')).toHaveCount(15); // 説明（info）と、条件で隠れた 1 問を除く
+    await expect(page.locator('.q')).toHaveCount(16); // 説明（info）と、条件で隠れた 1 問を除く
     expect(errors).toEqual([]);
   });
 });

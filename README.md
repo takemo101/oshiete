@@ -51,11 +51,17 @@ AI モードで、AI が質問を足してメッセージを返したところ�
 
 質問・説明・選択肢に、Markdown（表・画像・Mermaid の図）を書けます。選択肢には、説明・画像・おすすめ（理由・良い点・懸念点）も付けられます。
 
+- **draw.io の図**：業務フロー（スイムレーン）・シーケンス図・フローチャートを、` ```drawio ` に draw.io の XML を書いて描けます。ブラウザの中で SVG にするので、同梱物も通信も要りません（外部の draw.io には、つながりません）。書式は [references/drawio.md](skills/oshiete/references/drawio.md)。
+
 ![流れ図つきの 1 つ選ぶ質問。「部長・経理まで通る」に「おすすめ」の印と、理由がある](docs/images/02-question-diagram.png)
 
 図や画像は、「拡大表示」で拡大・移動できます（ホイール・キー・ボタン）。
 
 ![Mermaid の流れ図を、拡大表示で開いたところ。右上に、縮小・拡大・全体表示・閉じるのボタン](docs/images/03-zoom-viewer.png)
+
+draw.io の図（スイムレーンの業務フロー）も、同じように描けます。` ```drawio ` の中に、draw.io の XML を書きます（[書き方](skills/oshiete/references/drawio.md)）。
+
+![draw.io のスイムレーン図。営業と経理のレーンに、見積・承認・請求書の流れ](docs/images/10-drawio.png)
 
 ### デザイン・案の比較（`compare`）
 

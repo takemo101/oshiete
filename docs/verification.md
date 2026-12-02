@@ -193,3 +193,14 @@
 
 - `v0.3.1` の GitHub Release とタグを削除した（`gh release list` は 0 件・リモートのタグは 0 件）。タグ・Release は、今後も作らない（[開発手順](development.md#リリース)）。
 - `package.json`・`plugin.json` の `version` を `0.1.1` にした（`app/test/plugin.test.ts` が食い違いを検出）。
+
+### 2026-12-03：draw.io の図
+
+- 対象：` ```drawio `（draw.io の XML を、ブラウザの中で SVG にする。`app/src/web/markdown/drawio/`）。SPEC F42。rikai の描画を移した。
+- 環境：macOS・Chrome（Playwright の `channel: 'chrome'`）。
+- 操作と結果：
+  - 自動テスト：vitest で drawio の unit（モデル・経路・スタイル・文字・SVG・Markdown の中の描画）53 件、e2e（`app/e2e/drawio.spec.ts`）10 件が通った。内容は、スイムレーンとシーケンス図が SVG になり列の真ん中に出ること、「拡大表示」が窓の真ん中で開き、ホイール・ダブルクリック・Esc で操作できること、ライトとダークで文字 4.5:1・線 3:1 以上、外観を切り替えると色が描き直されること、圧縮された `<mxfile>` と複数ページ、壊れた XML と 500KB 超が理由とソースの文字で出ること、悪意のある XML（script・onerror・`javascript:`・外部の画像・スタイルの注入）が動かず通信もないこと、compare の `markdown` ブロックの図。全体：tsc・biome エラーなし、vitest 581 件、Playwright 65 件。
+  - 実際の Chrome で、手作りの XML 3 種（業務フローのスイムレーン・シーケンス図・分岐のフローチャート）を、ライト・ダーク・拡大表示で見た。直した不具合は 3 つ：`umlFrame` が中身を隠す（`frame` 図形を追加）、活性化の帯につながる線が斜め（水平につなぐ）、ダークで線のラベルの地の色が図形と違う（標準の地の色をそろえた）。
+  - ビルド後、`showcase` の drawio の質問を、実際のブラウザで開いて確かめた（スイムレーン・分岐・拡大ボタン。コンソールのエラー 0）。
+  - `app.html`：570,029 → 611,703 バイト（+41.7KB）。描画の本体は動的 import で、図のない定義では動かない。
+- 残る制約：XML は、**実際の draw.io アプリが書き出したものではなく**、書き出しに似せて手で書いた。本物の書き出しでの見え方（線の経路は、他の図形を避けない簡易ルーティング）は未確認。BPMN・AWS などの図形は四角で描く。インラインの Markdown（質問文・選択肢の説明）には、図は書けない。Safari・Firefox・実機のタッチは未確認。

@@ -53,6 +53,30 @@
           ]
         },
         {
+          "id": "drawio_flow",
+          "type": "single",
+          "title": "請求書は、どのレーンが作るのが良いですか？",
+          "description": "業務の流れを、**レーン（担当）ごと**に描けます（draw.io の図。`drawio` のコードブロック）。右上の「拡大表示」で、大きく見られます。\n\n```drawio\n<mxGraphModel><root><mxCell id='0'/><mxCell id='1' parent='0'/>\n<mxCell id='sales' value='営業' style='swimlane;html=1;startSize=20;horizontal=0;fillColor=#dae8fc;strokeColor=#6c8ebf;' vertex='1' parent='1'><mxGeometry x='0' y='0' width='480' height='110' as='geometry'/></mxCell>\n<mxCell id='acct' value='経理' style='swimlane;html=1;startSize=20;horizontal=0;fillColor=#d5e8d4;strokeColor=#82b366;' vertex='1' parent='1'><mxGeometry x='0' y='110' width='480' height='110' as='geometry'/></mxCell>\n<mxCell id='a' value='見積を&lt;br&gt;出す' style='rounded=1;whiteSpace=wrap;html=1;' vertex='1' parent='sales'><mxGeometry x='40' y='28' width='110' height='55' as='geometry'/></mxCell>\n<mxCell id='b' value='承認' style='rhombus;whiteSpace=wrap;html=1;' vertex='1' parent='sales'><mxGeometry x='215' y='22' width='90' height='66' as='geometry'/></mxCell>\n<mxCell id='c' value='請求書を&lt;br&gt;作る' style='rounded=1;whiteSpace=wrap;html=1;' vertex='1' parent='acct'><mxGeometry x='330' y='28' width='110' height='55' as='geometry'/></mxCell>\n<mxCell id='e1' style='edgeStyle=orthogonalEdgeStyle;html=1;' edge='1' parent='1' source='a' target='b'><mxGeometry relative='1' as='geometry'/></mxCell>\n<mxCell id='e2' value='はい' style='edgeStyle=orthogonalEdgeStyle;html=1;exitX=1;exitY=0.5;entryX=0.5;entryY=0;' edge='1' parent='1' source='b' target='c'><mxGeometry relative='1' as='geometry'/></mxCell>\n</root></mxGraphModel>\n```",
+          "options": [
+            {
+              "id": "sales",
+              "label": "営業が作る",
+              "description": "見積から、そのまま続けて"
+            },
+            {
+              "id": "acct",
+              "label": "経理が作る",
+              "description": "承認のあと、経理へ渡して"
+            },
+            {
+              "id": "other",
+              "label": "その他",
+              "other": true
+            }
+          ],
+          "intent": "draw.io の図（スイムレーン）の見本。担当の分け方の希望を聞く"
+        },
+        {
           "id": "ok",
           "type": "yesno",
           "title": "申請の状況を、メールで知らせる仕組みは必要ですか？"
