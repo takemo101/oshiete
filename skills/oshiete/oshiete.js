@@ -3294,7 +3294,12 @@ var streamSSE = (c, cb, onError) => {
 };
 
 // src/shared/answers/csv.ts
-var csvCell = (s) => /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+var FORMULA_START = /^(?:[=@\t\r]|\+(?![\d\s().-]+$)|-(?!\d+(?:\.\d+)?$))/;
+var neutralize = (s) => FORMULA_START.test(s) ? `'${s}` : s;
+var csvCell = (raw2) => {
+  const s = neutralize(raw2);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
 var encodeCsv = (rows) => `\uFEFF${rows.map((r) => r.map(csvCell).join(",")).join("\r\n")}\r
 `;
 
@@ -5389,6 +5394,10 @@ function buildMoreDigest(input2) {
     ...problemLines(problems)
   ]);
 }
+
+// src/shared/session/limits.ts
+var MORE_COUNT_MAX = 3;
+var MORE_PROMPT_MAX = 1e3;
 
 // src/shared/session/memory.ts
 var KeyedMutex = class {
@@ -25185,8 +25194,6 @@ var zodMessages;
 function setZodMessages(messages) {
   zodMessages = messages;
 }
-var MORE_COUNT_MAX = 3;
-var MORE_PROMPT_MAX = 1e3;
 function issuesOf(error62, prefix, rootMessage, allowedKeys) {
   return error62.issues.map((issue2) => {
     const path14 = [prefix, ...issue2.path.map(String)].filter((p) => p !== "").join(".");
@@ -27975,7 +27982,7 @@ async function watch(args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.3.0" : "0.0.0-dev";
+var VERSION = true ? "0.3.1" : "0.0.0-dev";
 
 // src/cli/help.ts
 var ROOT_OPT = {

@@ -9,6 +9,7 @@ export {
 } from './definition';
 export { buildDigest, buildMoreDigest, type Change, findProblems, type Problem } from './digest';
 export type { InputIssue, SessionError } from './errors';
+export { MORE_COUNT_MAX, MORE_PROMPT_MAX } from './limits';
 export { InMemorySessionLock, InMemorySessionRepository, KeyedMutex } from './memory';
 export { describeError } from './messages';
 export type {
@@ -24,8 +25,6 @@ export {
   ApplyInput,
   CloseBody,
   type ClosedEvent,
-  MORE_COUNT_MAX,
-  MORE_PROMPT_MAX,
   NotifyBody,
   type PublicMeta,
   parseApplyInput,

@@ -41,6 +41,8 @@ oshiete() { node "<SKILL_DIR>/oshiete.js" "$@"; }; oshiete --help
 
 Bash の呼び出しごとに関数が残らないことがある。`oshiete: command not found` になったら、同じ定義をコマンドの先頭に付ける。`<SKILL_DIR>` は、この SKILL.md があるディレクトリの絶対パス（読み込んだときに示されたパスのディレクトリ部分。分からなければ、ユーザーに尋ねる）。
 
+関数の定義が、エージェントの安全チェックで断られることがある（Claude Code で確認）。その場合は、関数を使わず、毎回 `node "<SKILL_DIR>/oshiete.js" <引数>` と書く。結果は同じ。
+
 | コマンド | 内容 |
 | --- | --- |
 | `oshiete check survey.json` | 定義を検査する（エラー・警告・所要時間の見込み） |

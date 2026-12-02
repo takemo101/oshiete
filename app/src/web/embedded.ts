@@ -1,5 +1,5 @@
 // 埋め込みの JSON（`#oshiete-survey`・`#oshiete-meta`・`#oshiete-live`）を、境界で parse して、型つきの値にする。
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import {
   type AnswerSheet,
   asSurveyHash,
@@ -30,8 +30,8 @@ export interface BootFailure {
   readonly lines: readonly string[];
 }
 
-const meta = z.object({ hash: z.string().optional(), prefill: z.unknown().optional() });
-const live = z.object({ session: z.string(), api: z.string() }).nullable();
+const meta = z.object({ hash: z.optional(z.string()), prefill: z.optional(z.unknown()) });
+const live = z.nullable(z.object({ session: z.string(), api: z.string() }));
 
 function readJson(doc: Document, id: string): Result<unknown, string> {
   const el = doc.getElementById(id);

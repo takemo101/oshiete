@@ -47,4 +47,36 @@ describe('サーバーの応答の形', () => {
     expect(got.value.meta.notice).toBe('作れませんでした');
     expect(got.value.meta.round).toBe(2);
   });
+  it('壊れた meta は、項目ごとに既定の値へ戻す。壊れた state は、空の回答にする', async () => {
+    const broken = {
+      survey: SAMPLE,
+      state: { answers: 'x', respondent: 3, startedAt: 1, finished: 'yes' },
+      meta: {
+        closed: 'yes',
+        closeMessage: 1,
+        round: 'a',
+        waiting: 1,
+        pendingMore: { question: 'Q 1 ?', count: 2 }, // 質問 id として読めない
+        notice: 5,
+        messages: [{ id: 1, body: 'ok' }, { id: 2 }], // 2 件目は body が無い → 一覧ごと捨てる
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(broken), { status: 200 })),
+    );
+    const got = await createHttpSessionApi({ session: 's', api: '/api/s/s' }).fetchState();
+    expect(got.ok).toBe(true);
+    if (!got.ok) return;
+    expect(got.value.meta).toMatchObject({
+      closed: false,
+      closeMessage: '',
+      round: 1,
+      waiting: false,
+      pendingMore: null,
+      notice: null,
+      messages: [],
+    });
+    expect(got.value.sheet).toEqual({ answers: {}, respondent: '', startedAt: null, updatedAt: null, finished: false });
+  });
 });

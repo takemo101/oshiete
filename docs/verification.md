@@ -57,7 +57,7 @@
 
 ### 2026-12-02：コードの見直し（リファクタリング）の後の確認
 
-方針は `docs/decisions.md` の「11. コードの見直し」。3 つの領域（shared・server/cli・web）を、レビュー → 修正の順で進めた。
+方針は `docs/decisions.md` の「12. コードの見直し」。3 つの領域（shared・server/cli・web）を、レビュー → 修正の順で進めた。
 
 | 対象 | 操作 | 観測 |
 |---|---|---|
@@ -123,3 +123,68 @@
 | agy | `git clone` → `agy plugin install ./oshiete`（`list`） | 入って有効（0.3.0。スキル 1 つ） |
 
 確認していない範囲：6 つのエージェントで `/oshiete` を実際に動かすこと（モデルを使う実行は、していない）。opencode（プラグインの仕組みがない。`~/.claude/skills/` に置く方法）。
+
+### 2026-12-02：実エージェントでのスキル実行（オフラインモード）
+
+作業ディレクトリは、エージェントごとの空の一時ディレクトリ。スキルは、インストールせずに読み込んだ（`--plugin-dir`・`--skill`・`.opencode/skills/`）。プロンプトは「クライアントに『今の業務の困りごと』を聞くアンケートを、オフライン用の単体 HTML に。質問は 4 問。`oshiete check` で検査して報告」。
+
+| エージェント | 実行 | 結果 |
+|---|---|---|
+| Claude Code（既定のモデル。28 秒・$0.0064） | `claude -p "/oshiete:oshiete …" --plugin-dir <repo> --allowedTools "Bash(node:*)" "Read" "Write" "Edit"` | `survey.html`（約 640KB）を作成。`check`：4 問・エラー 0・警告 0。シェル関数の定義が安全チェックで断られ、`node` を直接呼んで同じ結果（SKILL.md に、この場合の書き方を足した）。最初の実行は、`Bash(node:*)` だけの許可で、書き込みが断られて失敗した（許可の設定が原因） |
+| pi（91 秒） | `pi -p --skill <repo>/skills/oshiete "/skill:oshiete …"` | 作成。`check`：4 問・エラー 0・警告 0 |
+| omp（12 秒） | `omp -p --plugin-dir <repo> "/skill:oshiete …"` | 作成。`check`：同じ |
+| opencode（59 秒） | `.opencode/skills/oshiete/` に置いて `opencode run --auto "/oshiete …"` | skill と references を読み、`check` → `build`。作成。`check`：4 問・エラー 0・警告 0 |
+
+4 つの `survey.json` の設問文を読んだ：すべて選択式中心の 4 問・全問に `intent`・「特に困っていない」の逃げ道あり。Claude Code と opencode が、特に具体的だった。omp は、自由記述が 2 問目で、頻度の選択肢に「なし」がなかった。
+
+確認していない範囲：grok・agy・codex。**AI モード**（`open`・`poll`・`watch`・`apply`）の通し。各エージェント 1 回ずつの実行なので、毎回同じ出来になるか。
+
+### 2026-12-02：GitButler・GitHub の流れ（使い捨て clone で確認）
+
+使い捨ての clone（`/tmp`）で、`but` 0.23.2 を使った。実際のリポジトリに、PR #1〜#3（閉じた）が残る。ブランチは `main` だけ。
+
+| 実行したこと | 観測 |
+|---|---|
+| `but setup` | 「もう不要」と表示。target は `origin/main` のまま |
+| `but branch new` → `but commit -b` → `but pr new -F` | PR を作成。HEAD はその branch |
+| `but absorb`・`but push` | PR の branch を書き換えて push できた。「review synchronization failed」の警告は出る |
+| 並行 2 branch・`but apply`・`but unapply` | HEAD は `gitbutler/workspace`。最後の 1 つを外すと `main` に戻る。`-b` なしの commit は失敗 |
+| 競合する branch の `but apply` | 断られる（exit 1） |
+| `but pull` で競合・`but resolve apply <file>:1` | commit が `{conflicted}` になり、解けた |
+| ローカルの bare remote で merge・squash・rebase を再現し、`but pull` | 3 通りとも統合済みと判定。branch は消え、`main` は進む |
+| `git commit`（`gitbutler/workspace` 上） | commit はできるが、以後 `but` が失敗。`but teardown` で commit は取り消され、変更は残る |
+| `git commit`（`main` 上） | `but` が `main` を 1 つの branch として扱い、次の branch がその上に積まれる |
+| `but teardown --checkout-to main`・`but switch --workspace` | 通常の `main` と、workspace を行き来できた |
+| 積んだ PR（`but branch new -A`＋`but pr new`） | PR を 2 つ作れた。`gh pr merge` は「非同期 merge API が必要」で失敗 |
+| `gh pr close --delete-branch` | ローカルの git ref も消え、積み上げが壊れた（使わない） |
+
+確認していない範囲：本物の `main` への merge（`gh pr merge --merge`）。`--ours`・`--theirs`・`but undo`・`but merge`。積んだ PR の非同期 merge API。`but absorb`＋`but push` のあとで、変更が未コミットに戻って見えた件の原因。
+
+### 2026-12-02：画面（app.html）から zod 本体を外す
+
+| 実行したこと | 観測 |
+|---|---|
+| 変更前をビルド（`build-web.ts --outdir /tmp/…`） | 639,259 B |
+| 上限の定数を `shared/session/limits.ts` へ移し、shared を副作用なしにして再ビルド | 633,222 B（−6KB）。`protocol.ts` は外れたが、画面の zod（classic）が残る |
+| 画面の 5 ファイルを `zod/mini` に移植（ツリーシェイクなし） | 641,783 B（効かない） |
+| 両方を適用 | **569,461 B（−69,798 B）**。zod 本体と `protocol.ts` の文言は 0 件。CSS は同じ |
+| 壊れた meta・state が既定値に落ちるテストを、変更前のコードにも当てた | 通る（挙動は変わらない） |
+| `vitest`（web・shared・session・server・cli）・`playwright test`・`tsc`・`biome` | 509 件・55 件・エラーなし |
+
+手書きのパーサーは、残りが約 20〜25KB の見積もりで、画面側の検査を二重に持つことになるので、採らなかった。shared に、import しただけで動く副作用を足すときは、`vite.config.ts` の `moduleSideEffects` の設定を見直す。
+
+### 2026-12-02：他のエンジン・縮小モーション・キーボード・コントラスト・タッチ・CSV
+
+| 実行したこと | 結果 |
+|---|---|
+| Playwright WebKit 27.2（本物の Safari ではない）で、`full-check.html`（`file://`）：回答・再読み込み・書き出し・compare・拡大ビューア | 再読み込み後も 5/5 件が復元。.md 12171・.json 7680・.csv 4291 バイト（CSV は先頭 `ef bb bf`）。コンソールのエラー 0。Chrome と同じ |
+| Playwright Firefox 159 | **起動できない**（「Could not find profile folder」）。未確認 |
+| `reducedMotion: reduce` で、ページ移動・メニュー・ダイアログ・トースト・ビューア・ドロワー | transform のアニメーション 0 件（fade のみ）。指定なしでは動く |
+| `beforeunload`（`page.close({ runBeforeUnload: true })`） | 確認が出るのは、保存できず・AI に届かず・未書き出しで・回答があるときだけ。ほかの 4 通りでは出ない |
+| Tab 巡回（導入・full-check の 22 問・確認・完了、ライト・ダーク。1215 停止） | すべて `:focus-visible` と 3:1 以上のリング。ダイアログ 5 種は、フォーカスを閉じ込め、Esc で閉じる。**直した不具合**：メニューの Esc・項目選択でフォーカスが `body` に落ちる／左の取っ手に枠がない |
+| コントラスト（約 8650 個の文字・トークン 77 組、ライト・ダーク） | `ok/warn/danger-ink` は、ダークで 4.96:1 以上・ライトで 6.23:1 以上。**直した不具合**：ダークのベルの数字（2.85:1）・Mermaid の線上の文字（4.43:1）・`--line-strong`（2.99:1） |
+| タッチ（`hasTouch`・CDP の touch イベント） | 取っ手のドラッグ 260→339→200px。Markdown の拡大ビューアのピンチ 140→274→156%。compare のビューアのピンチ 395→1000→844%。カードのピンのドラッグ・1 本指のパン |
+| CSV を RFC 4180 の解析で読み戻す | BOM・CRLF・27 行 × 8 列。カンマ・引用符・改行を含む `option_notes`・`pins` が正しく戻る |
+| CSV の数式（`=HYPERLINK(…)` など）：`shared/answers/csv.ts` を読んで発見 | `=`・`+`・`@`・タブ・CR・`-` で始まるセルは、表計算で実行されうる。**直した**：先頭に `'` を付ける（数 `-5`・電話番号 `+81 3-…` は、そのまま）。vitest で確認 |
+
+確認していない範囲：Firefox、本物の Safari、実機のタッチ。Excel・Numbers で開いたときの見え方。`prefers-reduced-motion` のときのピンの `data-hot` は、CSS を読んだだけ。

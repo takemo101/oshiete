@@ -192,6 +192,7 @@ describe('メニュー・読み込み・やり直し', () => {
     expect(screen.getByRole('menuitem', { name: '途中保存して書き出す' })).toBeVisible();
     await user.keyboard('{Escape}');
     expect(menuButton).toHaveAttribute('aria-expanded', 'false');
+    expect(menuButton).toHaveFocus(); // 隠れた項目にフォーカスを残さない（キーボードの利用者が、迷子にならない）
     await user.click(menuButton);
     await user.click(main().getByRole('heading', { name: 'テストのアンケート' }));
     expect(menuButton).toHaveAttribute('aria-expanded', 'false');

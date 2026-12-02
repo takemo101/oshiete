@@ -1,9 +1,19 @@
 import type { Survey } from '../survey/types';
 import type { AnswerEntry, AnswersDoc } from './types';
 
-const csvCell = (s: string): string => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+/**
+ * 表計算が、セルを数式として実行するのを防ぐ（CSV インジェクション）。`=` `+` `@` タブ CR・`-` で始まる文字の前に `'` を付ける。
+ * 数（`-5`・`-3.2`）と、電話番号の形（`+81 3-1234-5678`）は、そのまま（回答の意味を変えないため）。
+ */
+const FORMULA_START = /^(?:[=@\t\r]|\+(?![\d\s().-]+$)|-(?!\d+(?:\.\d+)?$))/;
+const neutralize = (s: string): string => (FORMULA_START.test(s) ? `'${s}` : s);
 
-/** UTF-8 BOM・CRLF の CSV（Excel で開ける）。`,` `"` 改行を含むセルは、`"` で囲む */
+const csvCell = (raw: string): string => {
+  const s = neutralize(raw);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/** UTF-8 BOM・CRLF の CSV（Excel で開ける）。`,` `"` 改行を含むセルは、`"` で囲む。数式に見えるセルは、無害化する */
 export const encodeCsv = (rows: readonly (readonly string[])[]): string =>
   `\ufeff${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
 
