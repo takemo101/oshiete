@@ -1,5 +1,5 @@
 // `<Md src="…" />`：Markdown を描く（ブロック）。`inline` で、インラインだけ（質問文・選択肢の説明）。
-// 画像は、真ん中に置き、右上の「拡大表示」ボタン（`ZoomButton`）か、画像を押して、拡大する。```mermaid は、`MermaidView`（React）が、プレースホルダの中に出る。
+// 画像は、真ん中に置き、右上の「拡大表示」ボタン（`ZoomButton`）か、画像を押して、拡大する。```mermaid は `MermaidView`・```drawio は `DrawioView`（React）が、プレースホルダの中に出る。
 import {
   type ElementType,
   type HTMLAttributes,
@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { DrawioView } from './drawio/DrawioView';
 import { MermaidView } from './MermaidView';
 import { renderMarkdown } from './render';
 import { ZoomButton } from './ZoomButton';
@@ -36,7 +37,7 @@ export function Md({ src, inline = false, as, className, ...rest }: MdProps) {
   const [slots, setSlots] = useState<readonly HTMLElement[]>([]);
   const openZoom = useZoom((s) => s.open);
 
-  // html の中の、mermaid のプレースホルダと、画像の「拡大表示」ボタンの置き場を集めて、React の部品を、その中に出す
+  // html の中の、図（mermaid・draw.io）のプレースホルダと、画像の「拡大表示」ボタンの置き場を集めて、React の部品を、その中に出す
   // biome-ignore lint/correctness/useExhaustiveDependencies: html が変わると、DOM が作り直される
   useLayoutEffect(() => {
     setSlots(Array.from(host.current?.querySelectorAll<HTMLElement>('.md-diagram, .md-fig-slot') ?? []));
@@ -65,6 +66,9 @@ export function Md({ src, inline = false, as, className, ...rest }: MdProps) {
       />
       {slots.map((slot, i) => {
         const key = `${i}:${slot.dataset.src ?? slot.previousElementSibling?.getAttribute('src') ?? ''}`;
+        if (slot.classList.contains('md-diagram-drawio')) {
+          return createPortal(<DrawioView source={slot.dataset.src ?? ''} />, slot, key);
+        }
         if (slot.classList.contains('md-diagram')) {
           return createPortal(<MermaidView source={slot.dataset.src ?? ''} />, slot, key);
         }

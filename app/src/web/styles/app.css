@@ -37,6 +37,10 @@
   --danger-soft: color-mix(in oklab, var(--danger) 8%, var(--surface));
   --white: #fff; /* 画像・モックアップの地（どんな外観でも白） */
   --on-solid: oklch(100% 0 0); /* 状態色の塗りの上の記号 */
+  /* draw.io の図の標準の色（`fillColor` なしの図形の地・線・文字・線の上のラベルの地）。指定された色は、そのまま使う（markdown/drawio/canvas.ts） */
+  --dx-ink: var(--ink);
+  --dx-fill: var(--surface);
+  --dx-paper: var(--surface);
   /* 色：compare のピン（どんな色のモックの上でも見えるように、アクセントとは別の橙に、縁取り） */
   --pin: oklch(56% 0.17 45);
   --pin-edge: oklch(100% 0 0);
@@ -644,15 +648,17 @@
   .md-zoom:hover { background: var(--surface); color: var(--ink); border-color: var(--accent); }
   @media (pointer: coarse) { .md-zoom { min-height: 44px; padding: 0 14px 0 12px; } }
   .md-diagram { display: block; }
-  .md-mermaid { position: relative; margin: 0.8em 0; padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface); overflow: auto; text-align: center; }
-  .md-mermaid[data-state="done"] { cursor: zoom-in; }
-  .md-mermaid[data-state="pending"] { color: var(--ink-soft); font-size: var(--fs-meta); }
-  .md-mermaid-svg { display: flex; justify-content: center; } /* 図は、枠の真ん中 */
-  .md-mermaid svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+  .md-mermaid, .md-drawio { position: relative; margin: 0.8em 0; padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface); overflow: auto; text-align: center; }
+  .md-mermaid[data-state="done"], .md-drawio[data-state="done"] { cursor: zoom-in; }
+  .md-mermaid[data-state="pending"], .md-drawio[data-state="pending"] { color: var(--ink-soft); font-size: var(--fs-meta); }
+  .md-mermaid-svg, .md-drawio-svg { display: flex; justify-content: center; } /* 図は、枠の真ん中 */
+  .md-mermaid svg, .md-drawio svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+  .md-drawio-note { margin-top: var(--sp-2); color: var(--ink-soft); font-size: var(--fs-meta); text-align: left; } /* 未対応の図形を四角で描いた・無視した指定の注記 */
   /* mermaid の dark テーマの、線の上の文字（#ccc ＋ #585858 の地）は 4.4:1。4.5:1 以上にする */
   @media (prefers-color-scheme: dark) { .md-mermaid svg .edgeLabel, .md-mermaid svg .edgeLabel p, .md-mermaid svg .edgeLabel span { color: var(--ink) !important; } }
-  .md-mermaid[data-state="failed"] { text-align: left; }
-  .md-mermaid .md-code { margin: 0 0 6px; }
+  .md-mermaid[data-state="failed"], .md-drawio[data-state="failed"] { text-align: left; }
+  .md-mermaid .md-code, .md-drawio .md-code { margin: 0 0 6px; }
+  .md-drawio-reason { margin-bottom: var(--sp-2); color: var(--danger-ink); font-size: var(--fs-meta); }
   /* 注意書き（> [!NOTE] など）：左の線と、題の色で区別する（絵文字は使わない） */
   .md-alert { margin: 0.8em 0; padding: var(--sp-3) var(--sp-4); border-left: 3px solid var(--accent); border-radius: 0 var(--r-s) var(--r-s) 0; background: var(--accent-soft); }
   .md-alert-title { font-weight: 600; font-size: 0.92em; margin-bottom: 2px; color: var(--accent-ink); }

@@ -103,7 +103,21 @@ BLOCK_LABEL: Record<PreviewBlock['type'], string>
 
 - 対応: 見出し（`#`〜`####` → h3〜h6）、段落、**太字**、*斜体*、`code`、~~取り消し~~、リンク（http/https/mailto のみ・`target=_blank rel=noopener`）、画像（`data:image/*` と http/https のみ）、箇条書き・番号・タスクリスト、引用、`> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION]`、水平線、表（寄せ指定）、コードブロック。
 - ` ```mermaid ` → `<div class="md-mermaid" data-src="…（エスケープ済みのソース）"></div>`（画面が、あとで SVG にする）。
-- `inline: true`: ブロックを作らず、インラインだけ（質問文・選択肢の説明用）。
+- ` ```drawio ` → `<div class="md-diagram md-diagram-drawio" data-src="…（エスケープ済みの XML）"></div>`（`Md` が、`DrawioView` を差す）。XML は `data-src` の属性値で、DOMPurify の許可（タグ・属性）は、増やしていない。
+- `inline: true`: ブロックを作らず、インラインだけ（質問文・選択肢の説明用）。**インラインでは、コードブロック（mermaid・drawio）は図にならない**。
+
+### draw.io の図（` ```drawio `）
+
+書ける場所は、ブロックの Markdown（`description`・`thanks`・`returnTo`・compare の `aside` と `markdown` プレビュー・AI のメッセージ）。実装は `app/src/web/markdown/drawio/`（責務ごとのモジュール）。
+
+- **入力**：`<mxGraphModel>`（draw.io の「エクスポート → XML」）。`<mxfile><diagram>` で包んだ形と、圧縮された形（base64 → deflate-raw → URI エンコード。`DecompressionStream` で展開）も読む。**最初のページだけ**描く（複数あれば、注記）。
+- **流れ**：XML → モデル（`xml.ts`・`model.ts`：上限の検査・親子の相対座標を絶対にする・描く順）→ 線の経路（`route.ts`：直交の簡易ルーティング。他の図形を避ける探索はしない）→ SVG（`vertex.ts`・`edge.ts`・`label.ts`）。描画の本体は**動的 import**（`use-drawio.ts`）：図のない定義では、実行時に何も払わない（単体 HTML には、コードが入る：約 +42KB）。`check`・`build` に、フラグは要らない。
+- **上限**（超えたら、描かずに、理由を見せる）：XML 500KB・セル 2000 個・座標 ±100000・親子の入れ子 25 段・圧縮の展開後 2MB（圧縮爆弾は、途中で止める）。循環した親子・DOCTYPE・ENTITY は、エラー。存在しない親は、最上位として描き、注記を出す。
+- **対応する図形**：四角・角丸・楕円・菱形・円柱・定義済み処理・平行四辺形・六角形・書類・三角・テキスト・アクター・スイムレーン・表（行・セル）・生命線・フレーム（`umlFrame`）・フローチャートの図形（`mxgraph.flowchart.*`）。**それ以外の `shape` は、四角で描き**、図の下に「未対応の図形（…）は、四角で描きました」と出す。
+- **安全**（図の XML は、非信頼のデータ）：SVG は、`createElementNS`・`setAttribute`・`textContent` だけで組み立てる（`innerHTML`・`style` 属性・`foreignObject`・`href`・`<image>`・`<script>` を作らない）。色は、`#rgb`・`#rrggbb`・`#rrggbbaa`・色名・`none`・`light-dark(a,b)` だけ（`rgb()`・`url()`・`var()`・任意の文字列は、無視して、注記）。`html=1` のラベルは、`DOMParser` で読み、**文字だけ**を取る（リンク・画像・属性は出さない）。画像・リンクのスタイルは、無視する。矢印は多角形で描く（`id`・`url(#…)` を使わない：拡大表示の複製〔`cloneSvgForZoom`〕で壊れない）。
+- **外観**：標準の色（`fillColor` なしの地・線・文字・線の上のラベルの地）は、CSS のトークン `--dx-ink`・`--dx-fill`・`--dx-paper`（`app.css` が、`--ink`・`--surface` に結ぶ。リテラルを添える）。指定された色は、そのまま。指定の地の上の、色の指定がない文字は、黒か白。純粋な黒の線・文字／白の地は、標準の色にする。`light-dark()` は、描くときの外観の側：OS の外観が変わると、描き直す。
+- **失敗**：`DrawioError`（想定内）→ `renderDrawio` が `Result` にして、`DrawioView` が、理由（「図を描画できませんでした（draw.io）：…」）と元の XML（3000 字まで）を、文字で見せる。想定外の例外（読み込みの失敗・バグ）は、「描画中にエラーが起きました」と出して、コンソールに残す。
+- **拡大表示**：Mermaid と同じ `DiagramFrame`（右上の「拡大表示」ボタン・図を押す）。
 
 ## 単体 HTML（build）
 

@@ -2,6 +2,7 @@
 // - 生の HTML は、タグにせず、文字として出す（`<script>`・`on*`・`javascript:` は出ない。旧 md.js と同じ方針）。
 // - 画像は `data:image/*` と http(s) だけ。リンクは http(s)・mailto だけ。
 // - ```mermaid は `<div class="md-diagram" data-src="…">`（Md が、中に MermaidView を出して、SVG にする）。
+// - ```drawio は `<div class="md-diagram md-diagram-drawio" data-src="…">`（同じく、中に DrawioView）。XML は、`data-src` の中の文字（属性値）：DOMPurify の許可は、増やさない。
 import DOMPurify, { type DOMPurify as Purifier } from 'dompurify';
 import { Marked, Renderer, type Tokens } from 'marked';
 
@@ -72,6 +73,7 @@ const renderer = {
   code({ text, lang }: Tokens.Code): string {
     const name = (lang ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
     if (name === 'mermaid') return `<div class="md-diagram" data-src="${escapeHtml(text)}"></div>\n`;
+    if (name === 'drawio') return `<div class="md-diagram md-diagram-drawio" data-src="${escapeHtml(text)}"></div>\n`;
     const cls = /^[\w+#.-]{1,30}$/.test(name) ? ` class="language-${name}"` : '';
     return `<pre class="md-code"><code${cls}>${escapeHtml(text)}</code></pre>\n`;
   },
