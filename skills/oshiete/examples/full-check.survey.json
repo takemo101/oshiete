@@ -1,0 +1,190 @@
+{
+  "id": "full-check",
+  "title": "oshiete 全機能の確認",
+  "description": "oshiete の**全部の機能**を、順に触って確かめるためのアンケートです。\n\n- 各質問の題の先頭に **【確認】** と、確かめることを書いています\n- 答える内容は、何でもかまいません（**この回答は、確認のためのものです**）\n- 最後に、書き出した回答ファイル（.md）を、AI に読ませて、読み取れるかを確かめます\n\n> [!TIP]\n> 左の「質問の一覧」で、好きな質問へ飛べます。回答済みの印が、変わるかも見てください。",
+  "purpose": "oshiete の機能の確認（開発者・利用者向けの動作確認）",
+  "layout": "question",
+  "returnTo": "書き出したファイル（回答ファイル .md）を、AI（oshiete）に渡して、読めるかを確かめてください。",
+  "thanks": "確認は、以上です。回答ファイルを、書き出してください。",
+  "sections": [
+    {
+      "title": "0. 説明・注意書き（info）",
+      "description": "説明だけの質問（`info`）と、Markdown の見せ方です。",
+      "questions": [
+        { "id": "i_info", "type": "info", "tone": "info", "title": "【確認】info（情報）", "description": "答えない質問です。次の質問と、同じ画面に出ます。\n\n**太字**・*斜体*・`code`・[リンク](https://example.com)・~~取り消し~~" },
+        { "id": "i_tip", "type": "info", "tone": "tip", "title": "【確認】info（ヒント）", "description": "ヒントの色です。\n\n1. 番号つきの箇条書き\n2. 二つ目\n3. 三つ目" },
+        { "id": "i_warn", "type": "info", "tone": "warn", "title": "【確認】info（注意）", "description": "注意の色です。\n\n> [!WARNING]\n> 引用の注意書き（`WARNING`）も、使えます。" },
+        {
+          "id": "q_md",
+          "type": "single",
+          "title": "【確認】Markdown：表・図・画像・コード・注意書きが、読みやすく出ていますか？",
+          "required": true,
+          "intent": "Markdown の描画（表・Mermaid・画像の埋め込み・コード・注意書き）が崩れていないか",
+          "description": "### 現在の申請の流れ\n\n| 金額 | 承認者 | 日数 |\n|:---|:---:|---:|\n| 10 万円未満 | 課長 | 1 |\n| 10 万円以上 | 部長・経理 | 3 |\n\n```mermaid\nflowchart LR\n  A[申請] --> B{金額}\n  B -- 未満 --> C[課長]\n  B -- 以上 --> D[部長] --> E[経理]\n```\n\n![画面 A のイメージ（相対パスの画像は、HTML に埋め込まれます）](img/screen-a.svg)\n\n```ts\nconst limit = 100_000; // コードブロック\n```\n\n> [!NOTE]\n> 図と画像は、**押すと拡大**できます。",
+          "options": [
+            { "id": "ok", "label": "すべて、読める", "description": "表・図・画像・コード・注意書きが、**正しく**出ている" },
+            { "id": "some", "label": "一部、崩れている", "description": "どこが崩れたかを、補足に書く" },
+            { "id": "bad", "label": "読めない" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "1. 選ぶ（single・multi・yesno・分岐）",
+      "questions": [
+        {
+          "id": "q_single_cards",
+          "type": "single",
+          "title": "【確認】single（カード）：選択肢に説明・「おすすめ」・「その他」が出ますか？",
+          "required": true,
+          "allowOther": true,
+          "recommended": "b",
+          "why": "例として付けた、おすすめの表示です（理由の枠が、選択肢の上に出ます）。",
+          "intent": "single のカード表示・recommended・allowOther（その他の入力欄）",
+          "options": [
+            { "id": "a", "label": "A：説明つき", "description": "選択肢に、**インライン Markdown** の説明" },
+            { "id": "b", "label": "B：おすすめ", "description": "おすすめの印が付く", "pros": ["良い点の例"], "cons": ["懸念点の例"] },
+            { "id": "c", "label": "C：画像つき", "image": "img/screen-b.svg", "description": "選択肢の画像（相対パス）" }
+          ]
+        },
+        {
+          "id": "q_single_list",
+          "type": "single",
+          "style": "list",
+          "title": "【確認】single（リスト表示）",
+          "intent": "style: list（コンパクトな表示）",
+          "options": ["一つ目", "二つ目", "三つ目"]
+        },
+        {
+          "id": "q_single_dropdown",
+          "type": "single",
+          "style": "dropdown",
+          "title": "【確認】single（ドロップダウン）：選択肢が多いとき",
+          "intent": "style: dropdown",
+          "options": ["北海道", "東北", "関東", "中部", "近畿", "中国", "四国", "九州・沖縄"]
+        },
+        {
+          "id": "q_multi",
+          "type": "multi",
+          "title": "【確認】multi：2 個以上、3 個まで選べますか？「特になし」を選ぶと、ほかが外れますか？",
+          "min": 2,
+          "max": 3,
+          "allowOther": true,
+          "intent": "multi の min/max・exclusive（特になし）・その他",
+          "options": [
+            { "id": "m1", "label": "検索" },
+            { "id": "m2", "label": "通知" },
+            { "id": "m3", "label": "集計" },
+            { "id": "m4", "label": "スマホ入力" },
+            { "id": "none", "label": "特になし", "exclusive": true }
+          ]
+        },
+        { "id": "q_yesno", "type": "yesno", "title": "【確認】yesno：「はい」を選ぶと、次に、理由の質問が出ますか？", "required": true, "intent": "yesno と、条件分岐（showIf）の入口" },
+        { "id": "q_branch_yes", "type": "text", "title": "【確認】分岐：「はい」の人にだけ出る質問です。理由を、一言で", "showIf": { "q": "q_yesno", "is": "yes" }, "intent": "showIf（is）。左の一覧にも、「はい」のときだけ載る" },
+        { "id": "q_branch_no", "type": "info", "tone": "info", "title": "【確認】分岐：「いいえ」の人にだけ出る説明です", "description": "`showIf` の `is: no`。「はい」を選んだ人には、出ません。", "showIf": { "q": "q_yesno", "is": "no" } },
+        { "id": "q_branch_multi", "type": "yesno", "title": "【確認】分岐（複数の条件）：直前の multi で「検索」と「通知」の両方を選んだ人にだけ出ます", "showIf": { "all": [ { "q": "q_multi", "includes": "m1" }, { "q": "q_multi", "includes": "m2" } ] }, "intent": "showIf の all と includes" }
+      ]
+    },
+    {
+      "title": "2. 段階・数・日付（scale・number・date）",
+      "questions": [
+        { "id": "q_scale_buttons", "type": "scale", "title": "【確認】scale（ボタン）：端のラベルが出ますか？", "min": 1, "max": 5, "minLabel": "全く思わない", "maxLabel": "とてもそう思う", "required": true, "intent": "scale のボタン表示" },
+        { "id": "q_scale_stars", "type": "scale", "style": "stars", "title": "【確認】scale（星）：各段階のラベルが付きますか？", "labels": ["悪い", "やや悪い", "ふつう", "良い", "とても良い"], "intent": "stars と labels" },
+        { "id": "q_scale_slider", "type": "scale", "style": "slider", "title": "【確認】scale（スライダー）：触るまで、未回答ですか？", "min": 0, "max": 10, "minLabel": "少ない", "maxLabel": "多い", "intent": "slider（触るまで未回答）" },
+        { "id": "q_scale_nps", "type": "scale", "title": "【確認】scale（0〜10。NPS）：11 個のボタンが、スマホ幅でも収まりますか？", "min": 0, "max": 10, "minLabel": "おすすめしない", "maxLabel": "強くおすすめする", "intent": "0〜10 の NPS" },
+        { "id": "q_number", "type": "number", "title": "【確認】number：1〜500 の範囲外は、注意が出ますか？", "unit": "人", "min": 1, "max": 500, "intent": "number の範囲・単位" },
+        { "id": "q_date", "type": "date", "title": "【確認】date：日付を選べますか？", "intent": "date" }
+      ]
+    },
+    {
+      "title": "3. 並べる・配分する（rank・matrix・allocate）",
+      "questions": [
+        { "id": "q_rank", "type": "rank", "top": 3, "title": "【確認】rank（上位 3 つ）：押した順に番号が付き、↑↓ で入れ替えられますか？", "options": ["速さ", "安さ", "使いやすさ", "安全性", "サポート"], "intent": "rank の top と並べ替え" },
+        { "id": "q_matrix", "type": "matrix", "title": "【確認】matrix（行ごとに 1 つ）", "rows": ["入力のしやすさ", "検索のしやすさ", "表示の速さ"], "columns": ["不満", "ふつう", "満足"], "intent": "matrix（単一）。スマホ幅でも、行ごとのカードで崩れない" },
+        { "id": "q_matrix_multi", "type": "matrix", "multiple": true, "title": "【確認】matrix（行ごとに複数）", "rows": ["PC", "スマホ"], "columns": ["朝", "昼", "夜"], "intent": "matrix の multiple" },
+        { "id": "q_allocate", "type": "allocate", "title": "【確認】allocate：合計 100 点にすると、緑になりますか？", "total": 100, "step": 5, "unit": "点", "options": ["入力", "検索", "通知", "集計"], "intent": "allocate の合計と残り" }
+      ]
+    },
+    {
+      "title": "4. 書く（text・list）",
+      "questions": [
+        { "id": "q_text_short", "type": "text", "title": "【確認】text（1 行）：メールの形式になっていないと、注意が出ますか？", "inputType": "email", "placeholder": "例）name@example.com", "intent": "inputType: email" },
+        { "id": "q_text_long", "type": "text", "multiline": true, "maxLength": 200, "title": "【確認】text（複数行）：文字数が数えられ、200 字までですか？", "placeholder": "自由に、書いてください", "intent": "multiline・maxLength" },
+        { "id": "q_list", "type": "list", "max": 5, "title": "【確認】list：行を足せ、消せますか？（最大 5 行）", "placeholder": "例）Excel", "intent": "list" }
+      ]
+    },
+    {
+      "title": "5. デザイン比較（compare）",
+      "description": "案を、**プレビューつきで並べて**、比べます。プレビューを押すと**拡大**でき、**「コメントを付ける」**（または `C` キー）で、気になる位置に**ピン**を立てられます。",
+      "questions": [
+        {
+          "id": "q_compare",
+          "type": "compare",
+          "title": "【確認】compare（1 つ選ぶ）：画面の案を、見比べられますか？",
+          "description": "確かめること：\n\n1. HTML のモック・画像・図・コード・Markdown が、案ごとに出る\n2. プレビューを押すと、拡大（ズーム・ドラッグ）\n3. 「コメントを付ける」で、位置つきのピン（ドラッグで動かせる）\n4. 選ばない案にも、意見を書ける",
+          "columns": 3,
+          "recommended": "list",
+          "why": "例として付けた、おすすめの表示です。件数が多い業務では、一覧の方が速く探せます。",
+          "intent": "compare の全ブロック・拡大・ピン・案ごとの意見・recommended",
+          "options": [
+            {
+              "id": "list",
+              "label": "案 A：一覧",
+              "description": "表で、たくさんを一度に見る",
+              "pros": ["件数が多くても探しやすい"],
+              "cons": ["スマホでは横が窮屈"],
+              "aside": "**向いている人**：毎日、大量に処理する担当者。",
+              "preview": [
+                { "type": "html", "height": 190, "content": "<div style=\"font:14px system-ui;background:#fff;color:#222;padding:12px\"><div style=\"font-weight:700;margin-bottom:8px\">申請一覧</div><table style=\"width:100%;border-collapse:collapse;font-size:13px\"><tr style=\"background:#f0f3fa\"><th align=left style=\"padding:6px\">件名</th><th align=left>状態</th><th align=right>金額</th></tr><tr><td style=\"padding:6px\">出張費の精算</td><td>承認済</td><td align=right>12,400円</td></tr><tr><td style=\"padding:6px\">備品の購入</td><td>確認中</td><td align=right>48,000円</td></tr></table></div>" },
+                { "type": "mermaid", "content": "flowchart LR\n  A[一覧] --> B[詳細] --> C[承認]" }
+              ]
+            },
+            {
+              "id": "cards",
+              "label": "案 B：カード",
+              "description": "1 件ずつ、大きく見る",
+              "pros": ["状態が一目で分かる"],
+              "cons": ["一度に見られる件数が減る"],
+              "aside": "**向いている人**：たまに使う人・スマホで見る人。",
+              "preview": [
+                { "type": "image", "src": "img/screen-a.svg", "alt": "カード表示のイメージ", "caption": "画像（相対パス）" },
+                { "type": "markdown", "content": "**メモ**：カードは、**状態**を色で示す。" }
+              ]
+            },
+            {
+              "id": "dark",
+              "label": "案 C：ダークモード",
+              "description": "夜間・長時間の作業向け",
+              "preview": [
+                { "type": "image", "src": "img/screen-b.svg", "alt": "ダークモードのイメージ", "caption": "ダーク配色" },
+                { "type": "code", "lang": "css", "code": ":root { --bg: #1f2937; --accent: #60a5fa; }" }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "q_compare_multi",
+          "type": "compare",
+          "pick": "multi",
+          "title": "【確認】compare（複数選ぶ）：使いたい機能の案を、複数、選べますか？",
+          "columns": 2,
+          "allowMore": true,
+          "intent": "compare の pick: multi。AI モードでは「別の案を見たい」が出る（オフラインでは出ない）",
+          "options": [
+            { "id": "f1", "label": "検索", "preview": [{ "type": "markdown", "content": "### 検索\n\n- キーワード\n- 絞り込み" }] },
+            { "id": "f2", "label": "通知", "preview": [{ "type": "markdown", "content": "### 通知\n\n- メール\n- 画面" }] },
+            { "id": "f3", "label": "集計", "preview": [{ "type": "mermaid", "content": "pie title 件数\n  \"承認済\" : 6\n  \"確認中\" : 3" }] }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "6. わからない・答えたくない・補足",
+      "questions": [
+        { "id": "q_pass_optional", "type": "single", "title": "【確認】「わからない」「答えたくない」：下のボタンを押すと、一覧の印が変わりますか？（必須ではない質問）", "options": ["はい", "いいえ"], "intent": "allowPass（必須でない質問は、既定で出る）。わからない／答えたくないは、AI が未回答と区別して読める" },
+        { "id": "q_pass_required", "type": "single", "title": "【確認】必須でも「わからない」を許す質問（allowPass: true）", "required": true, "allowPass": true, "options": ["賛成", "反対"], "intent": "required と allowPass の併用" },
+        { "id": "q_comment", "type": "scale", "title": "【確認】「＋補足を書く」：選んだ理由を、書き足せますか？", "min": 1, "max": 5, "comment": true, "minLabel": "低い", "maxLabel": "高い", "intent": "comment（補足）。回答ファイルに、引用として入る" }
+      ]
+    }
+  ]
+}

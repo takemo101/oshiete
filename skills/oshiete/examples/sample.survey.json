@@ -1,0 +1,82 @@
+{
+  "id": "sample-hearing",
+  "title": "業務の進め方についてのヒアリング",
+  "description": "いまの業務の進め方を教えてください。**5 問・約 4 分**です。正解はありません。思ったとおりにお答えください。\n\nわからない質問は「わからない」を押してください。",
+  "purpose": "受発注業務の改善案を作る前に、現状の管理方法と困りごとの強さを知る",
+  "returnTo": "書き出したファイルを、担当者（oshiete@example.com）へメールで送ってください。",
+  "thanks": "ご協力ありがとうございました。いただいた内容をもとに、改善案をご相談します。",
+  "sections": [
+    {
+      "title": "いまのやり方",
+      "questions": [
+        {
+          "id": "tool",
+          "type": "single",
+          "title": "受注の管理は、主に何で行っていますか？",
+          "required": true,
+          "allowOther": true,
+          "intent": "現状ツールの把握。Excel なら移行コスト、既存システムなら連携の可否を考える",
+          "options": [
+            { "id": "excel", "label": "Excel", "description": "ファイルを共有して管理" },
+            { "id": "paper", "label": "紙・ホワイトボード" },
+            { "id": "system", "label": "専用のシステム", "description": "販売管理ソフトなど" }
+          ]
+        },
+        {
+          "id": "pain",
+          "type": "multi",
+          "title": "困っていることを、すべて選んでください",
+          "description": "- 日々の作業での**不便**を思い出してください\n- 小さなことでも構いません",
+          "min": 1,
+          "intent": "困りごとの種類。複数選ばれた組み合わせから、優先順位の仮説を立てる",
+          "options": [
+            { "id": "double", "label": "二重入力が多い" },
+            { "id": "lost", "label": "情報を探すのに時間がかかる" },
+            { "id": "miss", "label": "入力ミスや確認漏れがある" },
+            { "id": "share", "label": "担当者以外が状況を把握できない" },
+            { "id": "none", "label": "特に困っていない", "exclusive": true }
+          ]
+        },
+        {
+          "id": "load",
+          "type": "scale",
+          "title": "繁忙期の作業の負担は、どのくらいですか？",
+          "min": 1,
+          "max": 5,
+          "minLabel": "ほとんど負担でない",
+          "maxLabel": "とても負担",
+          "intent": "改善の緊急度。4 以上なら、繁忙期前の導入を提案する",
+          "comment": true
+        }
+      ]
+    },
+    {
+      "title": "これから",
+      "questions": [
+        {
+          "id": "priority",
+          "type": "rank",
+          "title": "新しい仕組みで大事なことを、上位 3 つ、順に選んでください",
+          "top": 3,
+          "intent": "要件の優先順位。上位 1 位を、導入判断の軸にする",
+          "options": [
+            { "id": "easy", "label": "操作が簡単" },
+            { "id": "cheap", "label": "費用が安い" },
+            { "id": "fast", "label": "早く使い始められる" },
+            { "id": "link", "label": "いまのデータを引き継げる" },
+            { "id": "safe", "label": "セキュリティが高い" }
+          ]
+        },
+        {
+          "id": "wish",
+          "type": "text",
+          "title": "一番変えたいことを、自由に書いてください",
+          "multiline": true,
+          "maxLength": 500,
+          "placeholder": "例）月末の請求書の突き合わせを、なくしたい",
+          "intent": "本音の言葉。選択式で拾えなかった論点を探す"
+        }
+      ]
+    }
+  ]
+}

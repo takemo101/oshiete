@@ -1,0 +1,28 @@
+{
+  "name": "oshiete",
+  "version": "0.3.0",
+  "private": true,
+  "description": "顧客に聞きたいことを、選択式のアンケート（単体 HTML／AI モード）にして渡し、回答（Markdown）を読んで考えるスキル",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@12.11.2",
+  "scripts": {
+    "test": "pnpm --dir app test",
+    "typecheck": "pnpm --dir app typecheck",
+    "lint": "pnpm --dir app lint",
+    "format": "pnpm --dir app format",
+    "build": "pnpm --dir app build",
+    "test:e2e": "pnpm --dir app test:e2e",
+    "build:examples": "node skills/oshiete/oshiete.js build skills/oshiete/examples/sample.survey.json -o skills/oshiete/examples/sample.html"
+  }
+}

@@ -1,0 +1,282 @@
+{
+  "id": "showcase",
+  "title": "oshiete 質問の形の見本",
+  "description": "すべての質問の形と、Markdown の書き方の見本です。\n\n| 形 | `type` |\n|---|---|\n| 1 つ選ぶ | `single` / `yesno` |\n| 複数選ぶ | `multi` |\n| 段階で答える | `scale` |\n| 順位をつける | `rank` |\n| 行×列で答える | `matrix` |\n| 配分する | `allocate` |\n| 自由に書く | `text` / `list` / `number` / `date` |",
+  "layout": "question",
+  "returnTo": "書き出したファイルを、担当者へお送りください。",
+  "sections": [
+    {
+      "title": "選ぶ",
+      "questions": [
+        {
+          "id": "intro",
+          "type": "info",
+          "tone": "tip",
+          "title": "この見本の使い方",
+          "description": "質問には、**図・表・画像**を入れられます。次の質問は、流れ図つきです。\n\n> [!NOTE]\n> 画像は、定義に `![説明](相対パス)` と書くと、HTML に埋め込まれます。"
+        },
+        {
+          "id": "flow",
+          "type": "single",
+          "title": "いまの申請は、どの経路が一番多いですか？",
+          "required": true,
+          "description": "```mermaid\nflowchart LR\n  A[申請者] --> B{金額}\n  B -- 10万円未満 --> C[課長]\n  B -- 10万円以上 --> D[部長] --> E[経理]\n  C --> E\n```\n\n図の**金額**で、承認者が変わります。",
+          "recommended": "c",
+          "why": "例として付けた、おすすめの表示です（AI が、選択肢に差があるときに付けます）。",
+          "options": [
+            {
+              "id": "a",
+              "label": "課長までで終わる",
+              "description": "10 万円未満が中心",
+              "pros": [
+                "早い"
+              ],
+              "cons": [
+                "確認が浅くなりやすい"
+              ]
+            },
+            {
+              "id": "c",
+              "label": "部長・経理まで通る",
+              "description": "10 万円以上が中心",
+              "pros": [
+                "確認が厚い"
+              ],
+              "cons": [
+                "時間がかかる"
+              ]
+            },
+            {
+              "id": "mix",
+              "label": "半々くらい"
+            }
+          ]
+        },
+        {
+          "id": "ok",
+          "type": "yesno",
+          "title": "申請の状況を、メールで知らせる仕組みは必要ですか？"
+        },
+        {
+          "id": "why_ok",
+          "type": "text",
+          "title": "必要な理由を、一言で教えてください",
+          "showIf": {
+            "q": "ok",
+            "is": "yes"
+          }
+        },
+        {
+          "id": "features",
+          "type": "multi",
+          "title": "使ってみたい機能を、3 つまで選んでください",
+          "max": 3,
+          "allowOther": true,
+          "options": [
+            "検索",
+            "承認の通知",
+            "集計グラフ",
+            "スマホ入力",
+            {
+              "id": "nothing",
+              "label": "特になし",
+              "exclusive": true
+            }
+          ]
+        },
+        {
+          "id": "layout",
+          "type": "single",
+          "title": "画面の案は、どちらが見やすいですか？",
+          "description": "![案 A と案 B のイメージ](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMTIwIj48cmVjdCB3aWR0aD0iMzIwIiBoZWlnaHQ9IjEyMCIgZmlsbD0iI2VlZiIvPjxyZWN0IHg9IjEwIiB5PSIxMCIgd2lkdGg9IjE0MCIgaGVpZ2h0PSI5NSIgcng9IjgiIGZpbGw9IiM2ZDllZmYiLz48cmVjdCB4PSIxNzAiIHk9IjEwIiB3aWR0aD0iMTQwIiBoZWlnaHQ9Ijk1IiByeD0iOCIgZmlsbD0iI2ZmYjM2YiIvPjx0ZXh0IHg9IjU1IiB5PSI2MiIgZm9udC1zaXplPSIyNCI+QTwvdGV4dD48dGV4dCB4PSIyMTUiIHk9IjYyIiBmb250LXNpemU9IjI0Ij5CPC90ZXh0Pjwvc3ZnPg==)",
+          "style": "list",
+          "options": [
+            "案 A（一覧が中心）",
+            "案 B（カードが中心）",
+            "どちらでもよい"
+          ]
+        },
+        {
+          "id": "design",
+          "type": "compare",
+          "title": "申請画面は、どのデザインが良いですか？",
+          "description": "3 つの案を並べました。**プレビューを押す**と拡大でき、**「コメントを付ける」**（または `C` キー）で、気になる所にピンを立てられます。選ばなかった案にも、意見を書けます。",
+          "recommended": "list",
+          "why": "例として付けた、おすすめの表示です。件数が多い業務では、一覧の方が速く探せます。",
+          "columns": 3,
+          "options": [
+            {
+              "id": "list",
+              "label": "案 A：一覧",
+              "description": "表で、たくさんを一度に見る",
+              "pros": [
+                "件数が多くても探しやすい"
+              ],
+              "cons": [
+                "スマホでは横が窮屈"
+              ],
+              "aside": "**向いている人**：毎日、大量に処理する担当者。",
+              "preview": [
+                {
+                  "type": "html",
+                  "content": "<div style=\"font:14px system-ui;background:#fff;color:#222;height:100%;padding:12px;box-sizing:border-box\">\n<div style=\"font-weight:700;margin-bottom:8px\">申請一覧</div>\n<table style=\"width:100%;border-collapse:collapse;font-size:13px\">\n<tr style=\"background:#f0f3fa\"><th align=left style=\"padding:6px\">件名</th><th align=left>状態</th><th align=right>金額</th></tr>\n<tr><td style=\"padding:6px;border-bottom:1px solid #eee\">出張費の精算</td><td style=\"border-bottom:1px solid #eee\"><span style=\"background:#e3f6e8;color:#157a3a;padding:2px 8px;border-radius:9px\">承認済</span></td><td align=right style=\"border-bottom:1px solid #eee\">12,400円</td></tr>\n<tr><td style=\"padding:6px;border-bottom:1px solid #eee\">備品の購入</td><td style=\"border-bottom:1px solid #eee\"><span style=\"background:#fff3dc;color:#9a6200;padding:2px 8px;border-radius:9px\">確認中</span></td><td align=right style=\"border-bottom:1px solid #eee\">48,000円</td></tr>\n<tr><td style=\"padding:6px\">研修の申込</td><td><span style=\"background:#e8eefc;color:#2a4fb8;padding:2px 8px;border-radius:9px\">申請中</span></td><td align=right>30,000円</td></tr>\n</table></div>",
+                  "height": 200
+                },
+                {
+                  "type": "mermaid",
+                  "content": "flowchart LR\n  A[一覧] --> B[詳細] --> C[承認]"
+                }
+              ]
+            },
+            {
+              "id": "cards",
+              "label": "案 B：カード",
+              "description": "1 件ずつ、大きく見る",
+              "pros": [
+                "状態が一目で分かる"
+              ],
+              "cons": [
+                "一度に見られる件数が減る"
+              ],
+              "aside": "**向いている人**：たまに使う人・スマホで見る人。",
+              "preview": [
+                {
+                  "type": "html",
+                  "content": "<div style=\"font:14px system-ui;background:#f4f6fb;color:#222;height:100%;padding:12px;box-sizing:border-box\">\n<div style=\"font-weight:700;margin-bottom:8px\">申請</div>\n<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px\">\n<div style=\"background:#fff;border-radius:10px;padding:10px;box-shadow:0 1px 3px #0002\"><div style=\"font-size:12px;color:#157a3a\">● 承認済</div><div style=\"font-weight:600;margin:4px 0\">出張費の精算</div><div style=\"font-size:18px\">12,400円</div></div>\n<div style=\"background:#fff;border-radius:10px;padding:10px;box-shadow:0 1px 3px #0002\"><div style=\"font-size:12px;color:#9a6200\">● 確認中</div><div style=\"font-weight:600;margin:4px 0\">備品の購入</div><div style=\"font-size:18px\">48,000円</div></div>\n<div style=\"background:#fff;border-radius:10px;padding:10px;box-shadow:0 1px 3px #0002\"><div style=\"font-size:12px;color:#2a4fb8\">● 申請中</div><div style=\"font-weight:600;margin:4px 0\">研修の申込</div><div style=\"font-size:18px\">30,000円</div></div>\n</div></div>",
+                  "height": 200
+                }
+              ]
+            },
+            {
+              "id": "dark",
+              "label": "案 C：ダークモード",
+              "description": "夜間・長時間の作業向け",
+              "aside": "画像（SVG）のプレビューの例です。実際には、画面のスクリーンショットを入れます。",
+              "preview": [
+                {
+                  "type": "image",
+                  "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMjAgMTgwIj48cmVjdCB3aWR0aD0iMzIwIiBoZWlnaHQ9IjE4MCIgZmlsbD0iIzFmMjkzNyIvPjxyZWN0IHg9IjE2IiB5PSIxNiIgd2lkdGg9IjI4OCIgaGVpZ2h0PSIyOCIgcng9IjYiIGZpbGw9IiMzNzQxNTEiLz48Y2lyY2xlIGN4PSIzNCIgY3k9IjMwIiByPSI3IiBmaWxsPSIjZmJiZjI0Ii8+PHJlY3QgeD0iMTYiIHk9IjU2IiB3aWR0aD0iOTAiIGhlaWdodD0iMTA4IiByeD0iOCIgZmlsbD0iIzRiNTU2MyIvPjxyZWN0IHg9IjExNSIgeT0iNTYiIHdpZHRoPSIxODkiIGhlaWdodD0iNTAiIHJ4PSI4IiBmaWxsPSIjNjBhNWZhIi8+PHJlY3QgeD0iMTE1IiB5PSIxMTQiIHdpZHRoPSIxODkiIGhlaWdodD0iNTAiIHJ4PSI4IiBmaWxsPSIjMzRkMzk5Ii8+PHRleHQgeD0iMjQiIHk9IjExMiIgZmlsbD0iI2ZmZiIgZm9udC1zaXplPSIxMiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiPuODoeODi+ODpeODvDwvdGV4dD48L3N2Zz4=",
+                  "alt": "ダークモードの画面のイメージ",
+                  "caption": "ダーク配色の案"
+                },
+                {
+                  "type": "code",
+                  "lang": "css",
+                  "code": ":root { --bg: #1f2937; --accent: #60a5fa; }"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "測る・並べる",
+      "questions": [
+        {
+          "id": "nps",
+          "type": "scale",
+          "title": "この仕組みを、同僚におすすめしたいですか？",
+          "min": 0,
+          "max": 10,
+          "minLabel": "全くおすすめしない",
+          "maxLabel": "強くおすすめする"
+        },
+        {
+          "id": "stars",
+          "type": "scale",
+          "style": "stars",
+          "title": "いまの使いやすさを、星で評価してください",
+          "labels": [
+            "悪い",
+            "やや悪い",
+            "ふつう",
+            "良い",
+            "とても良い"
+          ]
+        },
+        {
+          "id": "feel",
+          "type": "scale",
+          "style": "slider",
+          "title": "今日の作業量の感覚は？",
+          "min": 0,
+          "max": 10,
+          "minLabel": "少ない",
+          "maxLabel": "多い"
+        },
+        {
+          "id": "order",
+          "type": "rank",
+          "title": "大事な順に、並べてください",
+          "options": [
+            "速さ",
+            "安さ",
+            "使いやすさ",
+            "安全性"
+          ]
+        },
+        {
+          "id": "grid",
+          "type": "matrix",
+          "title": "次の項目に、いまの満足度を答えてください",
+          "rows": [
+            "入力のしやすさ",
+            "検索のしやすさ",
+            "表示の速さ"
+          ],
+          "columns": [
+            "不満",
+            "ふつう",
+            "満足"
+          ]
+        },
+        {
+          "id": "budget",
+          "type": "allocate",
+          "title": "100 点を、改善したい順に配分してください",
+          "total": 100,
+          "step": 5,
+          "unit": "点",
+          "options": [
+            "入力",
+            "検索",
+            "通知",
+            "集計"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "書く",
+      "questions": [
+        {
+          "id": "tools",
+          "type": "list",
+          "title": "いま使っているツールを、思いつくだけ書いてください",
+          "max": 8,
+          "placeholder": "例）Excel"
+        },
+        {
+          "id": "people",
+          "type": "number",
+          "title": "この業務に関わる人数は？",
+          "unit": "人",
+          "min": 1,
+          "max": 500
+        },
+        {
+          "id": "when",
+          "type": "date",
+          "title": "導入したい時期の目安（月末など）"
+        },
+        {
+          "id": "free",
+          "type": "text",
+          "title": "ほかに、伝えておきたいことは？",
+          "multiline": true
+        }
+      ]
+    }
+  ]
+}

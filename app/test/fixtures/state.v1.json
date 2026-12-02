@@ -1,0 +1,107 @@
+{
+  "answers": {
+    "freq": {
+      "value": "x",
+      "other": "たまに",
+      "comment": "月に数回です"
+    },
+    "feat": {
+      "value": [
+        "o1",
+        "other",
+        "ghost"
+      ],
+      "other": "独自の機能"
+    },
+    "ok": {
+      "value": "yes"
+    },
+    "sat": {
+      "value": 5
+    },
+    "memo": {
+      "value": "1 行目\n```js\nx\n```\n"
+    },
+    "age": {
+      "pass": "declined",
+      "value": 30
+    },
+    "when": {
+      "value": "2025-04-01"
+    },
+    "rk": {
+      "value": [
+        "o3",
+        "o1"
+      ]
+    },
+    "mx": {
+      "value": {
+        "o1": "o2",
+        "o2": "o1"
+      }
+    },
+    "al": {
+      "value": {
+        "o1": 70,
+        "o2": 30
+      }
+    },
+    "ls": {
+      "value": [
+        "遅い",
+        " 高い ",
+        ""
+      ]
+    },
+    "ui": {
+      "value": "a",
+      "notes": {
+        "b": "シンプルすぎる",
+        "ghost": "無視される"
+      },
+      "pins": [
+        {
+          "opt": "a",
+          "block": 1,
+          "x": 62.46,
+          "y": 18,
+          "text": "ロゴが小さい"
+        },
+        {
+          "opt": "a",
+          "block": 2,
+          "x": 5,
+          "y": 5,
+          "text": "図が細かい"
+        },
+        {
+          "opt": "zzz",
+          "block": 0,
+          "x": 1,
+          "y": 1,
+          "text": "無効な案"
+        }
+      ],
+      "comment": "Aが良い"
+    },
+    "ui2": {
+      "notes": {
+        "q": "意見だけ"
+      },
+      "pins": [
+        {
+          "opt": "p",
+          "block": 0,
+          "x": 120,
+          "y": -3,
+          "text": "端"
+        }
+      ]
+    }
+  },
+  "respondent": " 山田 ",
+  "startedAt": "2026-01-01T00:00:00.000Z",
+  "updatedAt": "2026-01-02T00:00:00.000Z",
+  "finished": true
+}

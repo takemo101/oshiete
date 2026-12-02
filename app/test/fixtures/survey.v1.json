@@ -1,0 +1,224 @@
+{
+  "id": "fixture-all",
+  "title": "互換性の確認（全種類）",
+  "description": "全種類の質問を含む、**契約テスト用**の定義です。",
+  "purpose": "内部メモ（顧客には渡らない）",
+  "version": "2",
+  "layout": "section",
+  "returnTo": "ai@example.com",
+  "thanks": "ありがとうございました",
+  "sections": [
+    {
+      "id": "basic",
+      "title": "基本",
+      "description": "最初の節",
+      "questions": [
+        {
+          "id": "freq",
+          "type": "single",
+          "title": "頻度",
+          "required": true,
+          "intent": "解約の予兆を見る",
+          "options": [
+            "毎日",
+            "週 1",
+            {
+              "id": "x",
+              "label": "その他",
+              "other": true
+            }
+          ],
+          "recommended": "o1",
+          "why": "多いため"
+        },
+        {
+          "id": "feat",
+          "type": "multi",
+          "title": "使う機能",
+          "min": 1,
+          "max": 2,
+          "options": [
+            "A",
+            "B",
+            {
+              "id": "none",
+              "label": "特になし",
+              "exclusive": true
+            }
+          ],
+          "allowOther": true
+        },
+        {
+          "id": "ok",
+          "type": "yesno",
+          "title": "満足ですか",
+          "yesLabel": "はい！"
+        },
+        {
+          "id": "sat",
+          "type": "scale",
+          "title": "満足度",
+          "minLabel": "不満",
+          "maxLabel": "満足",
+          "showIf": {
+            "q": "ok",
+            "is": "yes"
+          }
+        },
+        {
+          "id": "memo",
+          "type": "text",
+          "title": "自由に",
+          "multiline": true,
+          "minLength": 3,
+          "_draft": true
+        },
+        {
+          "id": "age",
+          "type": "number",
+          "title": "年齢",
+          "unit": "歳",
+          "min": 0,
+          "max": 120
+        },
+        {
+          "id": "when",
+          "type": "date",
+          "title": "いつから"
+        }
+      ]
+    },
+    {
+      "id": "more",
+      "title": "深掘り",
+      "round": 2,
+      "questions": [
+        {
+          "id": "info1",
+          "type": "info",
+          "title": "説明",
+          "description": "ここから先は、少し細かい質問です。",
+          "tone": "tip"
+        },
+        {
+          "id": "rk",
+          "type": "rank",
+          "title": "重視する順",
+          "top": 2,
+          "options": [
+            "速さ",
+            "安さ",
+            "見た目"
+          ]
+        },
+        {
+          "id": "mx",
+          "type": "matrix",
+          "title": "評価",
+          "rows": [
+            "速さ",
+            "見た目"
+          ],
+          "columns": [
+            "悪い",
+            "良い"
+          ]
+        },
+        {
+          "id": "al",
+          "type": "allocate",
+          "title": "予算の配分",
+          "total": 100,
+          "step": 10,
+          "options": [
+            "開発",
+            "運用"
+          ]
+        },
+        {
+          "id": "ls",
+          "type": "list",
+          "title": "困りごと",
+          "min": 2,
+          "max": 5
+        },
+        {
+          "id": "ui",
+          "type": "compare",
+          "title": "どのデザインが良いですか？",
+          "recommended": "a",
+          "why": "読みやすい",
+          "allowMore": true,
+          "options": [
+            {
+              "id": "a",
+              "label": "案 A",
+              "preview": [
+                {
+                  "type": "image",
+                  "src": "data:image/png;base64,AAAA",
+                  "alt": "A"
+                },
+                {
+                  "type": "image",
+                  "src": "data:image/png;base64,BBBB",
+                  "alt": "A2"
+                },
+                {
+                  "type": "mermaid",
+                  "content": "flowchart LR\n A-->B"
+                }
+              ]
+            },
+            {
+              "id": "b",
+              "label": "案 B",
+              "pros": [
+                "軽い"
+              ],
+              "cons": [
+                "地味"
+              ],
+              "preview": "説明だけの案"
+            },
+            {
+              "id": "c",
+              "label": "案 C",
+              "preview": [
+                {
+                  "type": "html",
+                  "content": "<b>C</b>",
+                  "height": 120
+                },
+                {
+                  "type": "code",
+                  "code": "const x = 1",
+                  "lang": "ts"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "ui2",
+          "type": "compare",
+          "title": "複数選ぶ",
+          "pick": "multi",
+          "columns": 2,
+          "options": [
+            {
+              "id": "p",
+              "label": "P",
+              "preview": "p"
+            },
+            {
+              "id": "q",
+              "label": "Q",
+              "preview": "q"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

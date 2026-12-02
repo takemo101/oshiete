@@ -1,0 +1,85 @@
+{
+  "id": "demo-live",
+  "title": "AI モードのデモ：業務ツールのヒアリング",
+  "description": "AI が質問を出し、**答えを見て、次の質問をする／しない**を、順に体験するデモです。\n\n- 最初は **4 問**だけです\n- 答えたら、ヘッダの **「AI に送る」** を押してください（途中でも送れます）\n- AI の返事が、画面に自動で届きます",
+  "purpose": "AI モードのデモ。現状の管理方法と困りごと・デザインの好みを聞く",
+  "sections": [
+    {
+      "title": "いまのやり方",
+      "questions": [
+        {
+          "id": "tool",
+          "type": "single",
+          "title": "受注の管理は、主に何で行っていますか？",
+          "required": true,
+          "allowOther": true,
+          "intent": "現状ツール。Excel なら移行コスト、システムなら連携を考える",
+          "options": [
+            { "id": "excel", "label": "Excel", "description": "ファイルを共有して管理" },
+            { "id": "paper", "label": "紙・ホワイトボード" },
+            { "id": "system", "label": "専用のシステム", "description": "販売管理ソフトなど" }
+          ]
+        },
+        {
+          "id": "pain",
+          "type": "multi",
+          "title": "困っていることを、すべて選んでください",
+          "min": 1,
+          "intent": "困りごとの種類。選ばれた組み合わせで、深掘りの方向を決める",
+          "options": [
+            { "id": "double", "label": "二重入力が多い" },
+            { "id": "lost", "label": "情報を探すのに時間がかかる" },
+            { "id": "miss", "label": "入力ミスや確認漏れがある" },
+            { "id": "share", "label": "担当者以外が状況を把握できない" },
+            { "id": "none", "label": "特に困っていない", "exclusive": true }
+          ]
+        },
+        {
+          "id": "load",
+          "type": "scale",
+          "title": "繁忙期の作業の負担は、どのくらいですか？",
+          "min": 1,
+          "max": 5,
+          "minLabel": "ほとんど負担でない",
+          "maxLabel": "とても負担",
+          "intent": "緊急度。4 以上なら、繁忙期前の導入を提案する"
+        }
+      ]
+    },
+    {
+      "title": "画面のデザイン",
+      "description": "新しい画面の案です。**プレビューを押すと拡大**でき、**「コメントを付ける」**で、気になる所にピンを立てられます。気に入らなければ、**「別の案を見たい」**で、AI に案を足してもらえます。",
+      "questions": [
+        {
+          "id": "design",
+          "type": "compare",
+          "title": "受注の一覧画面は、どの案が使いやすそうですか？",
+          "columns": 2,
+          "intent": "画面の方向性。ピンと意見から、直したい所を読む",
+          "options": [
+            {
+              "id": "table",
+              "label": "案 A：表",
+              "description": "件数が多くても、一度に見られる",
+              "pros": ["探しやすい"],
+              "cons": ["スマホでは窮屈"],
+              "preview": [
+                { "type": "html", "height": 180, "content": "<div style=\"font:14px system-ui;background:#fff;color:#222;padding:12px\"><div style=\"font-weight:700;margin-bottom:8px\">受注一覧</div><table style=\"width:100%;border-collapse:collapse;font-size:13px\"><tr style=\"background:#f0f3fa\"><th align=left style=\"padding:6px\">客先</th><th align=left>状態</th><th align=right>金額</th></tr><tr><td style=\"padding:6px\">○○商事</td><td>出荷待ち</td><td align=right>128,000円</td></tr><tr><td style=\"padding:6px\">△△工業</td><td>確認中</td><td align=right>54,000円</td></tr><tr><td style=\"padding:6px\">□□建設</td><td>完了</td><td align=right>310,000円</td></tr></table></div>" }
+              ]
+            },
+            {
+              "id": "cards",
+              "label": "案 B：カード",
+              "description": "1 件ずつ、状態が一目で分かる",
+              "pros": ["状態が分かりやすい"],
+              "cons": ["件数が多いと長い"],
+              "preview": [
+                { "type": "html", "height": 180, "content": "<div style=\"font:14px system-ui;background:#f4f6fb;color:#222;padding:12px\"><div style=\"font-weight:700;margin-bottom:8px\">受注</div><div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px\"><div style=\"background:#fff;border-radius:10px;padding:10px\"><div style=\"font-size:12px;color:#9a6200\">● 出荷待ち</div><div style=\"font-weight:600;margin:4px 0\">○○商事</div><div style=\"font-size:18px\">128,000円</div></div><div style=\"background:#fff;border-radius:10px;padding:10px\"><div style=\"font-size:12px;color:#2a4fb8\">● 確認中</div><div style=\"font-weight:600;margin:4px 0\">△△工業</div><div style=\"font-size:18px\">54,000円</div></div></div></div>" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

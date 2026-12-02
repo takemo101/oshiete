@@ -1,0 +1,82 @@
+// ヘッダの「メニュー」：書き出し・読み込み・回答の確認・最初からやり直す。外側のクリック・Esc で閉じる。
+import { useEffect, useRef, useState } from 'react';
+import { useApp, useAppStore } from '../../store/context';
+import { editable } from '../../store/derive';
+import { usePickAnswersFile } from '../export/import-file';
+import { confirmReset } from '../screens/confirm-reset';
+import { MoreIcon } from './icons';
+
+export function Menu() {
+  const store = useAppStore();
+  const screen = useApp((s) => s.screen);
+  const live = useApp((s) => s.link !== null);
+  const canEdit = useApp(editable);
+  const pickFile = usePickAnswersFile();
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+
+  // 画面が変わったら、閉じる
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 画面の移動を合図に、閉じる
+  useEffect(() => setOpen(false), [screen]);
+
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector('button')?.focus();
+    const onPointer = (e: MouseEvent) => {
+      if (!(e.target instanceof Node) || !wrap.current?.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('click', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('click', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const item = (label: string, run: () => void, cls = '') => (
+    <button
+      type="button"
+      role="menuitem"
+      className={`menu-item ${cls}`}
+      onClick={() => {
+        setOpen(false);
+        run();
+      }}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="menu-wrap" ref={wrap}>
+      <button
+        type="button"
+        className="icon-btn menu-btn"
+        aria-label="メニュー"
+        title="メニュー"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <MoreIcon />
+      </button>
+      <div className="menu" role="menu" hidden={!open} ref={menu}>
+        {item('途中保存して書き出す', () => store.getState().openExport())}
+        {canEdit ? item('ファイルから読み込む', pickFile) : null}
+        {live ? item('AI からのメッセージ', () => store.getState().openConversation()) : null}
+        {item('回答の確認', () => {
+          if (screen !== 'review') store.getState().goToReview();
+        })}
+        {canEdit ? (
+          <>
+            <hr />
+            {item('最初からやり直す', () => void confirmReset(store), 'danger')}
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,44 @@
+// 配布物（skills/oshiete/oshiete.js・public/app.html）が、ソースからビルドし直した結果と、一致すること。
+// 古い成果物をコミットしたまま、ソースだけを変えた事故を、検出する（docs/development.md）。
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const skillDir = path.resolve(appDir, '..', 'skills', 'oshiete');
+let out = '';
+
+function build(script: string, outdir: string): void {
+  execFileSync('pnpm', ['exec', 'tsx', `scripts/${script}`, '--outdir', outdir], {
+    cwd: appDir,
+    stdio: 'pipe',
+    env: { ...process.env, NODE_ENV: 'production' },
+  });
+}
+
+describe('配布物が古くない', () => {
+  beforeAll(() => {
+    out = fs.mkdtempSync(path.join(os.tmpdir(), 'oshiete-build-'));
+    build('build-web.ts', path.join(out, 'web'));
+    build('build-cli.ts', path.join(out, 'cli'));
+  }, 180_000);
+  afterAll(() => fs.rmSync(out, { recursive: true, force: true }));
+
+  // [ビルドの出力先, 出力の中のファイル, コミット済みの場所]
+  const targets: [string, string, string][] = [
+    ['web', 'app.html', 'public/app.html'],
+    ['web', 'THIRD-PARTY-LICENSES.txt', 'public/THIRD-PARTY-LICENSES.txt'],
+    ['cli', 'oshiete.js', 'oshiete.js'],
+    ['cli', 'THIRD-PARTY-LICENSES.txt', 'THIRD-PARTY-LICENSES.txt'],
+  ];
+  for (const [dir, built, file] of targets) {
+    it(`${file} が、ビルドし直した結果と同じ`, () => {
+      const rebuilt = fs.readFileSync(path.join(out, dir, built));
+      const committed = fs.readFileSync(path.join(skillDir, file));
+      expect(rebuilt.equals(committed), `${file} が古いです。pnpm build をして、コミットしてください`).toBe(true);
+    });
+  }
+});

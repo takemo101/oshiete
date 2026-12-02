@@ -1,0 +1,190 @@
+/* compare（デザイン比較）の見た目。色・角丸・余白・動きは、app.css のトークン（--accent・--surface・--line・--sp-* …）を使う（ライト／ダークは、それに従う）。
+   ピン付きコメントの印は、プレビュー（どんな色のモック）の上でも見えるように、アクセントとは別の橙（--pin）に明るい縁。
+   レイヤーの順は、Tailwind と同じ（このファイルが、先に読み込まれても、components の層に入る）。 */
+@layer theme, base, components, utilities;
+
+@keyframes cmp-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes cmp-enter { from { opacity: 0; transform: translateY(12px); } }
+@keyframes cmp-hot { from { opacity: 0.8; transform: scale(1); } to { opacity: 0; transform: scale(2.4); } }
+
+@layer components {
+  .cmp { container: cmp / inline-size; display: flex; flex-direction: column; gap: var(--sp-4); }
+  .cmp-kbd { display: none; padding: 0 6px; font-size: 11px; line-height: 1.6; color: var(--ink-soft); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 4px; }
+  @media (hover: hover) and (pointer: fine) { .cmp-kbd { display: inline-block; } }
+
+  /* ---------- おすすめ・コメントモード ---------- */
+  .cmp-why { padding: var(--sp-3) var(--sp-4); border-left: 3px solid var(--accent); border-radius: 0 var(--r-s) var(--r-s) 0; background: var(--accent-soft); font-size: var(--fs-ui); }
+  .cmp-why-h { margin: 0; font-weight: 500; }
+  .cmp-why-h .rec-badge { margin-left: 0; }
+  .cmp-why-b { display: block; margin-top: 2px; color: var(--ink-soft); }
+  .cmp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+  .cmp-mode .cmp-kbd { margin-left: var(--sp-1); }
+  .cmp-bar-hint { flex: 1 1 18em; font-size: var(--fs-meta); color: var(--ink-soft); line-height: 1.7; }
+  .cmp-notice { flex-basis: 100%; font-size: var(--fs-meta); font-weight: 500; color: var(--warn-ink); }
+  .cmp-sub { margin: 0 0 var(--sp-2); font-size: var(--fs-body); line-height: 1.5; }
+  .cmp-count { margin-left: 6px; font-size: var(--fs-meta); font-weight: 400; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+  /* ---------- 案のカードの並び：列数は、本文の幅に応じて（左の一覧を出していても、崩れない） ---------- */
+  .cmp-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-items: stretch; }
+  @container cmp (min-width: 560px) { .cmp-grid:not([data-cols="1"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container cmp (min-width: 780px) { .cmp-grid[data-cols="3"], .cmp-grid[data-cols="4"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @container cmp (min-width: 1000px) { .cmp-grid[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+  .cmp-card { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .cmp-card.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .cmp-card.is-entering { animation: cmp-enter 0.4s var(--ease) backwards; }
+
+  /* ---------- ヘッダ（ここを押すと、選ぶ） ---------- */
+  .cmp-pick { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; gap: var(--sp-3); width: 100%; min-height: 56px; padding: var(--sp-4) var(--sp-4) var(--sp-2); background: none; border: 0; border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0; text-align: left; color: inherit; }
+  .cmp-pick:hover { background: var(--sunken); }
+  .cmp-card.is-on .cmp-pick { background: var(--accent-soft); }
+  .cmp-pick:focus-visible { outline-offset: -3px; }
+  .cmp-pick[role="checkbox"] .mk { border-radius: 6px; }
+  .cmp-head-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .cmp-label { font-weight: 600; font-size: var(--fs-body); line-height: 1.6; overflow-wrap: anywhere; }
+  .cmp-desc { font-size: 14px; color: var(--ink-soft); line-height: 1.65; }
+  .cmp-chosen { display: inline-block; margin-left: var(--sp-2); font-size: var(--fs-meta); font-weight: 500; line-height: 1.7; color: var(--accent-ink); white-space: nowrap; }
+  @media (hover: hover) and (pointer: fine) {
+    .cmp-pick .kb { display: inline-block; position: absolute; top: var(--sp-3); right: var(--sp-3); min-width: 20px; padding: 0 var(--sp-1); border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); color: var(--ink-soft); font-size: 11px; line-height: 1.6; text-align: center; opacity: 0; pointer-events: none; transition: opacity var(--t) var(--ease); }
+    .cmp-pick:hover .kb, .cmp-pick:focus-visible .kb { opacity: 1; }
+  }
+
+  /* ---------- プレビュー ---------- */
+  .cmp-previews { display: flex; flex-direction: column; gap: var(--sp-3); padding: 0 var(--sp-3); }
+  .cmp-preview { margin: 0; }
+  .cmp-cap { margin-top: var(--sp-1); font-size: var(--fs-meta); color: var(--ink-soft); line-height: 1.6; }
+  .cmp-frame { position: relative; border-radius: var(--r-s); }
+  .cmp-box { position: relative; overflow: hidden; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--sunken); }
+  .cmp-iframe { display: block; width: 100%; border: 0; background: var(--white); }
+  .cmp-image { min-height: 0; }
+  .cmp-image[data-state="loading"] { min-height: 150px; background: linear-gradient(90deg, var(--sunken) 0%, var(--hover) 50%, var(--sunken) 100%) 100% 0 / 200% 100%; animation: cmp-shimmer 1.4s linear infinite; }
+  .cmp-img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+  .cmp-fail { margin: 0; padding: var(--sp-5) var(--sp-4); text-align: center; font-size: var(--fs-meta); color: var(--ink-soft); }
+  .cmp-diagram { padding: var(--sp-3); text-align: center; background: var(--surface); overflow: auto; }
+  .cmp-diagram[data-state="pending"] { padding: 28px var(--sp-3); font-size: var(--fs-meta); color: var(--ink-soft); }
+  .cmp-diagram[data-state="failed"] { text-align: left; }
+  .cmp-diagram svg { max-width: 100%; height: auto; }
+  .cmp-code { position: relative; background: var(--sunken); }
+  .cmp-lang { position: absolute; top: 6px; right: var(--sp-2); padding: 0 var(--sp-2); border-radius: 999px; font: 500 11px / 1.8 var(--mono); color: var(--ink-soft); background: var(--surface); border: 1px solid var(--line); }
+  .cmp-pre { margin: 0; padding: var(--sp-3) var(--sp-4); max-height: 300px; overflow: auto; font: 12.5px / 1.7 var(--mono); }
+  .cmp-pre code { font: inherit; white-space: pre; }
+  .cmp-code .cmp-pre { padding-top: 28px; }
+  .cmp-md { padding: var(--sp-3) var(--sp-4); font-size: var(--fs-ui); background: var(--surface); }
+  .cmp-aside { padding: 0 var(--sp-4); font-size: 14px; color: var(--ink-soft); }
+  .cmp-pc { display: grid; grid-template-columns: repeat(auto-fit, minmax(10em, 1fr)); gap: var(--sp-2) var(--sp-4); padding: 0 var(--sp-4); font-size: 14px; }
+  .cmp-pc-h { font-weight: 500; font-size: var(--fs-meta); margin-bottom: 2px; }
+  .cmp-pc-col.pros .cmp-pc-h { color: var(--ok-ink); }
+  .cmp-pc-col.cons .cmp-pc-h { color: var(--warn-ink); }
+  .cmp-pc ul { margin: 0; padding: 0; list-style: none; }
+  .cmp-pc li { display: flex; gap: 6px; line-height: 1.65; }
+  .cmp-pc li::before { content: attr(data-mark); flex: none; font-weight: 600; }
+  .cmp-pc-col.pros li::before { color: var(--ok-ink); }
+  .cmp-pc-col.cons li::before { color: var(--warn-ink); }
+
+  /* ---------- 拡大ボタン・ピンを立てる受け皿・ピン ---------- */
+  .cmp-zoom { position: absolute; top: 6px; right: 6px; z-index: 4; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 var(--sp-3) 0 var(--sp-2); border: 1px solid var(--line-strong); border-radius: 999px; background: color-mix(in oklab, var(--surface) 92%, transparent); color: var(--ink-soft); font-size: var(--fs-meta); backdrop-filter: blur(4px); }
+  .cmp-zoom .ic { width: 14px; height: 14px; }
+  .cmp-zoom:hover { background: var(--surface); color: var(--ink); border-color: var(--accent); }
+  .cmp-hit { position: absolute; inset: 0; z-index: 2; display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: var(--r-s); background: color-mix(in oklab, var(--accent) 6%, transparent); outline: 2px dashed var(--accent); outline-offset: -2px; cursor: crosshair; }
+  .cmp-hit:hover { background: color-mix(in oklab, var(--accent) 12%, transparent); }
+  .cmp-hit-zoom { background: transparent; outline: 0; cursor: zoom-in; }
+  .cmp-hit-zoom:hover { background: color-mix(in oklab, var(--accent) 5%, transparent); }
+  .cmp-hit-viewer { background: transparent; outline: 0; cursor: inherit; }
+  .cmp-pins { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+  .cmp-pin { position: absolute; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px; margin: 0; padding: 0; border: 2px solid var(--pin-edge); border-radius: 50%; background: var(--pin); color: var(--pin-edge); font-size: 12.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; box-shadow: 0 1px 5px oklch(10% 0 0 / 0.5); pointer-events: auto; touch-action: none; cursor: grab; transform: translate(-50%, -50%) scale(calc(1 / var(--cmp-z, 1))); }
+  .cmp-pin::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
+  .cmp-pin[data-dragging] { cursor: grabbing; z-index: 5; }
+  .cmp-pin[data-editing] { z-index: 5; box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--pin); }
+  .cmp-pin[data-hot] { z-index: 6; outline: 3px solid var(--accent); outline-offset: 3px; }
+  .cmp-pin[data-hot]::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--pin); pointer-events: none; animation: cmp-hot 0.7s ease-out 3; }
+  .cmp-pin.is-draft { background: var(--pin-edge); color: var(--pin); border: 2px dashed var(--pin); pointer-events: none; z-index: 5; }
+  .cmp-pop { position: absolute; min-width: 0; margin: 0; z-index: 7; width: 280px; max-width: calc(100vw - 32px); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop); pointer-events: auto; cursor: auto; transform-origin: 0 0; transform: scale(calc(1 / var(--cmp-z, 1))) translate(var(--tx, -50%), var(--ty, 20px)); }
+  .cmp-pop[data-h="start"] { --tx: -14px; }
+  .cmp-pop[data-h="end"] { --tx: calc(-100% + 14px); }
+  .cmp-pop[data-v="above"] { --ty: calc(-100% - 20px); }
+  .cmp-pop-in { min-height: 76px; resize: none; padding: var(--sp-2) var(--sp-3); }
+  .cmp-pop-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px var(--sp-2); margin-top: var(--sp-2); }
+  .cmp-pop-hint { flex: 1 1 10em; font-size: 12px; line-height: 1.6; color: var(--ink-soft); }
+  .cmp-pop-ops { display: inline-flex; gap: 6px; margin-left: auto; }
+  .cmp-pop-ops .btn { min-height: 36px; padding: 0 var(--sp-3); }
+  .cmp-del { color: var(--danger-ink); }
+
+  /* ---------- カード下端のフッター（意見・ピン） ---------- */
+  .cmp-foot { margin-top: auto; padding: var(--sp-1) var(--sp-3) var(--sp-2); border-top: 1px solid var(--line); }
+  .cmp-foot-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px var(--sp-2); min-height: 44px; }
+  .cmp-note-toggle { min-height: 44px; padding: 0 var(--sp-1); background: none; border: 0; color: var(--ink-soft); font-size: 14px; text-align: left; line-height: 1.5; }
+  .cmp-note-toggle:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 0.2em; }
+  .cmp-pincount { padding: 0 var(--sp-2); border-radius: 999px; font-size: var(--fs-meta); font-weight: 500; line-height: 1.9; color: var(--pin); background: color-mix(in oklab, var(--pin) 12%, var(--surface)); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cmp-pincount::before { content: "● "; font-size: 10px; vertical-align: 1px; }
+  .cmp-note-in { margin-top: 2px; min-height: 76px; }
+
+  /* ---------- ピン付きコメントの一覧 ---------- */
+  .cmp-pinlist { margin-top: var(--sp-1); }
+  .cmp-pinrows { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+  .cmp-pinrow { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: baseline; gap: var(--sp-1) var(--sp-3); width: 100%; min-height: 44px; padding: var(--sp-2) var(--sp-3); background: var(--sunken); border: 0; border-radius: var(--r-s); text-align: left; color: inherit; }
+  .cmp-pinrow:hover { background: var(--hover); }
+  .cmp-pinno { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px; background: var(--pin); color: var(--pin-edge); font-size: 12.5px; font-weight: 600; align-self: center; font-variant-numeric: tabular-nums; }
+  .cmp-pinwhere { font-size: var(--fs-meta); color: var(--ink-soft); white-space: nowrap; }
+  .cmp-pintext { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+  .cmp-pingo { font-size: var(--fs-meta); color: var(--accent-ink); white-space: nowrap; }
+  @container cmp (max-width: 520px) {
+    .cmp-pinrow { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .cmp-pintext { grid-column: 1 / -1; }
+  }
+
+  /* ---------- 別の案を見たい・スケルトン ---------- */
+  .cmp-more { margin-top: var(--sp-1); padding: var(--sp-4); border: 1px dashed var(--line-strong); border-radius: var(--r); background: var(--surface); }
+  .cmp-more .field { margin-bottom: var(--sp-3); }
+  .cmp-more-in { min-height: 64px; }
+  .cmp-more-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3) var(--sp-4); }
+  .cmp-more-count .sel { width: auto; min-width: 7em; }
+  .cmp-more-wait { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0 0; font-size: 14px; color: var(--ink-soft); }
+  .cmp-more-wait::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  .cmp-more-late { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-s); background: var(--warn-soft); font-size: var(--fs-ui); }
+  .cmp-skel { gap: var(--sp-3); min-height: 300px; padding: var(--sp-4); border-style: dashed; }
+  .cmp-skel-line, .cmp-skel-box { border-radius: var(--r-s); background: linear-gradient(90deg, var(--sunken) 0%, var(--hover) 50%, var(--sunken) 100%) 100% 0 / 200% 100%; animation: cmp-shimmer 1.4s linear infinite; }
+  .cmp-skel-line { height: 16px; }
+  .cmp-skel-line.short { width: 45%; }
+  .cmp-skel-box { flex: 1 1 auto; min-height: 150px; }
+
+  /* ---------- 拡大ビューア ---------- */
+  dialog.cmp-viewer { margin: 0; padding: 0; border: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; background: var(--paper); color: var(--ink); overscroll-behavior: contain; animation: fade var(--t-slow) ease; }
+  dialog.cmp-viewer[open] { display: flex; flex-direction: column; }
+  .cmp-vbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--surface); border-bottom: 1px solid var(--line); }
+  .cmp-vtitle { flex: 1 1 8em; margin: 0; min-width: 0; font-size: var(--fs-ui); font-weight: 600; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cmp-vtools { display: inline-flex; align-items: center; gap: 2px; }
+  .cmp-vzoom { min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--ink-soft); }
+  .cmp-vhint { margin: 0; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-meta); color: var(--ink-soft); background: var(--surface); border-bottom: 1px solid var(--line); }
+  .cmp-vp { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; background: var(--sunken); }
+  .cmp-vp[data-pinning] { cursor: crosshair; }
+  .cmp-vp:focus-visible { outline-offset: -3px; }
+  .cmp-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; box-shadow: var(--shadow-pop); }
+  .cmp-stage .cmp-frame, .cmp-stage .cmp-box { width: 100%; height: 100%; border-radius: 0; }
+  .cmp-stage .cmp-box { border: 0; }
+  .cmp-stage .cmp-iframe, .cmp-stage .cmp-image { height: 100%; }
+  .cmp-stage .cmp-img { height: 100%; object-fit: contain; }
+  .cmp-stage .cmp-diagram { display: grid; place-items: center; width: 100%; height: 100%; }
+  .cmp-stage .cmp-diagram svg { max-height: 100%; }
+  .cmp-vnotice { position: absolute; left: 50%; bottom: var(--sp-5); z-index: 5; max-width: min(92vw, 520px); margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-s); background: var(--ink); color: var(--paper); font-size: 14px; transform: translateX(-50%); }
+
+  /* ---------- 狭い画面 ---------- */
+  @media (max-width: 560px) {
+    .cmp-pick { padding: var(--sp-3) var(--sp-3) var(--sp-1); }
+    .cmp-previews { padding: 0 var(--sp-2); }
+    .cmp-vbar { gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); }
+    .cmp-vtitle { flex-basis: 100%; }
+    .cmp-vhint { font-size: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cmp-card.is-entering, dialog.cmp-viewer { animation-name: fade; }
+    .cmp-pin[data-hot]::before { animation: none; }
+    .cmp-more-wait::before { animation: none; }
+  }
+
+  /* ---------- 印刷 ---------- */
+  @media print {
+    .cmp-bar, .cmp-more, .cmp-zoom, .cmp-hit, .cmp-pop, .cmp-foot .cmp-note-toggle { display: none !important; }
+    .cmp-card { break-inside: avoid; }
+    .cmp-note-in[hidden] { display: none; }
+  }
+}

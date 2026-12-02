@@ -1,0 +1,110 @@
+# 検証の記録
+
+**追記専用**。過去の記録と見出しは、書き換えない。形式：対象・環境・操作・観測・残る制約。
+
+## 試作（vanilla JS 版）の確認（2026-12-02）
+
+環境：macOS・Google Chrome（Playwright の `channel: 'chrome'`）・Node 24.15.0。`.legacy/`（試作。TypeScript 版への移行後に削除済み）。
+
+| 対象 | 操作 | 観測 |
+|---|---|---|
+| オフライン（`file://`） | 5 問のサンプルを開き、答え、リロード | 「続きから（n / 5 問）」で復元した |
+| オフライン | 同じ HTML を別のパスにコピーして、同じ Chrome のコンテキストで開く | 回答が引き継がれた（Chrome は、ローカルファイルを同じ保存領域で扱うと見られる。[推測]） |
+| 書き出し | メニュー「途中保存して書き出す」→ 回答ファイル（.md） | ダウンロードされた。CLI の `read`・`followup` が読めた。定義のハッシュが、画面（ブラウザ）と CLI で一致した（定義を直した後に作り直していない HTML では、`hash-mismatch` が出ることも確認） |
+| AI モード | `open` → 答える → 「AI に送る」→ `poll` が回答を受け取る → `apply`（Mermaid つきの節を足す）→ 画面が自動で切替 → 2 周目 → `pull` → `close` | 通った。コンソールエラー 0 |
+| 単体テスト | `npm test`（node:test） | 54 件通過（core・md・CLI・サーバー） |
+
+残る制約：Safari・Firefox・Windows 未確認。メール添付をそのまま開いたときの保存の挙動は、未確認。`beforeunload` の確認ダイアログの実表示、クリップボードが使えない環境でのコピー、印刷 CSS は、未確認。実際の Claude Code が `/oshiete` を使って、`poll` の終了で再開することは、未確認（人間の確認待ち）。
+
+## TypeScript 版
+
+（移行後の確認は、ここから下に追記する）
+
+### 2026-12-02：移行後の確認（TypeScript・React 版）
+
+環境：macOS・Google Chrome（Playwright の `channel: 'chrome'`）・Node 24.15.0・pnpm 12.11.2。
+
+| 対象 | 操作 | 観測 |
+|---|---|---|
+| 静的・自動 | `pnpm typecheck`・`pnpm lint`・`pnpm test` | エラー 0。vitest 26 ファイル・407 件が通過（shared・session・server・cli・web〔jsdom〕・architecture・後方互換の fixtures・配布物が古くないこと・版の一致） |
+| e2e（`pnpm test:e2e`） | オフライン（`file://`）：通し・復元・書き出し・読み込み・mermaid・390px・ダーク・全種類・compare（選択・意見・ピン・拡大・書き出し・読み込み）。AI モード（モックサーバー）：途中送信・待機・SSE・メッセージ・別の案 | 36 件通過。コンソールエラー 0 |
+| **実物の通し**（ビルドした `oshiete.js` と実サーバー・ビルドした画面） | `open` → 1 問だけ答えて、ヘッダの「AI に送る」（途中送信）→ `poll` が受け取る（`progress`・`newIds`）→ `apply`（`message` だけ）→ 画面上部にメッセージ → `apply`（`round` なしで質問を足す）→ 回答の途中のまま、移動せず、左の一覧に「新着」→ compare で「別の案を見たい」→ `pull`（`kind: "more"`・`prompt`）→ `apply`（`addOptions`）→ カードが増える → `close` | 通った。コンソールエラー 0。**この通しで、サーバーの `message.id`（数）を、画面が文字列として読んでいて、メッセージが黙って消える不具合を見つけた**（モックでは、文字列の id で、通っていた）。直して、サーバーのスキーマ（`StateResponseSchema`）と画面の parse の契約テスト（`app/test/web/session-contract.test.ts`）を足し、壊して落ちることを確かめた |
+| 画面の見た目 | 広い画面で、質問の一覧（状態の記号・新着）・AI のメッセージ・compare（HTML のモック・画像・おすすめ）のスクリーンショットを目で確認。Markdown（表・Mermaid の図・画像・注意書き・選択肢の説明）の描画を確認 | 崩れなし（390px・ダークは、e2e の担当が確認） |
+
+残る制約・未確認：Safari・Firefox・Windows。実際のタッチ操作（ピンのドラッグ・拡大のピンチ）。メール添付をそのまま開いたときの保存の挙動。実際の Claude Code が `/oshiete` を使って、`poll` の終了で再開すること（人間の確認待ち）。`beforeunload` の確認ダイアログの実表示。画面（`app.html`）のサイズは約 600KB（React を含む。試作は約 170KB。`zod` を画面から外すと約 95KB 減る見込み〔測定値。未適用〕）。
+
+### 2026-12-02：UI の見直し・入力の形式チェック・CSV・サイドバー・拡大表示の後の確認
+
+環境：macOS・Google Chrome（Playwright）・Node 24.15.0。
+
+| 対象 | 操作 | 観測 |
+|---|---|---|
+| 静的・自動 | `pnpm typecheck`・`pnpm lint`・`pnpm test` | エラー 0。vitest 30 ファイル・478 件（形式チェック・CSV の option_notes/pins・配布物が古くないこと を含む） |
+| e2e（`pnpm test:e2e`） | オフライン・AI モード（モック）・compare・形式チェック・進み具合・拡大ビューア・サイドバー | 55 件通過 |
+| 実サーバー | ビルドした `oshiete.js` ＋実サーバー＋見直し後の画面：`open` → 途中送信 → `poll`（`progress`）→ `apply`（`message`＋`append`）→ 画面にメッセージ・追加の質問・新着 | 通った。コンソールエラー 0 |
+| 見た目 | 見直し前後を、広い画面・ダーク・スマホ（390px）のスクリーンショットで見比べた（`docs/ui-design.md` の 10 項目）。横スクロールの有無（320・375・414・768・1360px）は数値で確認 | 方針どおり。文字のコントラスト 4.5:1 以上（34 組を実測） |
+| 形式チェック | email/tel/url/number の誤り：「次へ」「完了」で止まり、入力欄の下に理由が出る。空欄・「わからない」は進める | 通った（vitest・e2e） |
+| 進み具合 | 全問に普通に答えると、ヘッダが n / n になる（26 問で確認）。足りない質問は「途中」として数え、理由が質問の下と左の一覧に出る | 「22 / 25」は、数え間違いではなく、途中（配分の合計・順位・行の答え漏れなど）が数えられていなかったもの。ヘッダを「回答 n / m 問・途中 k 問」にした |
+| CSV | 「表計算用（.csv）」に、compare の案ごとの意見（`option_notes`）とピン（`pins`）の列を足した（案を選ばなくても入る） | vitest で確認。**実際のブラウザでダウンロードした CSV を Excel で開く確認は、未実施** |
+
+残る制約・未確認：Safari・Firefox・Windows。実際のタッチ操作（ピンのドラッグ・ピンチ・サイドバーの取っ手）。`warn`・`ok` の色の文字のコントラスト。全コントロールを Tab で巡る確認。`prefers-reduced-motion` の実際の挙動。メール添付をそのまま開いたときの保存。実際の Claude Code が `/oshiete` で動くこと。
+
+### 2026-12-02：AI からのメッセージを、ベル＋モーダルにした
+
+- AI からのメッセージは、画面の上に出さない。ヘッダのベル（未読の数つき）を押すと、モーダルで読める（履歴つき。未読は「新着」）。読むと既読になり、次の起動でも保存される（`oshiete:ui:v1`）。メニューの「AI からのメッセージ」からも開ける。
+- 実サーバーのデモ（`/tmp/oshiete-demo`）で、ベルの数・モーダルを、実ブラウザで見た。vitest・e2e は通過。
+- 見つけた不具合：見直し後、`dialog.dlg` が、画面の左上に出ていた（`margin: auto` が効いていなかった）。中央に直した（確認・書き出しなど、すべてのダイアログに効く）。
+
+### 2026-12-02：コードの見直し（リファクタリング）の後の確認
+
+方針は `docs/decisions.md` の「11. コードの見直し」。3 つの領域（shared・server/cli・web）を、レビュー → 修正の順で進めた。
+
+| 対象 | 操作 | 観測 |
+|---|---|---|
+| 静的・自動 | `pnpm build` → `pnpm typecheck`・`pnpm lint`・`pnpm test` | エラー 0。vitest 35 ファイル・506 件（新規：意見・ピンの絞り込み、種類ごとの正規化、rounds、stop の ESRCH/EPERM、`opened:false`、ピンチ、architecture） |
+| e2e | `pnpm test:e2e` | 55 件通過（ビルド後） |
+| 実サーバー | ビルドした CLI＋実サーバー＋画面：open → 途中送信 → `poll` → `apply`（message＋append）→ ベルの未読 1 → モーダルにメッセージ | 通った。コンソールエラー 0 |
+| 互換 | ゴールデン（`test/fixtures/`）は、1 バイトも変えていない。`compatibility.test.ts` が通る | 通った |
+
+未確認：リファクタリング後の、ピンチ・ドラッグなど実際のタッチ操作（ピンチは純粋な計算だけ、単体テスト）。
+
+### プラグイン対応・複数エージェント（2026-12-02）
+
+**対象**：Claude Code・omp・pi・grok・agy・codex・opencode で、oshiete を入れて使えるようにしたこと（`.agents/plugins/marketplace.json`・`package.json` の `pi` と `pi-package`・SKILL.md の待ち方 3 種・`oshiete watch`）。手順は rikai の [プラグイン対応](https://github.com/takemo101/rikai/blob/main/docs/verification.md) に倣った。**環境**：macOS（Apple Silicon）。claude 2.1.333・omp 19.4.1・pi 1.7.0・grok 1.0.97・agy 1.5.21・codex 0.172.0・opencode 2.4.3。版は 0.3.0（`package.json`・`plugin.json`）。
+
+**利用者の環境を変えない方法**：入れる操作は、すべて `HOME` を一時のディレクトリ（`/tmp/oshiete-home.XXXX`）に向けて実行し、**ローカルのパス（このリポジトリ）を指定した**（GitHub のリモートが、まだないため）。確認のあと、一時のディレクトリは消した。実行の前後で、`~/.claude`・`~/.codex`・`~/.grok`・`~/.gemini`・`~/.pi` に、oshiete に関するファイルが増えていないことを、`find -newer` で確かめた（`~/.omp` で新しかったのは、この作業をしていたエージェント自身のセッションの記録だけ）。
+
+| エージェント | 実行したこと（一時の `HOME`・ローカルのパス） | 観測 |
+|---|---|---|
+| Claude Code | `claude plugin validate .`／`plugin marketplace add <パス>` → `plugin install oshiete@oshiete` → `plugin list`・`plugin details oshiete` | 検証は通過（警告は、版がないことだけ。意図どおり）。入って有効（`Version: unknown`：版は書かない）。スキル 1 つ（`oshiete`） |
+| omp | `omp plugin marketplace add <パス>` → `plugin install oshiete@oshiete` → `plugin list`・`plugin doctor` | `oshiete@oshiete (0.3.0) (user)` が入った。`doctor` は、エラー 0（警告 1：`package_manifest` が、まだない） |
+| pi | `pi install <パス>` → `pi list` | 入った（`User packages` に、リポジトリのパスが出た） |
+| grok | `grok plugin validate .`／`plugin install <パス> --trust` → `plugin list`・`plugin details oshiete`・`grok inspect --json`（空の一時ディレクトリで） | 検証は通過（0.3.0・スキルのディレクトリ 1）。入った。`inspect` に、`source.plugin_name = oshiete` のスキル `oshiete`（`…/skills/oshiete/SKILL.md`）が出た |
+| agy | `agy plugin validate .`／`plugin install <パス>` → `plugin list` | 通過（警告 1：リポジトリの `AGENTS.md` は、プラグインの規則として読まれない。意図どおり。logo がない注意）。入って有効（0.3.0・スキル 1） |
+| codex | `codex plugin marketplace add <パス>` → `plugin list`（`not installed`）→ `plugin add oshiete@oshiete` → `plugin list` | `installed, enabled`（0.3.0）。コピー先は `~/.codex/plugins/cache/oshiete/oshiete/0.3.0`（一時の `HOME` の下）。`skills/oshiete/` が入った |
+| opencode | （プラグインの仕組みがないため、入れる操作はない） | **何も実行していない**。`opencode --help`・`opencode debug --help` を見て、スキルを一覧する非モデルのコマンドがないことを確かめただけ |
+| スキルのコピー | `CLAUDE_SKILLS_DIR=<一時> bash install.sh` | `<一時>/oshiete/` に、`SKILL.md`・`oshiete.js`・`public/`・`references/`・`examples/`・`THIRD-PARTY-LICENSES.txt` がコピーされた |
+| 入れたコピーの実行 | codex・grok・agy の、入れたコピーの `skills/oshiete/oshiete.js --version` | 3 つとも動いた（`oshiete 0.2.0`：その時点の `skills/oshiete/oshiete.js` は、版を 0.3.0 に上げる前のビルドだったため。ビルドし直せば 0.3.0 になる） |
+
+**気づいたこと**：ローカルのパスから入れると、claude・codex・grok・agy・omp とも、リポジトリを**丸ごと**（`app/`・`node_modules/` を含めて）一時の `HOME` にコピーした（1GB 前後ずつ。agy の `.gemini` は 3.6GB）。clone した直後のリポジトリ（`node_modules` なし）や GitHub からの導入では、この大きさにならない（[INFERENCE]：実行していない）。確認のあと、一時のディレクトリごと消した。
+
+**`oshiete watch`（実際のプロセスでの確認）**：`--outdir /tmp/…` にビルドした CLI（版 0.3.0）と、一時のプロジェクトのセッション（`examples/sample.survey.json`）で、画面の代わりに `curl`（合言葉の Cookie・Origin つき）で送信し、`watch` の標準出力を、行ごとに時刻つきで読んだ。結果：送信のたびに 1 行（`event: feedback`）・同じ内容は 2 度出ない・未処理のまま送り直すと、同じ round がまた出る・`apply`（round 1）のあとの送信は round 2 として出る・`apply` の `close` で `event: closed` を出して、終了コード 0。標準エラーは、診断だけ。ないセッションは、`{"event":"error","ok":false,…}` の 1 行と終了コード 1。終了したセッションは、起動の直後に `closed` を出して終わる。**標準出力の読み手が閉じたとき（EPIPE）の終了は、実プロセスで確かめていない**（確かめようとしたが、次の書き込みが起きるまで気づけず、止まったままになった。この仕組みは rikai の `watch` と同じで、読み手が閉じたあとに、次の出力があった時点で終わる）。確認のあと、サーバー・一時のものは止めて、消した。
+
+**自動テスト**：`app/test/cli/ai-mode.test.ts` に `watch` の 6 件（1 行 1 JSON・同じ内容は 2 度出ない・送り直しはまた出る・apply で次の往復が出る・close で終わる／すでに届いている送信は起動の直後に出す・apply しない／`kind: more`／`--timeout` で `timeout`／ないセッション・不正な名前・名前なしは `event: error` と終了コード 1／U+2028 などで行が割れない）、`app/test/plugin.test.ts` に、マニフェストの名前・版・`pi.skills`・codex のカタログの `source.path`・SKILL.md の frontmatter（`name` と `description` だけ・`name` がディレクトリ名と同じ）・`references/` の案内、を足した。**実装を壊して落ちることを確かめた**のは、`watch` の「同じ内容の印」を往復の番号だけにしたとき（送り直しのテストが落ちた）。プラグインのテストは、実装を壊しての確認を、していない。
+
+**確認していない範囲**：
+
+- **実際のエージェントでの `/oshiete` の通し**（Claude Code・omp・pi・grok・agy・codex・opencode の、すべて）。モデルを使う実行は、1 件もしていない（認証情報が、一時の `HOME` にないため。実際の `HOME` は、使わなかった）。スキルが、実際に読み込まれて、`oshiete status` などを実行できることは、**どのエージェントでも、確かめていない**（grok の `inspect` が、スキルを一覧したことだけが、読み込みに近い観測）。
+- 呼び出しの名前（`/oshiete:oshiete`・`/skill:oshiete`・`/oshiete`・codex の表示）。README の表は、rikai の確認と、各エージェントのドキュメントによる。
+- **GitHub を指定するコマンド**（`takemo101/oshiete`）：公開した後に確かめる（次の記録を見る）。
+- **`oshiete watch` を、実際のエージェントの Monitor などで使うこと**。`poll` の、バックグラウンドでの再開（Claude Code の `run_in_background`・opencode の自動のバックグラウンド化）も、この記録では、確かめていない。「送りました」→ `pull` の流れを、実際のエージェントで動かしたことも、ない。
+- opencode が `~/.claude/skills/` を読むこと・専用の場所を読むこと（この記録では、確かめていない）。
+- pi・grok・agy のスキルの置き場（`~/.pi/agent/skills/`・`~/.grok/skills/`・`~/.gemini/config/skills/`）にコピーして、読み込まれること（rikai の README の記述を移した。実行していない）。
+- 同じ名前のスキルが、複数の場所にあるときの扱い。更新（版を上げたときに、入れたものが更新されること）。
+- Windows・Linux。
+
+### 2026-12-02：AI が終えたあとの、読み取り専用の見返し
+
+- 完了画面の「回答を見る」→ 読み取り専用の確認画面（「直す」・完了・送信なし）。左の一覧から行へ飛べる。ベルと書き出しも使える。読み込み直しても同じ。
+- 実サーバーで `close` したデモのセッションを、実ブラウザ（Chrome）で開いて確認した（「直す」ボタン 0 個、コンソールエラー 0）。vitest・e2e（`live.spec.ts` の closed の流れ）を通過。全体：`pnpm test` 526 件・`pnpm test:e2e` 55 件。
+- 未確認：Chrome 以外のブラウザ。実際の操作での使い心地。

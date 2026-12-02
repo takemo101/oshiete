@@ -1,0 +1,30 @@
+{
+  "format": "oshiete.answers/1",
+  "survey": {
+    "id": "tiny",
+    "title": "小さな定義",
+    "round": 1
+  },
+  "status": "complete",
+  "progress": {
+    "total": 1,
+    "requiredMissing": 0,
+    "answered": 1,
+    "unknown": 0,
+    "declined": 0,
+    "partial": 0,
+    "unanswered": 0,
+    "skipped": 0
+  },
+  "exportedAt": "2026-01-02T03:04:05.000Z",
+  "answers": [
+    {
+      "id": "q1",
+      "type": "single",
+      "question": "どれ",
+      "status": "answered",
+      "value": "o2",
+      "text": "b"
+    }
+  ]
+}

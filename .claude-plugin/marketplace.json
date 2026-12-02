@@ -1,0 +1,12 @@
+{
+  "name": "oshiete",
+  "description": "oshiete（顧客に聞きたいことを、選択式のアンケートにして渡すスキル）",
+  "owner": { "name": "takemo101" },
+  "plugins": [
+    {
+      "name": "oshiete",
+      "source": "./",
+      "description": "顧客・利用者に聞きたいことを、選択式のアンケートにして渡し、回答を読んで考えるスキル"
+    }
+  ]
+}

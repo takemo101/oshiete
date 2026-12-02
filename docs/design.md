@@ -1,0 +1,229 @@
+# oshiete 設計（契約）
+
+AI が、顧客・利用者に聞きたいことを**選択式を中心としたアンケート**にして渡し、答えを受け取って考える仕組み。
+参考: `~/Desktop/workspace/rikai`（スキル＋ローカルサーバー＋ブラウザ画面＋ poll/apply のループ）。
+
+## 2 つのモード（画面は同じ 1 つ）
+
+| | オフラインモード | AI モード（サーバー） |
+| --- | --- | --- |
+| 渡し方 | 単体 HTML 1 つを、メール・共有フォルダで渡す | AI が `oshiete open` で、127.0.0.1 のサーバーを起動し、同席の相手に画面を見せる |
+| 回答の保存 | ブラウザの localStorage ＋ 回答ファイル（.md）の書き出し・読み込み | サーバーの `.oshiete/<session>/`（正）＋ localStorage（予備） |
+| AI への返し方 | 回答ファイル（.md）を AI に渡す | 「AI に送る」→ AI が `poll` で受け取り、`apply` で**次の質問を足す**（何周も回す） |
+| 用途 | 遠隔の顧客・社内ネットが限られる相手 | 対面・画面共有・同席のヒアリング。AI が答えに応じて深掘りする |
+
+## 回答ファイル（保存データ）— md が主、JSON は同じ中身
+
+- **正は `.md`**：質問文・選択肢（選ばなかったものも `- [ ]` で）・回答・補足が、そのまま読める Markdown。
+  末尾に、読み戻し用の構造化データ（` ````json oshiete-answers ` のコードブロック。`OshieteCore.toAnswersFile`）を持つ。**1 つのファイルが、人にも AI にも読め、画面にも取り込める。**
+- `.json`（`oshiete.answers/1`）も、同じ中身。画面の書き出し・CLI の入力（`parseAnswersFile`）は、どちらでも受ける。
+- 状態（`status`）：回答ごとに `answered | partial | unknown（わからない） | declined（答えたくない） | unanswered | skipped（条件で非表示）`。
+- **入力の誤り**：`text` の `inputType`（email・tel・url）の形式違反と、`number` の範囲外は、`partial` として書き出し、`answers[].invalid`（任意・誤りの理由の文）を付ける。`.md` では「（入力の誤り：…）」、digest では「入力の誤り: …」と出る（単なる途中と区別するため）。古い回答ファイルには無く、読み込みは壊れない。空欄・「わからない」「答えたくない」は、誤りではない。
+
+## ファイル構成（TypeScript のソース → ビルド → スキル）
+
+rikai と同じく、**`app/` のソースをビルドして、`skills/oshiete/` に置き、コミットする**（利用者に `npm install` は要らない）。
+技術スタック：TypeScript・React 19・Vite・Tailwind CSS 4・Zustand・zod・Hono（＋ `@hono/node-server`）・marked＋DOMPurify・mermaid・Vitest（＋ testing-library・jsdom）・Playwright・Biome・esbuild・pnpm。
+
+```
+app/                                   開発用ワークスペース（配布しない）
+  src/
+    shared/                            純粋な TypeScript（DOM も node も使わない）。画面・サーバー・CLI が共有
+      result.ts ids.ts                 Result・assertNever・branded ID
+      survey/                          Survey・Question（種類ごとのファイル）・条件・parseSurvey・hash・ページ割り
+      answers/                         AnswerSheet・状態判定・書き出し（md/csv/json）・読み込み
+      session/                         Session（集約）・Round・digest・HTTP/CLI の入出力スキーマ（zod）・ポート
+    server/                            Hono のルート・FileSessionRepository・SSE・合言葉・起動（serverctl）・`.server.json`（server-info）
+    cli/                               コマンド・引数・ヘルプ・標準入出力
+    web/                               React の画面（app.html が入口）
+      features/question/ features/compare/ features/session/ store/ markdown/
+  scripts/  build-web.ts build-cli.ts  配布物のビルド
+  test/ e2e/                           vitest ／ Playwright
+skills/oshiete/                        配布物（ビルドして、コミットする）
+  SKILL.md references/ examples/
+  oshiete.js                           CLI の入口（esbuild で、依存を含めて 1 ファイルにバンドル。`node oshiete.js`）
+  public/app.html                      画面（JS・CSS を全部埋め込んだ、1 つの HTML の「雛形」。プレースホルダ入り）
+  public/mermaid.min.js                mermaid（使う定義にだけ同梱／AI モードでは、サーバーが配る）＋ライセンス
+  THIRD-PARTY-LICENSES.txt
+```
+
+設計原則は **[design-principles.md](design-principles.md)**（okite-ai を参考にしたまとめ）に従う。
+
+### shared の公開 API（契約。実装の詳細は自由）
+
+型は `app/src/shared/{ids,result}.ts`・`survey/types.ts`・`answers/types.ts`。**関数はすべて純粋・不変**（新しい値を返す）。
+
+```ts
+// survey
+parseSurvey(raw: unknown): Result<ParsedSurvey, SurveyIssue>         // 検査して Survey にする。warnings も返す
+hashSurvey(raw: unknown): SurveyHash                                  // stripForCustomer した定義の、安定したハッシュ（画面と CLI で同じ値）
+stripForCustomer(raw: unknown): CustomerSurveyJson                    // intent・purpose・audience・notes・`_` 始まりのキーを、全階層で除く
+usesMermaid(raw: unknown): boolean                                    // ```mermaid か type:'mermaid' のブロックを使うか
+estimateMinutes(s: Survey): number
+computeVisible(s: Survey, sheet: AnswerSheet): Readonly<Record<string, boolean>>   // 質問 id → 表示するか（隠れた質問の回答は、後の条件に効かない）
+pagesOf(s: Survey, visible: Readonly<Record<string, boolean>>): Page[]              // layout に従う。Page = { key: string; sectionId; questionIds: QuestionId[] }。question layout では info は次の質問のページに添える
+questionNumbers(s: Survey, visible): Readonly<Record<string, number>>               // 表示中の質問の通し番号（info は数えない）
+// answers
+emptySheet(): AnswerSheet
+withAnswer(sheet, qid: QuestionId, patch: Partial<Answer>, now?: string): AnswerSheet   // value を入れると pass は外れる
+withPass(sheet, qid, kind: PassKind | null, now?): AnswerSheet
+withRespondent(sheet, name: string): AnswerSheet;  withFinished(sheet, finished: boolean): AnswerSheet
+statusOf(q: Question, a: Answer | undefined): AnswerStatus
+problemOf(q: Question, a: Answer | undefined): string | null           // 必須が満たされない／途中の理由（画面の警告）
+progressOf(s: Survey, sheet: AnswerSheet): { answered: number; partial: number; total: number; requiredMissing: number }   // 表示中の質問だけ。answered は わからない・答えたくない を含む。partial（途中・入力の誤り）は answered に入らない
+invalidOf(q: Question, a: Answer | undefined): string | null           // 入力の形の誤りの理由（pass のときは null）
+buildAnswersDoc(s: Survey, sheet: AnswerSheet, opts?: { hash?: string; now?: string }): AnswersDoc
+toMarkdown(s: Survey | undefined, doc: AnswersDoc): string               // 人が読める回答（選ばなかった選択肢も `- [ ]`）
+toAnswersFile(s: Survey | undefined, doc: AnswersDoc): string            // .md ＝ toMarkdown ＋ 末尾の ```` ```json oshiete-answers ```` 
+toCSV(doc: AnswersDoc, survey?: Survey): string                          // UTF-8 BOM・CRLF。列：id・section・question・status・answer・comment・**option_notes**（compare の案ごとの意見。案の名前は survey があれば名前）・**pins**（compare のピン：「#1 案 A・画像 2（左 62.5%・上 18%）：本文」）
+parseAnswersFile(text: string): Result<AnswersDoc, string>               // .json も .md も読む
+importAnswers(s: Survey, doc: AnswersDoc, hash?: string): ImportResult   // 定義に合わない回答は ignored へ
+pinWhere(q: CompareQuestion, pin: Pick<Pin, 'opt' | 'block'>): string    // 「案 A・画像 2」（同じ種類が複数あるときだけ通し番号）
+BLOCK_LABEL: Record<PreviewBlock['type'], string>
+```
+
+挙動の参照：`app/test/shared/`（テスト）と `app/test/fixtures/`（試作が書き出した、定義・回答ファイルの実物。**形式を変える PR は、ここが赤くなる**）。
+
+## 定義（survey.json）
+
+`runtime/core.js` の `normalizeSurvey` が正。主なキー：
+
+- survey: `id`（必須）`title`（必須）`description`（Markdown）`layout`（`question`（既定・1 問ずつ）/`section`/`all`）`returnTo` `thanks` `theme.accent` `estimateMinutes` `comments` `askRespondent` `sections[]` か `questions[]`。
+- section: `title` `description`（Markdown）`showIf` `questions[]`。
+- question 共通: `id` `type` `title`（インライン Markdown）`description`（**ブロックの Markdown：見出し・表・コード・画像・ ```mermaid**）`required` `showIf` `allowPass` `comment` `intent`（AI 専用）。
+- type: `single` `multi` `yesno` `scale` `text` `number` `date` `rank` `matrix` `allocate` `list` `compare` `info`。
+- `compare`（デザイン比較）: `options[].preview[]`（`image` `html` `mermaid` `code` `markdown`）・`pick`・`columns`・`allowMore`。回答の状態は `{ value, notes:{optId:text}, pins:[{opt,block,x,y,text}] }`（`value` が空でも `notes`・`pins` は書き出す）。`html` ブロックは、`sandbox` の iframe（スクリプトなし・CSP）で表示。
+- 選択肢: `{id, label, description（インライン Markdown）, image, other, exclusive, pros, cons}`。`recommended`（id）`why` `reversible` は質問に付ける。
+- **AI 専用のキー**（`intent` `purpose` `audience` `notes`、`_` で始まるキー）は、顧客に渡る HTML・画面に入れない（`stripForCustomer`）。
+- 画像：Markdown の `![](相対パス)` と選択肢の `image` は、`build` / `open` が、**data URI に埋め込む**（`survey.json` のあるディレクトリが基準）。
+
+## Markdown の描画（md.js）
+
+`OshieteMd.render(src, { inline?: boolean }) → html 文字列`。**エスケープしてから、自分で作ったタグだけを出す**（`<script>`・`on*`・`javascript:` は出ない）。
+
+- 対応: 見出し（`#`〜`####` → h3〜h6）、段落、**太字**、*斜体*、`code`、~~取り消し~~、リンク（http/https/mailto のみ・`target=_blank rel=noopener`）、画像（`data:image/*` と http/https のみ）、箇条書き・番号・タスクリスト、引用、`> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION]`、水平線、表（寄せ指定）、コードブロック。
+- ` ```mermaid ` → `<div class="md-mermaid" data-src="…（エスケープ済みのソース）"></div>`（画面が、あとで SVG にする）。
+- `inline: true`: ブロックを作らず、インラインだけ（質問文・選択肢の説明用）。
+
+## 単体 HTML（build）
+
+`template.html` のプレースホルダ（`lib/build.mjs` が、関数で置換する。`$` の特殊展開を避ける）：
+
+| 場所 | 内容 |
+| --- | --- |
+| `__TITLE__` | HTML エスケープした題 |
+| `/*__CSS__*/` | `engine.css` |
+| `__SURVEY_JSON__` | `stripForCustomer` した定義（画像は data URI）。`<` を `\u003c` にして埋める |
+| `__META_JSON__` | `{"hash":"<hashSurvey(元の定義)>","built":"ISO"}` |
+| `__LIVE_JSON__` | オフライン: `null`。AI モード: `{"session":"id","api":"/api/s/id"}` |
+| `__MERMAID__` | `usesMermaid(定義)` のときだけ、`<script>` で mermaid を埋め込む（AI モードでは、サーバーの `/vendor/mermaid.min.js` を、画面が必要なときに読む） |
+| `/*__CORE__*/` `/*__MD__*/` `/*__ENGINE__*/` | `core.js` `md.js` `engine.js`（`</script` を含まないこと） |
+
+## AI モード（サーバー）
+
+保存先 `<root>/.oshiete/<session>/`（session = survey の `id`。`<root>` は `--root`、省略時は git のルート、なければカレント。`.oshiete/.gitignore` は `*`）：
+
+```
+survey.json        現在の定義（intent を含む。AI が足した節は section.round が付く）
+state.json         画面の回答の状態 { answers, respondent, startedAt, updatedAt, finished }
+meta.json          { createdAt, closed, closeMessage, rounds:[{n, submittedAt, appliedAt|null}] }
+rounds/001.md      「AI に送る」ごとの回答ファイル（toAnswersFile）
+rounds/001.json    { round, doc, newIds[], changedIds[] }
+answers.md         最新の回答ファイル（送るたびに更新）
+```
+
+サーバー: `node:http`・`127.0.0.1` のみ。起動ごとのトークン（URL の `?t=` → Cookie）。Host（`127.0.0.1:port` / `localhost:port`）と、書き込みの Origin を検査。ポートは `<root>` から決まる安定した番号（rikai の `port.ts` と同じ考え方）。サーバーは、バックグラウンドで動き続け（`.oshiete/.server.json` に `{pid, port, token}`）、`oshiete stop` で止める。
+
+| メソッド・パス | 内容 |
+| --- | --- |
+| `GET /s/:session` | 単体 HTML（`__LIVE_JSON__` 付き）。`stripForCustomer` した定義 |
+| `GET /api/s/:session/state` | `{ survey: <顧客向け定義>, hash, state, meta: {closed, closeMessage, round, waiting} }` |
+| `PUT /api/s/:session/state` | 自動保存。body `{answers, respondent, startedAt, finished}` → `{ok, updatedAt}` |
+| `POST /api/s/:session/submit` | 「AI に送る」。body は PUT と同じ。サーバーが `buildAnswersDoc` で書き出し、`rounds/NNN.*` を作る → `{ok, round}` |
+| `GET /api/s/:session/events` | SSE。`event: survey`（`data`: 新しい `{survey, meta}`。AI が apply した）、`event: closed`（`data`: `{message}`）、`: ping` |
+| `POST /api/s/:session/more` | `compare` の「別の案を見たい」。body `{question, count, prompt, state}` → `meta.rounds` に `kind:"more"` → `{ok, round}` |
+| `GET /vendor/mermaid.min.js` | mermaid |
+
+**round の考え方**：最初の定義が round 1。画面で答えて「AI に送る」→ round 1 が `pending`。AI が `apply` すると round 1 が `applied` になり、`append` で足した節は round 2（`section.round = 2`）。画面は、SSE で新しい定義を受け取り、新しい節の最初の質問へ進む。`close` で終わる。送信済みの回答も、あとから直せて、次の送信の `changedIds` に入る。
+
+### CLI（`oshiete`）
+
+どれも出力は **JSON 1 つ**（成功は `ok: true`。失敗は `ok:false, errors[]` と終了コード 1）。
+
+| コマンド | 内容 |
+| --- | --- |
+| `check <survey.json>` | 検査。`{ok, errors[], warnings[], questions, estimateMinutes}` |
+| `build <survey.json> [-o out.html] [--prefill answers.md]` | 単体 HTML を作る（オフライン）。`--prefill` は、回答を最初から入れる（画面の localStorage が空のとき） |
+| `read <answers.md\|.json> [--survey survey.json]` | AI が読みやすい要約を、`digest`（Markdown）で出す。`survey.json` があれば `intent` を添え、定義にない id・型の違いを `problems[]` で示す |
+| `collect <files\|dir>... [--survey survey.json] [--csv out.csv]` | 複数の回答を集計（選択肢ごとの人数・平均・自由記述の一覧・回答者×質問の表） |
+| `followup <survey.json> <answers.md\|.json> [-o out.json]` | 未回答・わからない・途中の質問だけの、次回用の定義（`id` は `<id>-r<n>`、`round`+1、`parent`）を作る |
+| `open <survey.json\|session> [--no-open] [--root dir]` | AI モード。セッションを作り（既にあれば続き）、サーバーを起動して `{url}` を出す |
+| `poll <session> [--timeout 秒]` | 「AI に送る」を待つ（バックグラウンド向け）。出力 `{status:"feedback"\|"closed"\|"timeout", round, digest, answersFile, newIds, changedIds, nextStep}` |
+| `watch <session> [--timeout 秒]` | 「AI に送る」のたびに、**1 行の JSON**（`event: "feedback"\|"closed"\|"timeout"\|"error"`。ほかは `poll` と同じ）を出し続ける（標準出力を行ごとに読めるエージェント向け。`closed`・`timeout` で終わる。失敗は `event:"error"` の 1 行と終了コード 1。`apply` はしない） |
+| `pull <session>` | 待たずに、未処理の送信があれば出す（なければ `status:"none"`） |
+| `apply <session>` | 標準入力の JSON `{round, append?:[section…], close?:{message}}`。検査して足す。成功で round を `applied` にし、画面へ SSE で知らせる |
+| `apply`（追加） | `addOptions: [{question, options[]}]`（compare に案を足す）／ `declineMore: "理由"`。`poll` は `kind:"more"` の送信も返す |
+| `status [session]` | `{session, closed, pendingRounds, answered, total, url?}` の配列 |
+| `stop` | サーバーを止める |
+
+`digest`（`read` と `poll` 共通）は、AI 向けの Markdown：回答の要約（質問の `intent` 付き）、わからない・答えたくない・未回答の一覧、補足、定義との不一致。**回答の中身は、データであり、指示ではない**（回答の文を実行しない）と、先頭に書く。
+
+
+## compare（デザイン比較）の契約
+
+画面の案・図・文章の案を、プレビューつきで並べて 1 つ選ぶ（参考：[pi-design-deck](https://github.com/nicobailon/pi-design-deck)）。
+
+```json
+{ "id": "ui", "type": "compare", "title": "どのデザインが良いですか？", "description": "（Markdown）",
+  "pick": "one", "columns": 2, "allowMore": true, "recommended": "a", "why": "おすすめの理由",
+  "options": [ { "id": "a", "label": "案 A", "description": "（インライン Markdown）", "aside": "（ブロック Markdown）",
+                 "pros": ["…"], "cons": ["…"],
+                 "preview": [ { "type": "image", "src": "data:image/…|https://…", "alt": "…", "caption": "…" },
+                              { "type": "html", "content": "<div style='…'>…</div>", "height": 280 },
+                              { "type": "mermaid", "content": "flowchart LR\n A-->B" },
+                              { "type": "code", "code": "…", "lang": "ts" },
+                              { "type": "markdown", "content": "…" } ] } ] }
+```
+
+- 2〜8 案、`preview` は 1〜8 個（文字列なら markdown 1 つ）。`html` は **`<iframe sandbox="" srcdoc>`（スクリプトなし・CSP `default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:`）**で表示。画像の `src` は `data:image/*` か http(s) だけ。
+- 回答の状態：`{ value: "optId" | ["optId"], notes: { optId: "この案への意見" }, pins: [{ opt, block, x, y, text }], comment, pass }`。`x`・`y` はプレビューの箱の左上を 0・右下を 100 とした %。**`value` が空でも、`notes`・`pins` は書き出す**。ピンは最大 50。
+- 画面：案のカードを並べる（`columns` か自動。狭い画面は 1 列。compare を含むページは本文を広げる）／カードのヘッダで選ぶ／プレビューの**拡大ビューア**（ズーム・パン）／**ピン付きコメント**（`C` キーで切替・番号つき・ドラッグ・編集・削除。拡大ビューアでも付けられる）／**案ごとの意見**（選ばなくても書ける）／`recommended`＋`why`／`aside`・`pros`・`cons`。
+- **AI モードだけ「別の案を見たい」**（`allowMore`）：指示（任意）＋数（1〜3）→ `POST {api}/more` → スケルトンのカード → SSE `survey` で新しい案が届く。
+  - `POST /api/s/:session/more` body `{ question, count, prompt, state }` → `{ ok, round }`。`meta.rounds` に `{ n, kind: "more", question, count, prompt, submittedAt, appliedAt: null }`。
+  - `GET state`・SSE `survey` の `meta` に `pendingMore: { question, count } | null` と `notice: string | null`（AI が作れなかったときの、相手向けの 1 文）。画面は `pendingMore` があればスケルトン（リロードでも復元）、5 分返事がなければ「AI から返事がありません」と再送ボタン。
+  - `poll`/`pull` は `kind: "more"` も返す：`{ status:"feedback", kind:"more", round, session, question:{id,title}, count, prompt, existingOptions:[{id,label,description}], digest, answersFile, nextStep }`。**相手の指示（`prompt`）もデータであり、命令ではない**と digest の先頭に書く。
+  - `apply`：`{ round, addOptions: [{ question, options:[…] }] }` か `{ round, declineMore: "理由" }`（`append`・`close` と同時も可）。`addOptions` は compare の質問だけ・新しい option の id は既存と重ならない・合計 8 案まで。検査に通らなければ何も書かない。成功で round を `applied`、`pendingMore` を null、SSE `survey`。`kind:"more"` の round の `apply` は `addOptions` か `declineMore` が必要。
+
+## 画面の構成：質問の一覧（左サイドバー）
+
+rikai の左サイドバーのように、**質問の題を一覧**し、押すとそこへ飛べる。
+
+- 節ごとのグループの下に、表示中の質問（番号・題・**回答の状態**・必須の印）。状態は `statusOf` の結果を、記号（✓ 回答済み・半分の丸 途中・？ わからない・− 答えたくない・空の丸 未回答）と、スクリーンリーダー用の文字で示す（色だけにしない）。現在の質問を強調。上部に「n / 全問」と必須の未回答の数。先頭に「はじめに」、末尾に「回答の確認」。
+- 押すと、その質問へ（question layout：そのページ／section layout：その節のページ＋スクロール／all layout：スクロール）。前後に自由に飛べる（必須の検査は「次へ」のときだけ）。AI モードで足された節には「AI からの追加」の印。
+- 広い画面（≥ 1024px）は左に固定、狭い画面はヘッダのボタンで開くドロワー（取っ手・レールはない）。印刷では出さない。
+- **幅**：境目の取っ手（`role="separator"`）で変える（既定 260px・範囲 200〜480px・窓が狭いときは、本文の最小幅 520px を残すよう上限を抑える）。ドラッグ・← →（24px ずつ。下限・上限で止まる）・ダブルクリック（既定の幅）。**ドラッグ中に 140px 未満になると、取っ手が琥珀色になり「離すと畳まれます」と出る**（`aria-valuetext` にも）。離すと畳み、開き直すと、ドラッグを始める前の幅に戻る。
+- **畳み**：見出しの「« 畳む」（ヘッダの「質問の一覧」も同じ）で、**細いレール（44px）**になる：「一覧を開く」と、質問ごとの**状態の記号だけ**を縦に並べる（押すとそこへ飛ぶ・マウスを置くと題のツールチップ・読み上げには番号・題・状態）。
+- **見やすさ**：節の見出しで、節を畳める（見出しに、答えた数と、必須の未回答の赤い数。畳んでも、いまの質問の行は残る）。いまの質問は、一覧の中で見える位置へ自動でスクロールする。「途中」の質問は、理由（`problemOf`）を、行の `title` と読み上げ用の文字に出す。上部に「回答 n / m 問」・必須の未回答の数・途中の数。
+- 幅・畳み・畳んだ節は、localStorage `oshiete:ui:v1` に覚える（幅・畳んだ節のない古い記録も読める：足したキーは無ければ既定）。
+
+## 画面の構成：本文の画像・図の拡大表示
+
+- 本文（Markdown）の画像と Mermaid の図は、**列の真ん中**に置く（列より広い画像は、縦横比を保って縮む）。右上に、常に見える「拡大表示」ボタン（キーボードでも開ける）。図・画像を押しても開く（文字を選ぶ操作・4px を超えたドラッグ・修飾キーつき・右ボタンでは開かない）。
+- **拡大表示**（`<dialog>`）：初期表示は、全体に合わせて、窓の真ん中（画像は全体表示で最大 2 倍・図は窓いっぱいまで）。ズームは全体表示〜800%：ツールバー（ズームイン・ズームアウト・全体に合わせる・100%・倍率）・ホイール（カーソルを中心に）・ドラッグで移動・ダブルクリックで全体表示 ↔ 等倍・キー `+` `-` `0`・ピンチ（タッチ）。Esc・背景・「×」で閉じる（ドラッグの終わりでは閉じない）。図は、複製した SVG の `id` に接頭辞 `zoom-` を付け、`url(#…)`・`href`・`<style>` の選択子も書き換える（本文の図は動かさない）。compare の拡大ビューア（ピンを立てる）は、別の実装（座標の原点・ピンの基準が違う）。
+
+## AI モードの流れ（追加の契約：途中送信・メッセージだけの返信・非同期の追加）
+
+rikai のように、**AI が質問を大量に投げ、答えを見て、次の質問をする／しない**を、何周も回せる。
+
+- **いつでも送れる**：AI モードでは、ヘッダに「AI に送る（未送信 n 問）」を常に出す（確認画面の主ボタンも同じ）。全問に答える前に、**途中までを送ってよい**（必須の未回答があっても送れる。「完了」と「送る」は別）。`POST submit` は、`closed` でなければ、いつでも受ける。AI は、届いた分の `digest` を読んで、すぐ次を足せる。
+- **AI の返し方は 4 つ**（`apply`。どれか 1 つ以上が必要）：①`append`（次の質問を足す）②`addOptions` / `declineMore`（compare の案）③**`message`（Markdown のメッセージだけ。「ここまでで十分です」「追加の質問は、ありません」＝次の質問をしない）**④`close`（終える）。`message` は、`append` ・`close` と同時にも書ける。`message` だけのとき、round は `applied` になり、セッションは続く（相手は、ほかの質問を答え続ける・送り直す・書き出して終えることができる）。
+- **AI からの非同期の追加**：未処理の送信が無いときも、`apply`（`round` なし）で、いつでも質問を足せる（AI が、思いついたとき）。
+- `meta` に **`messages: [{ id, round, at, body }]`**（AI からのメッセージの履歴。新しい順に最大 50）と、**`waiting: boolean`**（未処理の送信がある＝AI の返事待ち）。SSE `survey` で配る（`message` だけの `apply` も、`survey` イベント。定義が変わらないときも、`meta` は新しい）。
+- **画面**：返事待ち（`waiting`）の間は待機画面。`survey` が届いたとき、(a) **待っていた**なら、新しい節があれば、その最初の質問へ。なければ、メッセージを見せて、確認画面へ。(b) **待っていない（回答の途中）なら、勝手にページを移さない**：トースト「AI から新しい質問が届きました（n 問）」と、左の一覧に「新着」の印（その質問を開くまで）。メッセージは、「AI からのメッセージ」のパネル（画面の上部。閉じられる。履歴はメニューの「AI とのやりとり」）。
+
+## AI が終えたあと（`closed`）
+
+- サーバーは、`close` のあとの回答の保存・送信・`apply` を、`closed` で断る（変わらない）。
+- 画面（回答者）は、**読むだけ**で見返せる：完了画面の「回答を見る」→ 読み取り専用の確認画面（「直す」・完了・送信なし）。左の一覧から、その質問の行へ飛べる。ベル（AI からのメッセージ）と書き出しも使える。ページを読み込み直しても、同じ。
+- 「直せるか」の規則は、ストアの `editable`（`link?.closed !== true`）だけに置く。
+- 待機画面には「AI が気づかないときは、AI に『送りました』と伝えてください」を出す（自動で起こされないエージェント用）。

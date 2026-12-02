@@ -1,0 +1,14 @@
+﻿id,section,question,status,answer,comment
+freq,基本,頻度,answered,その他：たまに,月に数回です
+feat,基本,使う機能,answered,A、その他：独自の機能,
+ok,基本,満足ですか,answered,はい！,
+sat,基本,満足度,answered,5 / 5（満足）,
+memo,基本,自由に,answered,1 行目 / ```js / x / ```,
+age,基本,年齢,declined,,
+when,基本,いつから,answered,2025-04-01,
+rk,深掘り,重視する順,answered,1. 見た目 / 2. 速さ,
+mx,深掘り,評価,answered,速さ：良い / 見た目：悪い,
+al,深掘り,予算の配分,answered,開発：70% / 運用：30%,
+ls,深掘り,困りごと,answered,1. 遅い / 2. 高い,
+ui,深掘り,どのデザインが良いですか？,answered,案 A,Aが良い
+ui2,深掘り,複数選ぶ,unanswered,,
