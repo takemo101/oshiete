@@ -119,22 +119,15 @@ but pull && but status                      # すぐ同期：merge 後の main �
 
 ## リリース
 
-配布の本体は、**リポジトリ**（プラグインとして入れる・clone して `install.sh`）。タグと GitHub Release は、版の目印と、手動で入れる人のための zip を出す。リリースは、利用者の依頼があるときだけ。
+配布の本体は、**リポジトリ**（プラグインとして入れる・clone して `install.sh`）。**タグと GitHub Release は、作らない**（2026-12-03 の判断。更新の判定に使われるのは、下の「版」だけ）。作るのは、利用者の依頼があるときだけ。
 
 1. **版を上げる**（下の「版」）：`package.json` と `plugin.json` の `version` を同じ値に。`pnpm build` → `pnpm typecheck && pnpm lint && pnpm test && pnpm test:e2e`。
 2. **PR → `main` へ merge**（上の流れ）。merge したら、`main` の最新を取り込む。
-3. **タグと Release**（`main` が merge 後の状態であること）：
-
-```bash
-X=0.3.1
-git tag -a v$X -m "oshiete $X" origin/main && git push origin v$X
-(cd skills && zip -qr ../oshiete-skill-$X.zip oshiete -x '*/node_modules/*')
-gh release create v$X oshiete-skill-$X.zip --title "oshiete $X" --notes-file <notes.md>   # notes：前のタグからの変更・確認した範囲・確認していない範囲
-rm oshiete-skill-$X.zip
-```
 
 プラグインの対応エージェントは [AGENTS.md](../AGENTS.md#対応するエージェント)。
 
 ### 版（プラグインの更新）
 
 **利用者に見える変更（特に `skills/oshiete/` の中身）を `main` に入れるときは、ルートの `package.json` と `plugin.json` の `version` を、同じ値に上げる**（`app/test/plugin.test.ts` が、食い違いを検出する）。理由：omp・codex・agy などは、この版で、入れた複製を管理する（rikai で確認）。Claude Code は、`.claude-plugin/` に版がないので、git のコミットで更新される（`.claude-plugin/` に版を足さない）。
+
+**版の番号は、`0.1.1` から始める**（2026-12-03。以前の `0.2.0`・`0.3.0`・`0.3.1` は、公開前の仮の番号で、タグ・Release はない。公開済みの複製で、番号が下がる場合は、各エージェントの「更新」が効かないことがあるので、入れ直す）。以降は、利用者に見える変更ごとに、パッチ（`0.1.2`）から上げる。

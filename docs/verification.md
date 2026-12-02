@@ -188,3 +188,8 @@
 | CSV の数式（`=HYPERLINK(…)` など）：`shared/answers/csv.ts` を読んで発見 | `=`・`+`・`@`・タブ・CR・`-` で始まるセルは、表計算で実行されうる。**直した**：先頭に `'` を付ける（数 `-5`・電話番号 `+81 3-…` は、そのまま）。vitest で確認 |
 
 確認していない範囲：Firefox、本物の Safari、実機のタッチ。Excel・Numbers で開いたときの見え方。`prefers-reduced-motion` のときのピンの `data-hot` は、CSS を読んだだけ。
+
+### 2026-12-03：版を 0.1.1 にし、タグ・Release を消した
+
+- `v0.3.1` の GitHub Release とタグを削除した（`gh release list` は 0 件・リモートのタグは 0 件）。タグ・Release は、今後も作らない（[開発手順](development.md#リリース)）。
+- `package.json`・`plugin.json` の `version` を `0.1.1` にした（`app/test/plugin.test.ts` が食い違いを検出）。
