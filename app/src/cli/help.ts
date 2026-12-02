@@ -488,7 +488,7 @@ const unknown = (name: string, style: Style): Reply => ({
 /**
  * ヘルプ・バージョンの要求なら、出す文字と終了コードを返す（そうでなければ undefined：コマンドを実行する）。
  *  - `--help`・`-h`・`help [コマンド]`・引数なし → ヘルプ（標準出力・終了コード 0）。`<コマンド> --help` は、そのコマンドの詳しい説明
- *  - `--version`・`-v`・`version` → `oshiete 0.2.0`
+ *  - `--version`・`-v`・`version` → `oshiete <package.json の version>`
  *  - 未知のコマンド → 「未知のコマンドです」とヘルプを、標準エラー・終了コード 1
  */
 export function infoReply({ pos, flags }: Args, style: Style): Reply | undefined {

@@ -196,6 +196,6 @@
 | 2026-12-02 | GitHub（`takemo101/oshiete`）で**公開**した | [verification](docs/verification.md#2026-12-02github-を指定するインストールコマンド公開後) |
 | 2026-12-02 | **終えたセッションは、再開しない**。回答は読み取り専用で残し、続けたいときは、新しいセッション（`oshiete open`・`followup`）にする。AI は、相手が「終わり」と言ったときだけ `close` する | [判断 11](docs/decisions.md#11-終えたセッションは再開しない) |
 | 2026-12-02 | **コードの見直し**：規則は 1 か所・型で網羅・境界で分類 | [判断 12](docs/decisions.md#12-コードの見直し2026-12-02) |
-| 2026-12-02 | リリースは、**リポジトリが配布の本体**。版（`package.json`＝`plugin.json`）・タグ `vX.Y.Z`・GitHub Release（手動で入れる人のための zip つき） | [開発手順](docs/development.md#リリース) |
+| 2026-12-03 | 配布の本体は**リポジトリ**。**タグ・GitHub Release は作らない**。版は `package.json`＝`plugin.json` の `version` で、**`0.1.1` から**始める | [開発手順](docs/development.md#リリース) |
 | 2026-12-02 | Git は、変更ごとに branch → PR → 通常の merge（`--merge`）。`but` で試した結果と落とし穴は開発手順に記録 | [開発手順](docs/development.md#gitgithubgitbutler) |
 | 2026-12-02 | 画面から zod 本体を外す（`zod/mini`・shared の副作用なし）。app.html 639KB → 約 569KB | [verification](docs/verification.md#2026-12-02画面apphtmlから-zod-本体を外す) |
