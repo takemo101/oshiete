@@ -3,6 +3,7 @@ import type { Args } from '../../args';
 import { type CliContext, failure, type Output } from '../../context';
 import { deploy } from './deploy';
 import { dev } from './dev';
+import { hostExport } from './export';
 import { init } from './init';
 import { publish } from './publish';
 import { pull } from './pull';
@@ -20,6 +21,7 @@ const HANDLERS: Record<HostSub, Handler> = {
   publish,
   status,
   pull,
+  export: hostExport,
   close,
   hide,
   open,

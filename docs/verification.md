@@ -247,3 +247,17 @@
 見つけて直した不具合：共同回答の導入画面が、回答 0 件でも「途中まで答えています」「続きから」と出ていた（サーバーの `startedAt` を、答え始めた印と取り違えていた）。
 
 確認していない範囲：**実際の Cloudflare へのデプロイ**・Durable Objects の本番での上限と課金。Safari・Firefox・実機のタッチ。管理画面からの部屋のリセット（`DELETE …/responses/room` は、`response-not-found`）は、未実装。
+
+### 2026-12-06：定義の書き出し（0.3.1）
+
+対象：画面の `⋯` メニュー「アンケートの定義（.json）を書き出す」（全モード）・`oshiete export`・`oshiete host export`・管理 API（`/definition`・`/html`）・管理画面の「書き出し」。
+
+| 対象 | 操作 | 観測 |
+|---|---|---|
+| 自動 | `pnpm typecheck`・`pnpm lint`・`pnpm test`・`pnpm test:e2e` | エラーなし。vitest 63 ファイル・896 件、e2e 89 件 |
+| 画面のメニュー | オフライン HTML で、メニューから書き出し（実 Chrome） | `<id>.survey.json`。`intent` を含まない（回答者向け）。AI が足した節（`round:2`）も入る。終了後・参照のみでも出る |
+| 管理画面 | 実 Chrome（Basic 認証）で、「設定」タブの 2 つのダウンロード | `sample-hearing.survey.json`（`intent` つき）と `sample-hearing.html`（`intent` を含まない）が落ちる。認証なしは 401 |
+| 単体 HTML | ホストの `/html` と `oshiete build` の出力を比べる（`showcase`・6,389,103 字） | `built` 以外が同一。ダウンロードした HTML を `file://` で開き、答えて `.md` を書き出せた。Mermaid の図も描かれる。コンソールのエラー 0 |
+| CLI | `host export`（定義・`--html`）→ `export <html>` → `check` | 通った。既存ファイルへは `--force` なしで断る |
+
+確認していない範囲：実際の Cloudflare Workers で、`ASSETS` から `mermaid.min.js` を取る経路（Node のファイル配信でだけ確認）。

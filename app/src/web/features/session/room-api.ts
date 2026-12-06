@@ -7,12 +7,12 @@ import {
   fail,
   ok,
   parseQuestionId,
-  parseSurvey,
   type QuestionId,
   type Result,
   type Survey,
   type SurveyHash,
 } from '../../../shared';
+import { parseDefinition } from '../../definition';
 import { answerValue, pin } from '../../persistence/sheet-schema';
 import { NO_SERVER_META, type ServerMeta, serverMeta } from './api';
 import { type ApiFailure, createRequester, HOST_HEADERS, openEventStream, parseJson, summarize } from './http';
@@ -265,7 +265,7 @@ export function createHttpRoomApi(api: string): RoomApi {
       if (!json.ok) return json;
       const parsed = roomResponse.safeParse(json.value);
       if (!parsed.success) return fail({ kind: 'unreadable', detail: summarize(parsed.error.issues) });
-      const survey = parseSurvey(parsed.data.survey);
+      const survey = parseDefinition(parsed.data.survey);
       if (!survey.ok) return fail({ kind: 'unreadable', detail: summarize(survey.errors) });
       const { you, room, hash, meta } = parsed.data;
       return ok({

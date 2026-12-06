@@ -53,6 +53,29 @@ const api = (
 const cookieOf = (res: Response): string => (res.headers.getSetCookie()[0] ?? '').split(';')[0] ?? '';
 
 describe('startHostDev（実際の HTTP）', () => {
+  it('書き出し：定義（intent つき）と単体 HTML（顧客向け・mermaid は public/ から）が、実際の HTTP で、ダウンロードとして返る', async () => {
+    const w = workspace();
+    const server = await start(w);
+    const survey = { ...demoSurvey({ description: '```mermaid\ngraph TD; A-->B\n```' }), id: 'ops' };
+    const body = JSON.stringify({ survey, share: 'distribute' });
+    expect((await api(server.url, '/api/admin/surveys/ops', { method: 'PUT', admin: true, body })).status).toBe(200);
+
+    expect((await fetch(`${server.url}/api/admin/surveys/ops/definition`)).status).toBe(401);
+    const def = await fetch(`${server.url}/api/admin/surveys/ops/definition`, { headers: { authorization: AUTH } });
+    expect(def.status).toBe(200);
+    expect(def.headers.get('content-disposition')).toBe('attachment; filename="ops.survey.json"');
+    expect(await def.json()).toEqual(survey);
+
+    const res = await fetch(`${server.url}/api/admin/surveys/ops/html`, { headers: { authorization: AUTH } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(res.headers.get('content-disposition')).toBe('attachment; filename="ops.html"');
+    const html = await res.text();
+    expect(html).not.toContain('SECRET-');
+    expect(jsonScript(html, 'oshiete-live')).toBeNull();
+    expect(html).toContain('__mermaid'); // public/mermaid.min.js から
+  });
+
   it('127.0.0.1 で待ち受け、管理者・回答者の経路が、実際に動く', async () => {
     const server = await start(workspace());
     expect(server.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);

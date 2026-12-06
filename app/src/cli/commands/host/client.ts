@@ -198,6 +198,24 @@ export class HttpHostClient {
     });
   }
 
+  /** 保存された管理者の定義（intent を含む JSON のテキスト） */
+  definitionText(id: string): Api<string> {
+    return this.#send({
+      method: 'GET',
+      path: `/api/admin/surveys/${encodeURIComponent(id)}/definition`,
+      what: `アンケート ${id}`,
+    });
+  }
+
+  /** 単体 HTML（`oshiete build` と同じもの。オフライン用） */
+  htmlText(id: string): Api<string> {
+    return this.#send({
+      method: 'GET',
+      path: `/api/admin/surveys/${encodeURIComponent(id)}/html`,
+      what: `アンケート ${id}`,
+    });
+  }
+
   setPassword(id: string, body: PasswordBody): Api<{ readonly password?: string }> {
     return this.#json(
       {

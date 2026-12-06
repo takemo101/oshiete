@@ -1,8 +1,9 @@
 // 画面（web）のテストが共有する道具：定義の例・jsdom に無いブラウザ機能の代用・ストアと画面の組み立て。
 import { render } from '@testing-library/react';
 import { vi } from 'vitest';
-import { asSurveyHash, parseSurvey, type Survey } from '../../src/shared';
+import { asSurveyHash, type Survey } from '../../src/shared';
 import { App } from '../../src/web/App';
+import { parseDefinition } from '../../src/web/definition';
 import { ImportFileProvider } from '../../src/web/features/export/import-file';
 import type { SessionApi } from '../../src/web/features/session/api';
 import { createMemoryProgressStore, type ProgressStore } from '../../src/web/persistence/progress-store';
@@ -13,7 +14,7 @@ import type { AppStore } from '../../src/web/store/state';
 
 /** 検査済みの定義（定義の誤りは、テストの失敗） */
 export function surveyOf(raw: Record<string, unknown>): Survey {
-  const parsed = parseSurvey(raw);
+  const parsed = parseDefinition(raw);
   if (!parsed.ok) throw new Error(parsed.errors.map((e) => `${e.path}: ${e.message}`).join('\n'));
   return parsed.value.survey;
 }

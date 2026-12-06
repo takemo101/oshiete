@@ -1,7 +1,9 @@
 // ヘッダの「メニュー」：書き出し・読み込み・回答の確認・最初からやり直す。外側のクリック・Esc で閉じる。
 import { useEffect, useRef, useState } from 'react';
+import { definitionFileName, definitionText } from '../../definition';
 import { useApp, useAppStore } from '../../store/context';
 import { editable, isAi, isCollaborative } from '../../store/derive';
+import { downloadText } from '../export/files';
 import { usePickAnswersFile } from '../export/import-file';
 import { confirmReset } from '../screens/confirm-reset';
 import { MoreIcon } from './icons';
@@ -77,6 +79,10 @@ export function Menu() {
         {ai ? item('AI からのメッセージ', () => store.getState().openConversation()) : null}
         {item('回答の確認', () => {
           if (screen !== 'review') store.getState().goToReview();
+        })}
+        {item('アンケートの定義（.json）を書き出す', () => {
+          const { survey } = store.getState();
+          downloadText(definitionFileName(survey), definitionText(survey), 'application/json;charset=utf-8');
         })}
         {canEdit && !collaborative ? (
           <>

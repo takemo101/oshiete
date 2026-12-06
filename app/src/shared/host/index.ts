@@ -1,10 +1,12 @@
 // ホスト型（Cloudflare Workers）のドメイン。公開口。外からは、ここだけを import する。
 export {
   type AdminAggregate,
+  type AdminDefinition,
   type AdminResponse,
   type AdminResponses,
   type AdminSurveyRow,
   adminAggregate,
+  adminDefinition,
   adminResponses,
   adminRow,
   adminTable,

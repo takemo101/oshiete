@@ -106,6 +106,19 @@ oshiete collect answers/ --survey survey.json          # 人数・平均・自�
 - **共同回答**：全員で書いた 1 件（`answers/room.md`）になる。`collect` では 1 人分で、人数・割合の集計には、ならない（自由記述・選んだ内容を、読む）。管理画面では「共同回答 1 件」と、書いた人の名前が出る。
 - 管理画面（`<URL>/admin`）でも、集計（棒グラフ・平均・自由記述）・回答一覧・CSV を見られる。
 
+### 公開済みの定義を、手元へ取り出す（`host export`）
+
+```bash
+oshiete host export <id> -o hearing.survey.json         # 定義（JSON）。intent つき（管理者用）
+oshiete host export <id> --html -o hearing.html         # オフライン用の単体 HTML（oshiete build と同じ。intent は含まない）
+```
+
+- 出力：`{ok, out, id, …}`（`oshiete export` と同じ形）。出力先の既定は、現在のディレクトリの `<id>.survey.json`（`--html` は `<id>.html`）。**既存のファイルは、`--force` なしでは上書きしない**。
+- JSON は `intent` つきなので、**回答者・顧客に、そのまま渡さない**。渡すなら、`--html`（`intent` などを含まない）か、`oshiete build`。`check`・`build`・`host publish` には、そのまま渡せる（元の `survey.json` を失くしたときの復元）。
+- `hidden`（閲覧禁止）のアンケートも、管理者は取り出せる。
+- 管理画面（`<URL>/admin`）からも、同じものを取り出せる：「設定」タブの「書き出し」、または一覧の「…」メニューの「定義（JSON）をダウンロード」「HTML（オフライン用）をダウンロード」。
+- 実際の Cloudflare で、HTML（`mermaid.min.js` を静的アセットから取る経路）は、未確認。
+
 ## 5. うまくいかないとき
 
 | 出たもの | 原因と対処 |
@@ -117,6 +130,7 @@ oshiete collect answers/ --survey survey.json          # 人数・平均・自�
 | `管理者の一覧がありません` | `--admins-file` か、環境変数 `OSHIETE_ADMINS` を渡す |
 | すべての要求が `503`（「ROOM（Durable Objects）が設定されていません」） | `wrangler.jsonc` に `durable_objects`（`ROOM`）がない。`host deploy` は、足りなければ足すので、古い `worker.js` と `wrangler.jsonc` で、`wrangler deploy` を直接実行した可能性が高い。`oshiete host init --force` → `oshiete host deploy` をやり直す |
 | 管理画面で、共同回答の「削除」が、失敗する | できない（作っていない。`response-not-found`）。やり直すなら、新しい `id` で公開し直す |
+| `export` が、既存のファイルで断る | 元の定義を失わないため、上書きしない。ユーザーに確かめて、別の `-o` か `--force` を使う |
 | `deploy` が、wrangler で止まる | `npx wrangler login` 済みか（または `CLOUDFLARE_API_TOKEN`）。出力の `errors` を、ユーザーに見せる。**実際の Cloudflare は、未確認** |
 
 ## 6. AI の守ること

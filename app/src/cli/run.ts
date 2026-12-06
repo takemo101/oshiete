@@ -8,6 +8,7 @@ import { apply } from './commands/apply';
 import { build } from './commands/build';
 import { check } from './commands/check';
 import { collectCommand } from './commands/collect';
+import { exportCommand } from './commands/export';
 import { followup } from './commands/followup';
 import { host } from './commands/host';
 import { poll, pull } from './commands/inbox';
@@ -33,6 +34,7 @@ type Handler = (args: Args, ctx: CliContext) => Promise<CliResult> | CliResult;
 const HANDLERS: Record<CommandName, Handler> = {
   check: (a, c) => json(check(a, c)),
   build: (a, c) => json(build(a, c)),
+  export: (a, c) => json(exportCommand(a, c)),
   read: (a, c) => json(read(a, c)),
   collect: (a, c) => json(collectCommand(a, c)),
   followup: (a, c) => json(followup(a, c)),
