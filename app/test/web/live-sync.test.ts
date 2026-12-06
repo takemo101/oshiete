@@ -11,7 +11,16 @@ const snapshot = (over: Partial<ServerSnapshot> = {}): ServerSnapshot => ({
   survey,
   hash: asSurveyHash('h1'),
   sheet: { answers: {}, respondent: '', startedAt: null, updatedAt: null, finished: false },
-  meta: { closed: false, closeMessage: '', round: 1, waiting: false, pendingMore: null, notice: null, messages: [] },
+  meta: {
+    closed: false,
+    closeMessage: '',
+    round: 1,
+    waiting: false,
+    pendingMore: null,
+    notice: null,
+    messages: [],
+    host: null,
+  },
   ...over,
 });
 
@@ -149,6 +158,7 @@ describe('AI モードの同期（live-sync）', () => {
           pendingMore: null,
           notice: null,
           messages: [],
+          host: null,
         },
       }),
     });

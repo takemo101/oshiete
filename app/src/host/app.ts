@@ -1,0 +1,480 @@
+// ホスト型（Cloudflare Workers）の HTTP（Hono）。薄く：検査 → ユースケース（shared/host）→ 応答。`node:*` を使わない（Workers でも Node でも動く）。
+// `app.request()` で、ポートを開かずに試せる。経路・認証の契約は docs/design.md「ホスト型」。
+//
+//   管理者（Basic）  GET /admin・/admin.js・/admin.css・/api/admin/*
+//   回答者（パスワード→署名つきクッキー）  GET /s/:id・POST /s/:id/unlock・/api/s/:id/*
+//   公開  GET /・/vendor/mermaid.min.js・/assets/*
+//
+// 守り：どの応答にも no-store・nosniff。`/api/` の書き込みは `X-Requested-With: oshiete` が要り、`Origin` があれば自分のオリジンだけ。
+// 閲覧禁止（hidden）のアンケートは、回答者の経路すべてで、存在しないものと同じ 404。
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import { getCookie, setCookie } from 'hono/cookie';
+import { HTTPException } from 'hono/http-exception';
+import {
+  ADMIN_LIMIT,
+  type Admin,
+  adminAggregate,
+  adminResponses,
+  adminTable,
+  authenticateAdmin,
+  changePassword,
+  closeSurvey,
+  createPassSigner,
+  describeHostError,
+  type HostCore,
+  type HostError,
+  hideSurvey,
+  invariant,
+  isThrottled,
+  listAdminSurveys,
+  missingPlaceholder,
+  newPid,
+  openForRespondent,
+  PASS_MAX_AGE_SECONDS,
+  type Pass,
+  type Pid,
+  parseAdmins,
+  parseSurveyId,
+  passCookieName,
+  publishState,
+  publishSurvey,
+  removeResponse,
+  removeSurvey,
+  renderHtml,
+  reopenSurvey,
+  respondentState,
+  type StoredSurvey,
+  type SurveyId,
+  saveResponse,
+  throttleKey,
+  unlockSurvey,
+} from '../shared';
+import { HttpError, LIMITS, readJson, readText } from './body';
+import type { HostDeps } from './deps';
+import { type GateNotice, gatePage, notFoundPage, rootPage, unavailablePage } from './pages';
+
+/** 回答の画面の CSP。画面は、1 つの HTML にスクリプトを埋めてある（`'unsafe-inline'`）。通信は、同じオリジンだけ */
+const PAGE_CSP = [
+  "default-src 'none'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  "img-src 'self' data: https: http:",
+  'font-src data:',
+  "connect-src 'self'",
+  "form-action 'self'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
+/** 管理画面の CSP：スクリプトは、同じオリジンの `/admin.js` だけ */
+const ADMIN_CSP = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "form-action 'self'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
+/** スクリプトのない、サーバーの簡素な HTML の CSP */
+const PLAIN_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+type FailStatus = 400 | 401 | 403 | 404 | 409 | 413 | 429 | 501;
+
+function statusOf(e: HostError): FailStatus {
+  switch (e.kind) {
+    case 'not-found':
+    case 'response-not-found':
+      return 404;
+    case 'invalid-input':
+    case 'confirm-required':
+      return 400;
+    case 'wrong-password':
+      return 401;
+    case 'closed':
+    case 'definition-changed':
+    case 'share-changed':
+      return 409;
+    case 'too-large':
+      return 413;
+    case 'throttled':
+      return 429;
+    case 'collaborate-unavailable':
+      return 501;
+  }
+}
+
+interface Vars {
+  survey: StoredSurvey;
+  pid: Pid;
+}
+type AppEnv = { Variables: Vars };
+
+const CONTENT_TYPES: Readonly<Record<string, string>> = {
+  js: 'text/javascript; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  json: 'application/json; charset=utf-8',
+  svg: 'image/svg+xml',
+  png: 'image/png',
+  woff2: 'font/woff2',
+};
+const contentTypeOf = (file: string): string =>
+  CONTENT_TYPES[file.split('.').pop() ?? ''] ?? 'application/octet-stream';
+
+const WWW_AUTHENTICATE = 'Basic realm="oshiete", charset="UTF-8"';
+const defaultClientIp = (req: Request): string => req.headers.get('cf-connecting-ip') ?? 'unknown';
+
+export function createHostApp(deps: HostDeps): Hono<AppEnv> {
+  invariant(deps.secrets.sessionSecret.length >= 16, 'OSHIETE_SESSION_SECRET は、16 字以上にしてください');
+  const core: HostCore = { repo: deps.repo, clock: deps.clock, random: deps.random };
+  const signer = createPassSigner(deps.secrets.sessionSecret);
+  let adminList: Promise<readonly Admin[]> | undefined;
+  const admins = (): Promise<readonly Admin[]> => {
+    adminList ??= parseAdmins(deps.secrets.admins);
+    return adminList;
+  };
+  const ipOf = (c: Context): string => (deps.clientIp ?? defaultClientIp)(c.req.raw, c.env);
+  const nowMs = (): number => Date.parse(deps.clock.now());
+
+  const failJson = (c: Context, e: HostError): Response => {
+    const messages = describeHostError(e);
+    return c.json({ ok: false, kind: e.kind, error: messages.join('\n'), errors: messages }, statusOf(e));
+  };
+  /** 存在しない・閲覧禁止（区別しない） */
+  const notFoundJson = (c: Context): Response => failJson(c, { kind: 'not-found' });
+  const notFoundHtml = (c: Context): Response => c.html(notFoundPage(), 404, { 'content-security-policy': PLAIN_CSP });
+  const surveyIdOf = (c: Context): SurveyId | undefined => {
+    const id = parseSurveyId(c.req.param('id') ?? '');
+    return id.ok ? id.value : undefined;
+  };
+
+  const app = new Hono<AppEnv>();
+
+  // どの応答にも付ける（応答の作り方に依らず、最後に、複製して付ける）
+  app.use('*', async (c, next) => {
+    await next();
+    const res = new Response(c.res.body, c.res);
+    res.headers.set('x-content-type-options', 'nosniff');
+    // no-referrer だと、Chrome は、同じオリジンのフォームの POST に `Origin: null` を付ける（Origin の検査が通らない）。外へは、送らない
+    res.headers.set('referrer-policy', 'same-origin');
+    if (!res.headers.has('cache-control')) res.headers.set('cache-control', 'no-store');
+    c.res = res;
+  });
+
+  /* ---------- 管理者：Basic 認証（失敗は 401。理由は出さない。失敗が続けば 429） ---------- */
+  const requireAdmin: MiddlewareHandler = async (c, next) => {
+    const key = await throttleKey('admin', '-', ipOf(c));
+    const unauthorized = (): Response =>
+      c.req.path.startsWith('/api/')
+        ? c.json({ ok: false, error: '認証が必要です' }, 401, { 'www-authenticate': WWW_AUTHENTICATE })
+        : c.text('認証が必要です\n', 401, { 'www-authenticate': WWW_AUTHENTICATE });
+    if (await isThrottled(deps.repo.attempts, key, nowMs(), ADMIN_LIMIT)) {
+      return c.json({ ok: false, error: '試行が多すぎます。しばらくしてから、やり直してください' }, 429);
+    }
+    const user = await authenticateAdmin(await admins(), c.req.header('authorization'));
+    if (user === undefined) {
+      await deps.repo.attempts.record(key, nowMs());
+      return unauthorized();
+    }
+    await next();
+  };
+  app.use('/admin', requireAdmin);
+  app.use('/admin.js', requireAdmin);
+  app.use('/admin.css', requireAdmin);
+  app.use('/api/admin/*', requireAdmin);
+
+  /* ---------- CSRF：書き込みは、自分のオリジンから。`/api/` は、独自のヘッダーも要る ---------- */
+  app.use('*', async (c, next) => {
+    const reads = c.req.method === 'GET' || c.req.method === 'HEAD' || c.req.method === 'OPTIONS';
+    if (!reads) {
+      const origin = c.req.header('origin');
+      if (origin !== undefined && origin !== new URL(c.req.url).origin)
+        return c.text('Origin が正しくありません\n', 403);
+      if (c.req.path.startsWith('/api/') && c.req.header('x-requested-with') !== 'oshiete') {
+        return c.json({ ok: false, error: 'X-Requested-With: oshiete のヘッダーが必要です' }, 403);
+      }
+    }
+    await next();
+  });
+
+  app.onError((err, c) => {
+    if (err instanceof HttpError) {
+      if (err.status === 413) c.header('connection', 'close');
+      return c.json({ ok: false, error: err.message }, err.status);
+    }
+    if (err instanceof HTTPException) return err.getResponse();
+    // 保存先の破損・設定の誤り（Defect・Fault）。詳細は、応答に出さない（ログへ）
+    console.error('oshiete host:', err);
+    return c.json({ ok: false, error: 'サーバーの内部エラーです' }, 500);
+  });
+  app.notFound((c) =>
+    c.req.path.startsWith('/api/') ? c.json({ ok: false, error: '見つかりません' }, 404) : notFoundHtml(c),
+  );
+
+  /* ---------- 公開 ---------- */
+  app.get('/', (c) => c.html(rootPage(), 200, { 'content-security-policy': PLAIN_CSP }));
+  app.get('/favicon.ico', (c) => c.body(null, 204));
+
+  const asset = async (name: string, contentType: string, headers: Record<string, string> = {}): Promise<Response> => {
+    const got = await deps.assets.get(name);
+    if (got === undefined || !got.ok) return new Response('見つかりません\n', { status: 404 });
+    return new Response(got.body, { status: 200, headers: { 'content-type': contentType, ...headers } });
+  };
+  // 中身は秘密でない（画面の部品）。キャッシュしてよい
+  app.get('/vendor/mermaid.min.js', () =>
+    asset('mermaid.min.js', 'text/javascript; charset=utf-8', { 'cache-control': 'public, max-age=3600' }),
+  );
+  app.get('/assets/:file', async (c) => {
+    const file = c.req.param('file');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(file)) return c.text('見つかりません\n', 404);
+    return await asset(`assets/${file}`, contentTypeOf(file), { 'cache-control': 'public, max-age=3600' });
+  });
+
+  /* ---------- 回答者：入る ---------- */
+  /** クッキーの署名・対象・期間が正しければ、その中身（パスワードの版は、見ない：呼ぶ側が決める） */
+  const passOf = async (c: Context, sid: SurveyId): Promise<Pass | undefined> => {
+    const token = getCookie(c, passCookieName(sid));
+    if (token === undefined) return undefined;
+    const pass = await signer.verify(token, nowMs());
+    return pass?.sid === sid ? pass : undefined;
+  };
+  const issuePass = async (c: Context, survey: StoredSurvey, pid: Pid): Promise<void> => {
+    const token = await signer.sign({ sid: survey.id, pid, pv: survey.passwordVersion, iat: nowMs() });
+    setCookie(c, passCookieName(survey.id), token, {
+      httpOnly: true,
+      secure: true,
+      // Lax：他サイト（メール・Slack）のリンクから開いても、入ったままにする。書き込みは、独自のヘッダーと Origin の検査で守る
+      sameSite: 'Lax',
+      path: '/',
+      maxAge: PASS_MAX_AGE_SECONDS,
+    });
+  };
+
+  app.get('/s/:id', async (c) => {
+    const id = surveyIdOf(c);
+    if (id === undefined) return notFoundHtml(c);
+    const opened = await openForRespondent(core, id);
+    if (!opened.ok) return notFoundHtml(c);
+    const survey = opened.value;
+    let pass = await passOf(c, id);
+    if (pass?.pv !== survey.passwordVersion) pass = undefined;
+    if (pass === undefined) {
+      if (survey.passwordHash !== null) {
+        return c.html(gatePage(survey, null), 200, { 'content-security-policy': PLAIN_CSP });
+      }
+      // パスワードなし：URL を知っていれば入れる。匿名の ID だけを、クッキーで渡す
+      await issuePass(c, survey, newPid(deps.random));
+    }
+    if (survey.share === 'collaborate') {
+      return c.html(unavailablePage(survey.title, '共同回答は、まだ使えません'), 501, {
+        'content-security-policy': PLAIN_CSP,
+      });
+    }
+    const template = await deps.assets.get('app.html');
+    invariant(template?.ok, '画面（app.html）の静的アセットがありません');
+    const text = await template.text();
+    const missing = missingPlaceholder(text);
+    invariant(missing === undefined, `画面（app.html）に ${missing} がありません`);
+    const html = renderHtml({
+      template: text,
+      survey: survey.definition,
+      meta: { hash: survey.hash, built: deps.clock.now() },
+      live: { session: id, api: `/api/s/${id}`, mode: 'host', share: survey.share, deadline: survey.deadline },
+    });
+    return c.html(html, 200, { 'content-security-policy': PAGE_CSP });
+  });
+
+  app.post('/s/:id/unlock', async (c) => {
+    const asJson = (c.req.header('content-type') ?? '').toLowerCase().startsWith('application/json');
+    const id = surveyIdOf(c);
+    if (id === undefined) return asJson ? notFoundJson(c) : notFoundHtml(c);
+    let password: unknown;
+    if (asJson) {
+      const body = await readJson(c, LIMITS.unlock);
+      password = typeof body === 'object' && body !== null && 'password' in body ? body.password : undefined;
+    } else {
+      password = new URLSearchParams(await readText(c, LIMITS.unlock)).get('password') ?? undefined;
+    }
+    const unlocked = await unlockSurvey(core, id, password, ipOf(c));
+    if (!unlocked.ok) {
+      const [error] = unlocked.errors;
+      invariant(error !== undefined, '失敗には、理由が 1 つ以上あります');
+      if (asJson) return failJson(c, error);
+      if (error.kind === 'wrong-password' || error.kind === 'throttled') {
+        const notice: GateNotice = error.kind === 'wrong-password' ? 'wrong' : 'throttled';
+        const survey = await core.repo.getSurvey(id);
+        invariant(survey !== undefined, 'アンケートが、検査の途中で消えました');
+        return c.html(gatePage(survey, notice), statusOf(error) === 429 ? 429 : 401, {
+          'content-security-policy': PLAIN_CSP,
+        });
+      }
+      return notFoundHtml(c);
+    }
+    // 以前の ID（署名が正しいクッキー）があれば引き継ぐ：パスワードを変えたあとも、自分の回答に戻れる
+    const before = await passOf(c, id);
+    await issuePass(c, unlocked.value, before?.pid ?? newPid(deps.random));
+    return asJson ? c.json({ ok: true }) : c.redirect(`/s/${id}`, 303);
+  });
+
+  /* ---------- 回答者：API（パスワードを入れた人だけ） ---------- */
+  app.use('/api/s/:id/*', async (c, next) => {
+    const id = surveyIdOf(c);
+    if (id === undefined) return notFoundJson(c);
+    const opened = await openForRespondent(core, id);
+    if (!opened.ok) return notFoundJson(c);
+    const survey = opened.value;
+    const pass = await passOf(c, id);
+    if (pass === undefined || pass.pv !== survey.passwordVersion) {
+      return c.json({ ok: false, error: '認証が必要です（パスワードを入力してください）' }, 401);
+    }
+    if (survey.share === 'collaborate') return failJson(c, { kind: 'collaborate-unavailable' });
+    c.set('survey', survey);
+    c.set('pid', pass.pid);
+    await next();
+  });
+
+  app.get('/api/s/:id/state', async (c) => c.json(await respondentState(core, c.get('survey'), c.get('pid'))));
+
+  app.put('/api/s/:id/state', async (c) => {
+    const saved = await saveResponse(core, c.get('survey'), c.get('pid'), await readJson(c, LIMITS.respondent), {
+      submit: false,
+    });
+    return saved.ok ? c.json({ ok: true, updatedAt: saved.value.updatedAt }) : failJson(c, first(saved.errors));
+  });
+
+  app.post('/api/s/:id/submit', async (c) => {
+    const saved = await saveResponse(core, c.get('survey'), c.get('pid'), await readJson(c, LIMITS.respondent), {
+      submit: true,
+    });
+    return saved.ok
+      ? c.json({ ok: true, updatedAt: saved.value.updatedAt, submittedAt: saved.value.submittedAt })
+      : failJson(c, first(saved.errors));
+  });
+
+  /* ---------- 管理者 ---------- */
+  const htmlAsset = (name: string): Promise<Response> =>
+    asset(name, 'text/html; charset=utf-8', { 'content-security-policy': ADMIN_CSP });
+  app.get('/admin', () => htmlAsset('admin.html'));
+  app.get('/admin.js', () => asset('admin.js', 'text/javascript; charset=utf-8'));
+  app.get('/admin.css', () => asset('admin.css', 'text/css; charset=utf-8'));
+
+  /** `:id` を検査して、ユースケースを呼ぶ。失敗は、状態コードつきの JSON */
+  const withId =
+    (run: (c: Context, id: SurveyId) => Promise<Response>) =>
+    async (c: Context): Promise<Response> => {
+      const id = surveyIdOf(c);
+      return id === undefined
+        ? failJson(c, {
+            kind: 'invalid-input',
+            issues: [{ path: 'id', message: '英小文字・数字・ハイフンで、48 字以内' }],
+          })
+        : run(c, id);
+    };
+  const stateJson = (c: Context, survey: StoredSurvey): Response =>
+    c.json({ ok: true, ...publishState(survey, deps.clock.now()) });
+
+  app.get('/api/admin/surveys', async (c) => c.json(await listAdminSurveys(core)));
+
+  app.put(
+    '/api/admin/surveys/:id',
+    withId(async (c, id) => {
+      const published = await publishSurvey(core, id, await readJson(c, LIMITS.admin), {
+        force: c.req.query('force') === '1',
+      });
+      if (!published.ok) return failJson(c, first(published.errors));
+      const { survey, created, password } = published.value;
+      return c.json({
+        ok: true,
+        url: `${new URL(c.req.url).origin}/s/${id}`,
+        hash: survey.hash,
+        created,
+        ...publishState(survey, deps.clock.now()),
+        ...(password !== undefined ? { password } : {}),
+      });
+    }),
+  );
+
+  app.post(
+    '/api/admin/surveys/:id/password',
+    withId(async (c, id) => {
+      const changed = await changePassword(core, id, await readJson(c, LIMITS.unlock, false));
+      if (!changed.ok) return failJson(c, first(changed.errors));
+      const { password } = changed.value;
+      return c.json({ ok: true, ...(password !== undefined ? { password } : {}) });
+    }),
+  );
+
+  app.post(
+    '/api/admin/surveys/:id/close',
+    withId(async (c, id) => {
+      const r = await closeSurvey(core, id, await readJson(c, LIMITS.unlock, false));
+      return r.ok ? stateJson(c, r.value) : failJson(c, first(r.errors));
+    }),
+  );
+  app.post(
+    '/api/admin/surveys/:id/hide',
+    withId(async (c, id) => {
+      const r = await hideSurvey(core, id);
+      return r.ok ? stateJson(c, r.value) : failJson(c, first(r.errors));
+    }),
+  );
+  app.post(
+    '/api/admin/surveys/:id/open',
+    withId(async (c, id) => {
+      const r = await reopenSurvey(core, id, await readJson(c, LIMITS.unlock, false));
+      return r.ok ? stateJson(c, r.value) : failJson(c, first(r.errors));
+    }),
+  );
+
+  app.delete(
+    '/api/admin/surveys/:id',
+    withId(async (c, id) => {
+      const r = await removeSurvey(core, id, c.req.query('confirm'));
+      return r.ok ? c.json({ ok: true }) : failJson(c, first(r.errors));
+    }),
+  );
+
+  app.get(
+    '/api/admin/surveys/:id/responses',
+    withId(async (c, id) => {
+      const r = await adminResponses(core, id);
+      return r.ok ? c.json(r.value) : failJson(c, first(r.errors));
+    }),
+  );
+  app.get(
+    '/api/admin/surveys/:id/aggregate',
+    withId(async (c, id) => {
+      const r = await adminAggregate(core, id);
+      return r.ok ? c.json(r.value) : failJson(c, first(r.errors));
+    }),
+  );
+  app.get(
+    '/api/admin/surveys/:id/table.csv',
+    withId(async (c, id) => {
+      const r = await adminTable(core, id);
+      if (!r.ok) return failJson(c, first(r.errors));
+      return new Response(r.value, {
+        headers: {
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': `attachment; filename="${id}-table.csv"`,
+        },
+      });
+    }),
+  );
+  app.delete(
+    '/api/admin/surveys/:id/responses/:rid',
+    withId(async (c, id) => {
+      const r = await removeResponse(core, id, c.req.param('rid') ?? '');
+      return r.ok ? c.json({ ok: true }) : failJson(c, first(r.errors));
+    }),
+  );
+
+  return app;
+}
+
+function first(errors: readonly HostError[]): HostError {
+  const [e] = errors;
+  invariant(e !== undefined, '失敗には、理由が 1 つ以上あります');
+  return e;
+}

@@ -28,6 +28,7 @@ import {
   NotifyBody,
   parseCloseBody,
   parseSurveyId,
+  renderHtml,
   requestMore,
   type SessionDeps,
   type SessionError,
@@ -39,7 +40,7 @@ import {
   surveyPayload,
 } from '../shared';
 import { errnoOf, fileStamp } from './files';
-import { loadTemplate, renderHtml } from './html';
+import { loadTemplate } from './html';
 import { type ScreenHub, ScreenPublisher } from './hub';
 import { installJapaneseZodMessages } from './zod-ja';
 

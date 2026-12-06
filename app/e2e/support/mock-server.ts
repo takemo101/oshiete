@@ -1,5 +1,6 @@
-// AI モードの画面のための、最小のモックサーバー（node:http）。本物のサーバー（Hono）の代わりに、画面の通信の部分だけを確かめる。
-// 契約は docs/design.md の「AI モード（サーバー）」：GET/PUT state・POST submit・POST more・GET events（SSE）・GET /vendor/mermaid.min.js。
+// サーバーの画面のための、最小のモックサーバー（node:http）。本物のサーバー（Hono）の代わりに、画面の通信の部分だけを確かめる。
+// AI モード（`startMockServer`）の契約は docs/design.md の「AI モード（サーバー）」：GET/PUT state・POST submit・POST more・GET events（SSE）・GET /vendor/mermaid.min.js。
+// ホスト型（`startHostMockServer`）の契約は「ホスト型（Cloudflare Workers）」：GET /s/:id・GET/PUT state・POST submit（SSE はない）。
 import fs from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -183,3 +184,131 @@ export async function startMockServer(options: {
 }
 
 export const mermaidFileOf = (outDir: string): string => path.join(outDir, 'mermaid.min.js');
+
+export interface HostMockServer {
+  readonly url: string;
+  /** サーバーが持つ、回答者 1 人ぶんの回答（`PUT state`・`POST submit` で上書き） */
+  readonly state: { answers: Record<string, unknown>; respondent: string; startedAt: string | null; finished: boolean };
+  /** 画面が POST submit した本文（順に） */
+  readonly submissions: Record<string, unknown>[];
+  /** 画面が `PUT state` した回数 */
+  readonly puts: () => number;
+  /** 画面が、サーバーへ送ってきた要求（メソッド・パス・`X-Requested-With`） */
+  readonly requests: { method: string; path: string; requestedWith: string | undefined }[];
+  /** 管理者が、公開を止めた（参照のみ）：`message` は、回答者に出す一言 */
+  close(message: string): void;
+  /** 管理者が、公開に戻した（`deadline` を変えられる） */
+  open(deadline?: string | null): void;
+  kill(): Promise<void>;
+}
+
+/** ホスト型のサーバーの代わり（1 人の回答者・1 つのアンケート）。`share:"collaborate"` でも、画面を返す（画面の側の案内を確かめる） */
+export async function startHostMockServer(options: {
+  outDir: string;
+  survey: Record<string, unknown>;
+  mermaidFile: string;
+  share?: 'distribute' | 'collaborate';
+  deadline?: string | null;
+}): Promise<HostMockServer> {
+  const session = String(options.survey.id);
+  const api = `/api/s/${session}`;
+  const share = options.share ?? 'distribute';
+  let deadline = options.deadline ?? null;
+  let closed = false;
+  let closeMessage = '';
+  let submittedAt: string | null = null;
+  let stored: HostMockServer['state'] | null = null;
+  const state: HostMockServer['state'] = { answers: {}, respondent: '', startedAt: null, finished: false };
+  const submissions: Record<string, unknown>[] = [];
+  const requests: HostMockServer['requests'] = [];
+  let puts = 0;
+  const sockets = new Set<import('node:net').Socket>();
+
+  const expired = () => deadline !== null && Date.parse(deadline) <= Date.now();
+  const meta = () => ({
+    closed: closed || expired(),
+    closeMessage: closed ? closeMessage : '',
+    mode: 'host',
+    share,
+    deadline,
+    submitted: submittedAt !== null,
+    submittedAt,
+    expired: !closed && expired(),
+  });
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    requests.push({
+      method: req.method ?? '',
+      path: url.pathname,
+      requestedWith: req.headers['x-requested-with']?.toString(),
+    });
+    if (req.method === 'GET' && url.pathname === `/s/${session}`) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      return res.end(
+        pageHtml(options.outDir, options.survey, { live: { session, api, mode: 'host', share, deadline } }),
+      );
+    }
+    if (req.method === 'GET' && url.pathname === '/vendor/mermaid.min.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+      return res.end(fs.readFileSync(options.mermaidFile));
+    }
+    if (url.pathname === `${api}/state` && req.method === 'GET') {
+      return send(res, 200, {
+        survey: stripForCustomer(options.survey),
+        hash: hashSurvey(options.survey),
+        state: stored ? { ...stored, updatedAt: null } : null,
+        meta: meta(),
+      });
+    }
+    const writing = req.method === 'PUT' && url.pathname === `${api}/state`;
+    const submitting = req.method === 'POST' && url.pathname === `${api}/submit`;
+    if (writing || submitting) {
+      // 本物のサーバーと同じ：`/api/` の書き込みは、`X-Requested-With: oshiete` が必須。閉じていれば、409
+      if (req.headers['x-requested-with'] !== 'oshiete') return send(res, 403, { ok: false });
+      const body = JSON.parse(await readBody(req));
+      if (meta().closed) return send(res, 409, { ok: false, error: 'closed', errors: [] });
+      state.answers = body.answers ?? {};
+      state.respondent = body.respondent ?? '';
+      state.startedAt = body.startedAt ?? null;
+      state.finished = body.finished === true;
+      stored = { ...state };
+      const at = new Date().toISOString();
+      if (writing) {
+        puts += 1;
+        return send(res, 200, { ok: true, updatedAt: at });
+      }
+      submissions.push(body);
+      submittedAt = at;
+      return send(res, 200, { ok: true, submittedAt: at });
+    }
+    send(res, 404, { ok: false });
+  });
+  server.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+
+  return {
+    url: `http://127.0.0.1:${port}/s/${session}`,
+    state,
+    submissions,
+    puts: () => puts,
+    requests,
+    close(message) {
+      closed = true;
+      closeMessage = message;
+    },
+    open(next) {
+      closed = false;
+      closeMessage = '';
+      if (next !== undefined) deadline = next;
+    },
+    async kill() {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}

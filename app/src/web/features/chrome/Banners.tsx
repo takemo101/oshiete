@@ -1,10 +1,12 @@
-// 常時の警告（Fault の縮退）：自動保存が使えない・AI につながっていない。
+// 常時の警告（Fault の縮退）：自動保存が使えない・AI（ホスト型はサーバー）につながっていない。
 import { useApp } from '../../store/context';
+import { isHost } from '../../store/derive';
 
 export function Banners() {
   const writable = useApp((s) => s.storageWritable);
   const link = useApp((s) => s.link);
   const reachable = link?.reachable === true;
+  const host = useApp(isHost);
   return (
     <div className="banners">
       {!writable && !reachable ? (
@@ -14,7 +16,9 @@ export function Banners() {
       ) : null}
       {link && !link.reachable ? (
         <div className="banner warn" role="status">
-          AI につながっていません。回答は、この画面に残りますが、AI には届きません
+          {host
+            ? 'サーバーにつながっていません。回答は、この画面に残りますが、まだ保存されていません。つながると、自動で保存します'
+            : 'AI につながっていません。回答は、この画面に残りますが、AI には届きません'}
         </div>
       ) : null}
     </div>

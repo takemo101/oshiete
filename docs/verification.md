@@ -204,3 +204,22 @@
   - ビルド後、`showcase` の drawio の質問を、実際のブラウザで開いて確かめた（スイムレーン・分岐・拡大ボタン。コンソールのエラー 0）。
   - `app.html`：570,029 → 611,703 バイト（+41.7KB）。描画の本体は動的 import で、図のない定義では動かない。
 - 残る制約：XML は、**実際の draw.io アプリが書き出したものではなく**、書き出しに似せて手で書いた。本物の書き出しでの見え方（線の経路は、他の図形を避けない簡易ルーティング）は未確認。BPMN・AWS などの図形は四角で描く。インラインの Markdown（質問文・選択肢の説明）には、図は書けない。Safari・Firefox・実機のタッチは未確認。
+
+### 2026-12-06：ホスト型（フェーズ 1：配布・管理画面・集計・CLI）
+
+対象：`app/src/shared/host/`・`app/src/host/`（Hono・D1 アダプタ・Workers 入口）・`app/src/server/host-dev.ts`・`app/src/host-admin/`・`oshiete host`・画面の host モード。環境：macOS・Node 24.15・wrangler 4.171.0（`dev --local`）・Chrome（Playwright）。
+
+| 対象 | 操作 | 観測 |
+|---|---|---|
+| 自動 | `pnpm typecheck`・`pnpm lint`・`pnpm test`・`pnpm test:e2e` | エラーなし。vitest 54 ファイル・771 件。e2e 78 件（`host.spec.ts` を含む） |
+| 保存の契約 | `HostRepository` の同じ契約テストを、メモリ・ファイル・D1（`node:sqlite` に `schema.sql` を流す）に流した | 通った |
+| セキュリティ（テスト） | Basic の 401・429／回答者のクッキーで管理者の経路に入れない／パスワード誤りの 401→429／クッキーの改ざん・別アンケート・古い版・30 日超過／CSRF ヘッダー・Origin（SameSite=Lax でも、他サイトからの書き込みは 403）／`intent`・`purpose` が、どの応答にも出ない／閲覧禁止は存在しないアンケートと同じ 404／タイトルのエスケープ／パスワードは作った直後の 1 回だけ／定義変更は 409（`force` で通る）／CSV の数式の無害化 | 通った。実装を 5 か所壊して（CSRF ヘッダー・Origin・パスワードの版・アンケートの識別・閲覧禁止）、それぞれテストが落ちることを確認 |
+| Worker の実機（ローカル） | ビルドした `worker.js`（559KB・`node:*` なし）を、`wrangler dev --local`（ローカルの D1・静的アセット）で動かし、公開→入力画面→入る→保存→提出→一覧→集計→CSV→参照のみ→閲覧禁止（404）→再開→誤り 6 回（429）→削除 | 通った。`schema.sql` は 2 回流しても通る。実 Chrome で mermaid の描画・CSP 違反なし |
+| 通し（Node） | ビルドした CLI の `oshiete host dev` ＋ CLI の `publish` ＋ 実 Chrome の 2 人の回答者（パスワード画面→誤り→入る→回答）＋管理画面（Basic）＋ `status`・`pull`（回答ファイル 2 つ・CSV）・`hide`（回答者の API が 404）・`close`（参照のみの画面） | 通った。コンソールのエラーは、誤りのパスワードの 401 だけ |
+| 管理画面 | jsdom の vitest 37 件。実 Chrome で、1280px・390px・ライト・ダークを目視 | 一覧・状態の切り替え・パスワード（1 回だけ）・集計・回答一覧・公開（409→force）。横スクロールなし。HTML を含む題・回答は、文字のまま |
+| CLI | 偽の管理者 API・偽の wrangler で、41 件 | `init`（足場・上書きの拒否）・`deploy`（コマンドの順序・シークレットを標準入力で渡す・`--dry-run` の伏せ字）・`publish`・`pull`・`close`/`hide`/`open`/`password`。パスワードは、引数・出力・`host.json` に出ない |
+| 画面（host モード） | モックサーバーで e2e | 「AI に送る」・ベル・待機画面が出ない。自動保存・提出→完了→直す→再提出。参照のみ・期限切れ・共同回答の案内 |
+
+見つけて直した不具合：`Referrer-Policy: no-referrer` だと、Chrome がフォームの POST に `Origin: null` を付け、パスワード画面から入れなくなる（`same-origin` にした）。クッキーの `SameSite=Strict` だと、メール・Slack のリンクから開くたびにパスワード画面になる（`Lax` にした。書き込みは、ヘッダーと Origin の検査で守る）。
+
+確認していない範囲：**実際の Cloudflare へのデプロイ**（`wrangler d1 create` の出力の読み取り・非対話の `secret put`・デプロイ後の URL の読み取り・本番での PBKDF2 100,000 回の CPU 時間）。Windows。Safari・Firefox・実機のタッチ。共同回答（フェーズ 2）は、未実装。

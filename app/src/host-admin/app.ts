@@ -1,0 +1,108 @@
+// 管理画面の本体：枠（ヘッダ・お知らせ欄）と、ハッシュのルーティング。
+
+import { createAdminClient } from './client';
+import type { AdminContext } from './context';
+import { el } from './element';
+import { hrefOf, parseRoute, type Route } from './route';
+import { mountAggregate } from './screens/aggregate';
+import { mountPublish } from './screens/publish';
+import { mountResponses } from './screens/responses';
+import { mountSurveyList } from './screens/survey-list';
+
+export interface AdminEnvironment {
+  readonly fetch: typeof fetch;
+  readonly copyText: (text: string) => Promise<boolean>;
+  readonly window: Window;
+}
+
+export interface AdminApp {
+  /** いまの画面が、描き終わったときに解決する（テスト用） */
+  readonly ready: () => Promise<void>;
+  readonly stop: () => void;
+}
+
+export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
+  const main = el('main', { id: 'main', class: 'main' });
+  const notice = el('div', { class: 'notices', role: 'status' });
+  root.replaceChildren(
+    el(
+      'header',
+      { class: 'hd' },
+      el(
+        'div',
+        { class: 'hd-row' },
+        el('a', { class: 'brand', href: hrefOf({ kind: 'list' }) }, 'oshiete 管理'),
+        el(
+          'nav',
+          { class: 'nav', 'aria-label': '主なメニュー' },
+          el('a', { href: hrefOf({ kind: 'list' }) }, 'アンケート'),
+          el('a', { href: hrefOf({ kind: 'publish' }) }, '公開する'),
+        ),
+      ),
+    ),
+    el('div', { class: 'wrap' }, notice, main),
+  );
+
+  let pendingNotice: string | undefined;
+  let pending: Promise<void> = Promise.resolve();
+  let generation = 0;
+
+  const ctx: AdminContext = {
+    client: createAdminClient(env.fetch),
+    copyText: env.copyText,
+    navigate: (route, message) => {
+      pendingNotice = message;
+      const hash = hrefOf(route);
+      if (env.window.location.hash === hash) render();
+      else env.window.location.hash = hash;
+    },
+  };
+
+  const mountRoute = (route: Route, page: HTMLElement): Promise<void> | void => {
+    switch (route.kind) {
+      case 'list':
+        return mountSurveyList(page, ctx);
+      case 'publish':
+        return mountPublish(page, ctx);
+      case 'aggregate':
+        return mountAggregate(page, ctx, route.id);
+      case 'responses':
+        return mountResponses(page, ctx, route.id, undefined);
+      case 'response':
+        return mountResponses(page, ctx, route.id, route.rid);
+      case 'notFound':
+        page.replaceChildren(
+          el('h2', { tabindex: '-1' }, '見つかりません'),
+          el('p', {}, el('a', { href: hrefOf({ kind: 'list' }) }, 'アンケートの一覧へ')),
+        );
+    }
+  };
+
+  function render(): void {
+    const mine = ++generation;
+    const page = el('div', { class: 'page' });
+    notice.replaceChildren(
+      ...(pendingNotice === undefined ? [] : [el('p', { class: 'banner banner-ok' }, pendingNotice)]),
+    );
+    pendingNotice = undefined;
+    main.replaceChildren(page);
+    pending = Promise.resolve(mountRoute(parseRoute(env.window.location.hash), page)).then(() => {
+      if (mine === generation) page.querySelector<HTMLElement>('h2')?.focus();
+    });
+  }
+
+  const onHashChange = (): void => render();
+  env.window.addEventListener('hashchange', onHashChange);
+  render();
+
+  return {
+    ready: async () => {
+      let current: Promise<void>;
+      do {
+        current = pending;
+        await current;
+      } while (current !== pending);
+    },
+    stop: () => env.window.removeEventListener('hashchange', onHashChange),
+  };
+}

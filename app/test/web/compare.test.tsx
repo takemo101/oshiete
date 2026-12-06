@@ -604,6 +604,7 @@ const META: ServerMeta = {
   pendingMore: null,
   notice: null,
   messages: [],
+  host: null,
 };
 const NEW_OPTION = option('d', '案 D', { preview: [{ type: 'markdown', content: 'もっとシンプル' }] });
 

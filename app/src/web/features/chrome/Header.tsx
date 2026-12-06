@@ -1,7 +1,7 @@
 // ヘッダ（高さ 52px）：「質問の一覧」のボタン・題（1 行）・進み具合の文字・保存の状態（小さな点）・メニュー。進み具合のバーは、下の縁に張りつける。
 import { useLayoutEffect, useRef } from 'react';
 import { useApp } from '../../store/context';
-import { editable } from '../../store/derive';
+import { deadlineLabel, editable, isAi, isHost } from '../../store/derive';
 import { MessageBell } from '../session/MessageBell';
 import { SendToAiButton } from '../session/SendToAiButton';
 import { ListIcon } from './icons';
@@ -35,6 +35,9 @@ export function Header({ outlineExpanded, onToggleOutline }: HeaderProps) {
   const savedAt = useApp((s) => s.savedAt);
   const link = useApp((s) => s.link);
   const canEdit = useApp(editable);
+  const ai = useApp(isAi);
+  const host = useApp(isHost);
+  const deadline = useApp(deadlineLabel);
   const header = useRef<HTMLElement>(null);
 
   // ヘッダの高さを CSS 変数に出す（左の一覧の位置・飛んだ質問の上の余白が、これに合わせる）
@@ -87,8 +90,14 @@ export function Header({ outlineExpanded, onToggleOutline }: HeaderProps) {
             <span className="hd-save-dot" aria-hidden="true" />
             <span className="hd-save-text">{status.text}</span>
           </span>
-          {link ? <MessageBell /> : null}
-          {link && canEdit ? <SendToAiButton /> : null}
+          {host ? (
+            <span className="hd-host" data-state={canEdit ? 'open' : 'closed'}>
+              <span>{canEdit ? '匿名で回答中' : '参照のみ'}</span>
+              {canEdit && deadline ? <span className="hd-host-deadline">{deadline}</span> : null}
+            </span>
+          ) : null}
+          {ai ? <MessageBell /> : null}
+          {ai && canEdit ? <SendToAiButton /> : null}
           <Menu />
         </div>
       </div>

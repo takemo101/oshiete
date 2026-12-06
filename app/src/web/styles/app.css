@@ -197,6 +197,8 @@
   .hd-save[data-state="warn"] .hd-save-text { position: static; padding: 0; background: none; color: inherit; opacity: 1; transform: none; pointer-events: auto; }
   .hd-recon { display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--sp-2); font-size: var(--fs-meta); font-weight: 500; color: var(--warn-ink); white-space: nowrap; }
   .hd-recon[hidden] { display: none; }
+  .hd-host { display: inline-flex; align-items: center; min-width: 0; font-size: var(--fs-meta); color: var(--ink-soft); white-space: nowrap; }
+  .hd-host-deadline::before { content: '・'; }
   .hd-recon::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
   .hd-send { flex: none; white-space: nowrap; margin: 0 var(--sp-1); }
   .menu-wrap { position: relative; }
@@ -217,6 +219,8 @@
   .loading { text-align: center; color: var(--ink-soft); padding: 64px 0; }
   .fatal { max-width: var(--measure); margin: var(--sp-7) auto; padding: 0 var(--sp-4); }
   .fatal h1 { font-size: var(--fs-title); color: var(--danger-ink); }
+  .fatal.calm h1 { color: var(--ink); }
+  .fatal-sub { color: var(--ink-soft); font-size: var(--fs-meta); }
 
   /* 画面の切り替え：軽いフェード＋ 8px の移動（transform・opacity だけ） */
   .q, .intro, .done, .wait, .review, .sec-head { animation: rise var(--t-slow) var(--ease) backwards; }
@@ -675,7 +679,7 @@
   /* ---------- 狭い画面（320〜560px）：ヘッダは 1 段 ---------- */
   @media (max-width: 560px) {
     .hd-row { gap: 0 2px; padding: 0 var(--sp-1); }
-    .prog-lead, .prog-part { display: none; }
+    .prog-lead, .prog-part, .hd-host-deadline { display: none; }
     .prog-n { margin-right: var(--sp-1); }
     .hd-send-n { display: none; }
     .hd-send { min-height: 36px; padding: 0 var(--sp-3); }

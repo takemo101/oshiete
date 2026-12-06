@@ -9,6 +9,7 @@ import { build } from './commands/build';
 import { check } from './commands/check';
 import { collectCommand } from './commands/collect';
 import { followup } from './commands/followup';
+import { host } from './commands/host';
 import { poll, pull } from './commands/inbox';
 import { open } from './commands/open';
 import { read } from './commands/read';
@@ -42,6 +43,10 @@ const HANDLERS: Record<CommandName, Handler> = {
   apply: async (a, c) => json(await apply(a, c)),
   status: async (a, c) => json(await status(a, c)),
   stop: (a, c) => json(stop(a, c)),
+  host: async (a, c) => {
+    const out = await host(a, c);
+    return out === undefined ? silent : json(out);
+  },
   serve: async (a, c) => {
     await c.serve(projectRoot(a.flags, c.cwd));
     return silent;

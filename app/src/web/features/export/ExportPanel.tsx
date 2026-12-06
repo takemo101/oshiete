@@ -1,7 +1,8 @@
-// 回答の書き出し（回答ファイル .md・.json・.csv・コピー）。完了画面と、メニューの「途中保存して書き出す」で、同じ部品を使う。
+// 回答の書き出し（回答ファイル .md・.json・.csv・コピー）。完了画面と、メニューの「途中保存して書き出す」で、同じ部品を使う。ホスト型でも、自分の回答だけ。
 import { useMemo, useRef, useState } from 'react';
 import { buildAnswersDoc, toAnswersFile, toCSV } from '../../../shared';
 import { useApp, useAppStore } from '../../store/context';
+import { isHost } from '../../store/derive';
 import { answersFileName, copyText, downloadText } from './files';
 
 export function ExportPanel() {
@@ -9,6 +10,7 @@ export function ExportPanel() {
   const survey = useApp((s) => s.survey);
   const sheet = useApp((s) => s.sheet);
   const hash = useApp((s) => s.hash);
+  const host = useApp(isHost);
   const [message, setMessage] = useState('');
   const fallback = useRef<HTMLTextAreaElement>(null);
 
@@ -37,7 +39,7 @@ export function ExportPanel() {
   return (
     <section className="export" aria-label="回答の書き出し">
       <h2 className="ex-title">回答を書き出す</h2>
-      {survey.askRespondent ? (
+      {survey.askRespondent && !host ? ( // ホスト型は、匿名（名前を聞かない）
         <label className="field">
           <span className="field-l">お名前（任意）</span>
           <input

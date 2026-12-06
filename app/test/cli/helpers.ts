@@ -7,6 +7,7 @@ import { type RunningServer, startServer } from '../../src/server/serve';
 import { removeServerInfo, type ServerInfo, writeServerInfo } from '../../src/server/server-info';
 import { HttpNotifier, runningServer, type ServerControl } from '../../src/server/serverctl';
 import { StepClock } from '../support/fakes';
+import { type FakeHost, fakeHost, makeHostTemplate } from '../support/host-fakes';
 import { makePublicDir } from '../support/public-dir';
 import { rmTmp, tmpDir } from '../support/tmp';
 
@@ -86,6 +87,8 @@ export interface Workspace {
   readonly publicDir: string;
   readonly server: InProcessServerControl;
   readonly opener: RecordingOpener;
+  /** ホスト型の偽物（管理者 API・wrangler・環境変数） */
+  readonly host: FakeHost;
   /** 作業ディレクトリ（テストごとに、別） */
   work(): string;
   /** `lines` を渡すと、`watch` が出した行が、動いている間も、その配列に入る */
@@ -99,6 +102,7 @@ export function workspace(): Workspace {
   const publicDir = makePublicDir(path.join(dir, 'public'));
   const server = new InProcessServerControl(publicDir);
   const opener = new RecordingOpener();
+  const host = fakeHost(makeHostTemplate(path.join(dir, 'host')));
   let seq = 0;
   const work = (): string => {
     const d = path.join(dir, `w${++seq}`);
@@ -124,6 +128,7 @@ export function workspace(): Workspace {
       serve: async () => undefined,
       sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
       color: { stdout: false, stderr: false },
+      host: host.env,
       lines: {
         begin: () => undefined,
         write: async (line) => {
@@ -149,6 +154,7 @@ export function workspace(): Workspace {
     publicDir,
     server,
     opener,
+    host,
     work,
     run,
     async cleanup() {

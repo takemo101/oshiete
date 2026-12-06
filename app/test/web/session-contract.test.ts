@@ -2,7 +2,7 @@
 // 画面の通信が、サーバーの応答の形（shared/session の zod スキーマ）を、取りこぼさないこと。
 // 画面側の `.catch()` は、形の食い違いを、黙って、既定値に変える。ここで、食い違いを、検出する。
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { StateResponseSchema, SurveyEventSchema } from '../../src/shared';
+import { type RespondentState, StateResponseSchema, SurveyEventSchema } from '../../src/shared';
 import { createHttpSessionApi } from '../../src/web/features/session/api';
 import { SAMPLE } from './support';
 
@@ -37,7 +37,7 @@ describe('サーバーの応答の形', () => {
       'fetch',
       vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })),
     );
-    const got = await createHttpSessionApi({ session: 's', api: '/api/s/s' }).fetchState();
+    const got = await createHttpSessionApi({ mode: 'ai', session: 's', api: '/api/s/s' }).fetchState();
     expect(got.ok).toBe(true);
     if (!got.ok) return;
     expect(got.value.meta.messages).toEqual([
@@ -65,7 +65,7 @@ describe('サーバーの応答の形', () => {
       'fetch',
       vi.fn(async () => new Response(JSON.stringify(broken), { status: 200 })),
     );
-    const got = await createHttpSessionApi({ session: 's', api: '/api/s/s' }).fetchState();
+    const got = await createHttpSessionApi({ mode: 'ai', session: 's', api: '/api/s/s' }).fetchState();
     expect(got.ok).toBe(true);
     if (!got.ok) return;
     expect(got.value.meta).toMatchObject({
@@ -78,5 +78,109 @@ describe('サーバーの応答の形', () => {
       messages: [],
     });
     expect(got.value.sheet).toEqual({ answers: {}, respondent: '', startedAt: null, updatedAt: null, finished: false });
+  });
+});
+
+describe('ホスト型のサーバーの応答の形', () => {
+  // 型は、サーバー（shared/host）のもの：形が変わると、ここが型エラーになる
+  const respondent: RespondentState = {
+    survey: SAMPLE,
+    hash: 'abc',
+    state: {
+      answers: { tool: { value: 'excel' } },
+      respondent: '',
+      startedAt: '2026-12-06T00:00:00.000Z',
+      updatedAt: null,
+      finished: true,
+    },
+    meta: {
+      closed: true,
+      closeMessage: '受け付けは終わりました',
+      expired: false,
+      mode: 'host',
+      share: 'distribute',
+      deadline: '2026-12-20T08:00:00.000Z',
+      submitted: true,
+      submittedAt: '2026-12-07T00:00:00.000Z',
+    },
+  };
+  const host = { mode: 'host', session: 's', api: '/api/s/s', share: 'distribute', deadline: null } as const;
+
+  it('GET state の meta（参照のみ・管理者の一言・締め切り・提出済み）が、そのまま、画面に届く。AI の往復の項目は、既定の値', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(respondent), { status: 200 })),
+    );
+    const got = await createHttpSessionApi(host).fetchState();
+    expect(got.ok).toBe(true);
+    if (!got.ok) return;
+    expect(got.value.meta).toMatchObject({
+      closed: true,
+      closeMessage: '受け付けは終わりました',
+      waiting: false,
+      messages: [],
+      host: {
+        deadline: '2026-12-20T08:00:00.000Z',
+        submitted: true,
+        submittedAt: '2026-12-07T00:00:00.000Z',
+        expired: false,
+      },
+    });
+    expect(got.value.sheet).toMatchObject({ answers: { tool: { value: 'excel' } }, finished: true });
+  });
+
+  it('まだ何も保存していない回答者（state が null）は、空の回答。AI モードの応答は、host を持たない', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ ...respondent, state: null }), { status: 200 })),
+    );
+    const empty = await createHttpSessionApi(host).fetchState();
+    expect(empty.ok && empty.value.sheet).toEqual({
+      answers: {},
+      respondent: '',
+      startedAt: null,
+      updatedAt: null,
+      finished: false,
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })),
+    );
+    const ai = await createHttpSessionApi({ mode: 'ai', session: 's', api: '/api/s/s' }).fetchState();
+    expect(ai.ok && ai.value.meta.host).toBeNull();
+  });
+
+  it('書き込み（PUT state・POST submit）に、`X-Requested-With: oshiete` を付ける（サーバーが、CSRF 対策で求める）。AI モードは、付けない', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const sheet = { answers: {}, respondent: '', startedAt: null, finished: false };
+    const api = createHttpSessionApi(host);
+    await api.putState(sheet, true);
+    await api.submit(sheet);
+    const headers = fetchMock.mock.calls.map(([, init]) => new Headers(init?.headers).get('x-requested-with'));
+    expect(headers).toEqual(['oshiete', 'oshiete']);
+    expect(fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${url}`)).toEqual([
+      'PUT /api/s/s/state',
+      'POST /api/s/s/submit',
+    ]);
+
+    fetchMock.mockClear();
+    await createHttpSessionApi({ mode: 'ai', session: 's', api: '/api/s/s' }).putState(sheet);
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('x-requested-with')).toBeNull();
+  });
+
+  it('ホスト型は、SSE（EventSource）につながない（サーバーに、その経路がない）', () => {
+    const eventSource = vi.fn();
+    vi.stubGlobal('EventSource', eventSource);
+    const connection = createHttpSessionApi(host).connect({
+      onOpen() {},
+      onTrouble() {},
+      onSurvey() {},
+      onUnreadable() {},
+      onClosed() {},
+    });
+    connection.close();
+    expect(eventSource).not.toHaveBeenCalled();
   });
 });

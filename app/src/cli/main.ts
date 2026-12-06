@@ -1,17 +1,32 @@
 // oshiete の入口（esbuild で、依存を含めて 1 ファイル `oshiete.js` にバンドルする。`node oshiete.js`）。
 // ここだけが、実際のプロセス（標準入出力・環境変数・時計・ブラウザ・サーバーの子プロセス）に触る。
 import cp from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { startHostDev } from '../server/host-dev';
 import { runServer, systemClock } from '../server/serve';
 import { processServerControl } from '../server/serverctl';
+import { spawnRunner } from './commands/host/spawn-runner';
 import type { CliContext, LineSink, UrlOpener } from './context';
 import { runCli } from './run';
 
 /** 画面（app.html）・mermaid.min.js の場所：バンドル（oshiete.js）の横の public/。`OSHIETE_PUBLIC_DIR` で差し替えられる（テスト用） */
 const publicDir = (): string =>
   process.env.OSHIETE_PUBLIC_DIR ? path.resolve(process.env.OSHIETE_PUBLIC_DIR) : path.join(__dirname, 'public');
+
+/** ホスト型の部品（worker.js・schema.sql・public/・wrangler のひな形）の場所：バンドルの横の host/。`OSHIETE_HOST_DIR` で差し替えられる（テスト用） */
+const hostTemplateDir = (): string =>
+  process.env.OSHIETE_HOST_DIR ? path.resolve(process.env.OSHIETE_HOST_DIR) : path.join(__dirname, 'host');
+
+/** Ctrl-C（SIGINT）・SIGTERM が来るまで待つ（`host dev`） */
+function untilInterrupted(): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  process.once('SIGINT', () => resolve());
+  process.once('SIGTERM', () => resolve());
+  return promise;
+}
 
 const browserOpener: UrlOpener = {
   open(url) {
@@ -113,6 +128,15 @@ async function main(): Promise<void> {
     sleep,
     color: { stdout: wantsColor(process.stdout), stderr: wantsColor(process.stderr) },
     lines: processLines,
+    host: {
+      templateDir: hostTemplateDir(),
+      fetch: globalThis.fetch,
+      runner: spawnRunner,
+      env: (name) => process.env[name],
+      randomHex: (bytes) => crypto.randomBytes(bytes).toString('hex'),
+      startDev: startHostDev,
+      interrupted: untilInterrupted,
+    },
   };
   const result = await runCli(process.argv.slice(2), ctx);
   if (result.stdout) process.stdout.write(result.stdout);

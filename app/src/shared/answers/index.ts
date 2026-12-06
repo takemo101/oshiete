@@ -1,5 +1,16 @@
 // 回答の公開口。外からは、ここだけを import する。
 
+export {
+  type Aggregate,
+  aggregate,
+  type LabeledDoc,
+  type NoteItem,
+  type PinItem,
+  type QuestionTally,
+  type Tallied,
+  type TextItem,
+  tallyQuestions,
+} from './aggregate';
 export { encodeCsv, toCSV } from './csv';
 export { ANSWERS_FORMAT, buildAnswersDoc } from './doc';
 export { parseAnswersDoc, parseAnswersFile } from './file';

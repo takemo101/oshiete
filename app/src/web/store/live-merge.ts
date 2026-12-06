@@ -32,7 +32,8 @@ export function mergeSnapshot(
       }
     : local.sheet;
   const { meta } = snapshot;
-  const finished = meta.waiting || meta.closed ? sheet.finished : false;
+  // 提出した（ホスト型）・送った（AI）・終えた回答は、「完了」のまま。それ以外は、途中
+  const finished = meta.waiting || meta.closed || meta.host !== null ? sheet.finished : false;
   const sent = !sentKnown && takeServer && (meta.round > 1 || meta.waiting) ? sheet.answers : local.sent;
   return { sheet: { ...sheet, finished }, sent, keptLocal: !takeServer };
 }

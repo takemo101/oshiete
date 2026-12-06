@@ -1,0 +1,50 @@
+// `host pull <id> [--out <dir>] [--csv <file>]`：回答を `<out>/<rid>.md`（回答ファイル）で書き出す（`oshiete collect <out>` に、そのまま渡せる）。
+import path from 'node:path';
+import { oshieteDir } from '../../../server/files';
+import { inspectSurvey, toAnswersFile } from '../../../shared';
+import type { Args } from '../../args';
+import { type CliContext, failure, type Output, sessionArg } from '../../context';
+import { writeOutputFile } from '../../prepare';
+import { connect } from './connect';
+
+export async function pull(args: Args, ctx: CliContext): Promise<Output> {
+  const id = sessionArg(args.pos[0], 'host pull <id> [--out <dir>] [--csv <file>]');
+  if (!id.ok) return failure(id.errors);
+  const conn = connect(args, ctx);
+  if (!conn.ok) return failure(conn.errors);
+  const { client, root } = conn.value;
+  const got = await client.responses(id.value);
+  if (!got.ok) return failure(got.errors);
+
+  // 回答の個人情報を、うっかりコミットしない場所を、既定にする（.oshiete/ は、中身をコミットさせない）
+  const out = args.flags.out
+    ? path.resolve(ctx.cwd, args.flags.out)
+    : path.join(oshieteDir(root), 'host-answers', id.value);
+  // 定義が読めれば、読みやすい Markdown に、定義の情報を使う（読めなくても、回答ファイルは書ける）
+  const checked = inspectSurvey(got.value.survey).result;
+  const survey = checked.ok ? checked.value : undefined;
+  const files: string[] = [];
+  for (const r of got.value.responses) {
+    const name = `${r.rid}.md`;
+    writeOutputFile(path.join(out, name), toAnswersFile(survey, r.doc));
+    files.push(name);
+  }
+  let csvFile: string | undefined;
+  if (args.flags.csv) {
+    const csv = await client.tableCsv(id.value);
+    if (!csv.ok) return failure(csv.errors, { out, files });
+    csvFile = path.resolve(ctx.cwd, args.flags.csv);
+    writeOutputFile(csvFile, csv.value);
+  }
+  const submitted = got.value.responses.filter((r) => r.status === 'submitted').length;
+  return {
+    ok: true,
+    id: id.value,
+    out,
+    count: files.length,
+    submitted,
+    partial: files.length - submitted,
+    files,
+    ...(csvFile === undefined ? {} : { csv: csvFile }),
+  };
+}

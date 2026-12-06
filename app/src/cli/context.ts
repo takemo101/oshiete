@@ -5,6 +5,7 @@ import { FileSessionLock, FileSessionRepository } from '../server/file-repositor
 import type { ServerControl } from '../server/serverctl';
 import { type Clock, fail, parseSurveyId, type Result, type SessionDeps, type SessionId } from '../shared';
 import type { Flags } from './args';
+import type { HostEnv } from './commands/host/env';
 
 /** ブラウザで URL を開く（開く操作を始められたか。失敗しても URL は出す） */
 export interface UrlOpener {
@@ -37,6 +38,8 @@ export interface CliContext {
   readonly color: { readonly stdout: boolean; readonly stderr: boolean };
   /** 動かし続けて 1 行ずつ出すコマンド（`watch`）の出力先 */
   readonly lines: LineSink;
+  /** ホスト型（`host`）が外へ出る口（HTTP・wrangler・環境変数・手元のホスト） */
+  readonly host: HostEnv;
 }
 
 /** コマンドの結果：出す文字（標準出力・標準エラー）と、終了コード */

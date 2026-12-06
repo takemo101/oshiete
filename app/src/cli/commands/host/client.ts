@@ -1,0 +1,239 @@
+// 管理者 API のクライアント（`fetch`）。Basic 認証・CSRF のヘッダーを付け、HTTP のエラーを、日本語の失敗（Result）にする。
+// パスワードは、`Authorization` ヘッダーにだけ使う（エラー文・ログに出さない）。
+
+import type { z } from 'zod';
+import { type AnswersDoc, fail, ok, parseAnswersDoc, type Result } from '../../../shared';
+import type { FetchLike } from './env';
+import {
+  ErrorBodySchema,
+  PasswordResultSchema,
+  type PublishResult,
+  PublishResultSchema,
+  ResponsesSchema,
+  type StatusChange,
+  StatusChangeSchema,
+  SurveyListSchema,
+  type SurveySummary,
+} from './schemas';
+
+export interface HostResponse {
+  readonly rid: string;
+  readonly status: 'submitted' | 'partial';
+  readonly updatedAt: string;
+  readonly submittedAt: string | null;
+  readonly doc: AnswersDoc;
+}
+
+export interface ResponsesBody {
+  /** 定義（管理者の定義。検査は、使う側） */
+  readonly survey: unknown;
+  readonly responses: readonly HostResponse[];
+}
+
+export interface PublishBody {
+  readonly survey: unknown;
+  readonly share: 'distribute' | 'collaborate';
+  readonly password?: string;
+  readonly noPassword?: boolean;
+  readonly deadline?: string;
+}
+
+export interface PasswordBody {
+  readonly password?: string;
+  readonly noPassword?: boolean;
+}
+
+type Api<T> = Promise<Result<T, string>>;
+
+interface ApiRequest {
+  readonly method: 'GET' | 'PUT' | 'POST';
+  readonly path: string;
+  readonly query?: Readonly<Record<string, string>>;
+  readonly body?: unknown;
+  /** 何についての呼び出しか（エラー文に出す） */
+  readonly what: string;
+  /** 409 のときの説明（呼び出しごとに、原因が違う） */
+  readonly conflict?: string;
+}
+
+const MAX_DETAIL = 200;
+
+/** サーバーのエラー本文から、人が読む 1 行を取り出す（読めなければ、空） */
+function detailOf(text: string): string {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return ''; // JSON でない本文（HTML など）は、出さない
+  }
+  const body = ErrorBodySchema.safeParse(raw);
+  if (!body.success) return '';
+  const lines = body.data.errors?.length ? body.data.errors : body.data.error ? [body.data.error] : [];
+  return lines.join(' / ').slice(0, MAX_DETAIL);
+}
+
+function describeStatus(status: number, text: string, req: ApiRequest): string {
+  const detail = detailOf(text);
+  const tail = detail ? `（サーバーの返事: ${detail}）` : '';
+  if (status === 401)
+    return '管理者の認証に失敗しました。ユーザー名（--user・.oshiete/host.json）と、環境変数 OSHIETE_HOST_PASSWORD を確かめてください';
+  if (status === 404)
+    return `${req.what}が見つかりません。URL が oshiete のホストか、アンケートの id が合っているかを確かめてください${tail}`;
+  if (status === 409) return `${req.conflict ?? `${req.what}は、いまの状態では受け付けられません`}${tail}`;
+  if (status === 429) return 'リクエストが多すぎます。しばらく待ってから、もう一度試してください';
+  if (status >= 500) return `サーバーのエラーです（${status}）。しばらくしてから、もう一度試してください${tail}`;
+  if (status >= 300 && status < 400)
+    return `リダイレクトされました（${status}）。URL が正しいか確かめてください（https:// の最終的な URL を指定します）`;
+  return `${req.what}が受け付けられませんでした（${status}）${tail}`;
+}
+
+const issuesOf = (e: z.ZodError): string =>
+  e.issues
+    .slice(0, 3)
+    .map((i) => `${i.path.join('.') || '(全体)'}: ${i.message}`)
+    .join('、');
+
+export class HttpHostClient {
+  readonly #base: string;
+  readonly #authorization: string;
+  readonly #fetch: FetchLike;
+
+  constructor(opts: { baseUrl: string; user: string; password: string; fetch: FetchLike }) {
+    this.#base = opts.baseUrl;
+    this.#authorization = `Basic ${Buffer.from(`${opts.user}:${opts.password}`, 'utf8').toString('base64')}`;
+    this.#fetch = opts.fetch;
+  }
+
+  /** 回答者に渡す URL の元（`<base>/s/<id>`） */
+  surveyUrl(id: string): string {
+    return `${this.#base}/s/${encodeURIComponent(id)}`;
+  }
+
+  /** 呼び出して、成功（2xx）の本文を返す。失敗は、日本語の失敗にする */
+  async #send(req: ApiRequest): Api<string> {
+    const query = req.query ? `?${new URLSearchParams(req.query).toString()}` : '';
+    const headers: Record<string, string> = {
+      authorization: this.#authorization,
+      'x-requested-with': 'oshiete',
+    };
+    if (req.body !== undefined) headers['content-type'] = 'application/json';
+    let res: Response;
+    try {
+      res = await this.#fetch(`${this.#base}${req.path}${query}`, {
+        method: req.method,
+        headers,
+        body: req.body === undefined ? undefined : JSON.stringify(req.body),
+        redirect: 'manual',
+      });
+    } catch (e) {
+      // ネットワークの失敗：理由（接続できない・名前が引けない）を、そのまま添える
+      return fail(`ホストに接続できません（${this.#base}）: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const text = await res.text();
+    return res.status >= 200 && res.status < 300 ? ok(text) : fail(describeStatus(res.status, text, req));
+  }
+
+  async #json<S extends z.ZodType>(req: ApiRequest, schema: S): Api<z.infer<S>> {
+    const sent = await this.#send(req);
+    if (!sent.ok) return sent;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(sent.value);
+    } catch {
+      return fail(`${req.what}: サーバーの返事が JSON ではありません。URL が oshiete のホストか、確かめてください`);
+    }
+    const parsed = schema.safeParse(raw);
+    return parsed.success
+      ? ok(parsed.data)
+      : fail(
+          `${req.what}: サーバーの返事を読めません（${issuesOf(parsed.error)}）。oshiete のバージョンが、ホストと合っているか確かめてください`,
+        );
+  }
+
+  listSurveys(): Api<readonly SurveySummary[]> {
+    return this.#json({ method: 'GET', path: '/api/admin/surveys', what: 'アンケートの一覧' }, SurveyListSchema);
+  }
+
+  publish(id: string, body: PublishBody, force: boolean): Api<PublishResult> {
+    return this.#json(
+      {
+        method: 'PUT',
+        path: `/api/admin/surveys/${encodeURIComponent(id)}`,
+        query: force ? { force: '1' } : undefined,
+        body,
+        what: `アンケート ${id} の公開`,
+        conflict:
+          '公開できません。回答のあるアンケートの定義が変わる、または share（配布・共同回答）を変えようとしています。share は、作ったあと変えられません。定義を上書きしてよいなら --force を付けてください',
+      },
+      PublishResultSchema,
+    );
+  }
+
+  async responses(id: string): Api<ResponsesBody> {
+    const got = await this.#json(
+      { method: 'GET', path: `/api/admin/surveys/${encodeURIComponent(id)}/responses`, what: `アンケート ${id}` },
+      ResponsesSchema,
+    );
+    if (!got.ok) return got;
+    const responses: HostResponse[] = [];
+    for (const r of got.value.responses) {
+      const doc = parseAnswersDoc(r.doc);
+      if (!doc.ok) return fail(`回答 ${r.rid} を読めません: ${doc.errors.join('、')}`);
+      responses.push({
+        rid: r.rid,
+        status: r.status,
+        updatedAt: r.updatedAt,
+        submittedAt: r.submittedAt,
+        doc: doc.value,
+      });
+    }
+    return ok({ survey: got.value.survey, responses });
+  }
+
+  tableCsv(id: string): Api<string> {
+    return this.#send({
+      method: 'GET',
+      path: `/api/admin/surveys/${encodeURIComponent(id)}/table.csv`,
+      what: `アンケート ${id}`,
+    });
+  }
+
+  setPassword(id: string, body: PasswordBody): Api<{ readonly password?: string }> {
+    return this.#json(
+      {
+        method: 'POST',
+        path: `/api/admin/surveys/${encodeURIComponent(id)}/password`,
+        body,
+        what: `アンケート ${id}`,
+      },
+      PasswordResultSchema,
+    );
+  }
+
+  /** 参照のみ（公開停止） */
+  close(id: string, message: string | undefined): Api<StatusChange> {
+    return this.#change(id, 'close', message === undefined ? {} : { message });
+  }
+
+  /** 閲覧禁止 */
+  hide(id: string): Api<StatusChange> {
+    return this.#change(id, 'hide', {});
+  }
+
+  /** 公開に戻す（`deadline`：省略＝変えない、null＝期限なし） */
+  open(id: string, deadline: string | null | undefined): Api<StatusChange> {
+    return this.#change(id, 'open', deadline === undefined ? {} : { deadline });
+  }
+
+  #change(id: string, action: 'close' | 'hide' | 'open', body: unknown): Api<StatusChange> {
+    return this.#json(
+      {
+        method: 'POST',
+        path: `/api/admin/surveys/${encodeURIComponent(id)}/${action}`,
+        body,
+        what: `アンケート ${id}`,
+      },
+      StatusChangeSchema,
+    );
+  }
+}

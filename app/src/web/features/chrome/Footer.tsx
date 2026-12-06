@@ -1,7 +1,7 @@
-// フッタ：戻る・（ページの位置）・次へ（確認画面では、完了／AI に送る）。
+// フッタ：戻る・（ページの位置）・次へ（確認画面では、完了（ホスト型は、提出）／AI に送る）。
 
 import { useApp, useAppStore } from '../../store/context';
-import { canFinish, canSubmit, editable } from '../../store/derive';
+import { canFinish, canSendToAi, canSubmit, editable, isAi, isHost } from '../../store/derive';
 import { currentPageIndex } from '../../store/navigation';
 
 export function Footer() {
@@ -12,7 +12,10 @@ export function Footer() {
   const index = useApp(currentPageIndex);
   const fromReview = useApp((s) => s.fromReview);
   const finishable = useApp(canFinish);
+  const sendable = useApp(canSendToAi);
   const submittable = useApp(canSubmit);
+  const ai = useApp(isAi);
+  const host = useApp(isHost);
   const link = useApp((s) => s.link);
   const canEdit = useApp(editable);
 
@@ -35,8 +38,8 @@ export function Footer() {
     if (readOnly) next = '';
     else if (waiting) next = '待機画面に戻る';
     else {
-      next = submitting ? '送っています…' : link ? 'AI に送る' : '完了';
-      nextDisabled = link ? !submittable : !finishable;
+      next = submitting ? '送っています…' : ai ? 'AI に送る' : '完了';
+      nextDisabled = ai ? !sendable : host ? !submittable : !finishable;
     }
   }
 
@@ -44,7 +47,8 @@ export function Footer() {
     const s = store.getState();
     if (screen === 'page') s.next();
     else if (waiting) s.showWait();
-    else if (link) void s.submit();
+    else if (ai) void s.submit();
+    else if (host) void s.submitAnswers();
     else s.finish();
   };
   return (
