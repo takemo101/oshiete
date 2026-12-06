@@ -4,6 +4,7 @@ export type Route =
   | { readonly kind: 'publish' }
   | { readonly kind: 'aggregate'; readonly id: string }
   | { readonly kind: 'responses'; readonly id: string }
+  | { readonly kind: 'settings'; readonly id: string }
   | { readonly kind: 'response'; readonly id: string; readonly rid: string }
   | { readonly kind: 'notFound' };
 
@@ -29,6 +30,7 @@ export function parseRoute(hash: string): Route {
   if (head === 's' && id !== undefined) {
     if (tab === undefined || tab === 'aggregate')
       return rid === undefined ? { kind: 'aggregate', id } : { kind: 'notFound' };
+    if (tab === 'settings') return rid === undefined ? { kind: 'settings', id } : { kind: 'notFound' };
     if (tab === 'responses') return rid === undefined ? { kind: 'responses', id } : { kind: 'response', id, rid };
   }
   return { kind: 'notFound' };
@@ -44,6 +46,8 @@ export function hrefOf(route: Route): string {
       return `#/s/${encodeURIComponent(route.id)}/aggregate`;
     case 'responses':
       return `#/s/${encodeURIComponent(route.id)}/responses`;
+    case 'settings':
+      return `#/s/${encodeURIComponent(route.id)}/settings`;
     case 'response':
       return `#/s/${encodeURIComponent(route.id)}/responses/${encodeURIComponent(route.rid)}`;
     case 'notFound':

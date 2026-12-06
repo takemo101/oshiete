@@ -17,11 +17,11 @@ export interface ConfirmSpec {
 export function confirmPanel(spec: ConfirmSpec): HTMLFormElement {
   const message = el('div', { class: 'panel-message' });
   const typed = el('input', { type: 'text', class: 'input', autocomplete: 'off', spellcheck: 'false' });
-  const action = el('button', { type: 'submit', class: 'btn danger sm', disabled: true }, spec.actionLabel);
-  const cancel = on(el('button', { type: 'button', class: 'btn outline sm' }, 'やめる'), 'click', spec.cancel);
+  const action = el('button', { type: 'submit', class: 'btn danger', disabled: true }, spec.actionLabel);
+  const cancel = on(el('button', { type: 'button', class: 'btn outline' }, 'やめる'), 'click', spec.cancel);
   const form = el(
     'form',
-    { class: 'panel', 'aria-label': spec.heading },
+    { class: 'panel panel-danger', 'aria-label': spec.heading },
     el('h3', {}, spec.heading),
     el('p', {}, spec.warning),
     spec.expected !== undefined &&

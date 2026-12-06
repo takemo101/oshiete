@@ -9,15 +9,14 @@ export function passwordPanel(
   survey: SurveySummary,
   ctx: AdminContext,
   done: (password: string | undefined, noPassword: boolean) => void,
-  cancel: () => void,
+  cancel?: () => void,
 ): HTMLFormElement {
   const field = passwordField(`password-${survey.id}`);
   const message = el('div', { class: 'panel-message' });
-  const submit = el('button', { type: 'submit', class: 'btn primary sm' }, '変更する');
+  const submit = el('button', { type: 'submit', class: 'btn primary' }, '変更する');
   const form = el(
     'form',
-    { class: 'panel', 'aria-label': `「${survey.title}」のパスワード` },
-    el('h3', {}, 'パスワードを変える'),
+    { class: 'stack-sm', 'aria-label': `「${survey.title}」のパスワード` },
     el(
       'p',
       { class: 'hint' },
@@ -29,17 +28,19 @@ export function passwordPanel(
       'div',
       { class: 'actions' },
       submit,
-      on(el('button', { type: 'button', class: 'btn outline sm' }, 'やめる'), 'click', cancel),
+      cancel !== undefined && on(el('button', { type: 'button', class: 'btn outline' }, 'やめる'), 'click', cancel),
     ),
   );
-  on(form, 'keydown', (event) => {
-    if (event.key === 'Escape') cancel();
-  });
+  if (cancel !== undefined) {
+    on(form, 'keydown', (event) => {
+      if (event.key === 'Escape') cancel();
+    });
+  }
   on(form, 'submit', (event) => {
     event.preventDefault();
     const read = field.read();
     if (!read.ok) {
-      message.replaceChildren(el('p', { class: 'banner banner-danger', role: 'alert' }, read.message));
+      message.replaceChildren(failureBanner({ kind: 'shape', status: undefined, messages: [read.message] }));
       return;
     }
     submit.disabled = true;
@@ -48,7 +49,10 @@ export function passwordPanel(
     void ctx.client.changePassword(survey.id, read.choice).then((result) => {
       submit.removeAttribute('aria-busy');
       submit.disabled = false;
-      if (result.ok) return done(result.value.password, read.choice.noPassword === true);
+      if (result.ok) {
+        field.reset();
+        return done(result.value.password, read.choice.noPassword === true);
+      }
       message.replaceChildren(failureBanner(firstFailure(result.errors)));
     });
   });

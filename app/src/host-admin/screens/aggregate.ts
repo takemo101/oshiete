@@ -1,215 +1,271 @@
-// 集計：質問ごとに、棒（人数・割合）・平均・中央値・自由記述の一覧。棒は、文字の値つきの `div`（色だけに頼らない・読み上げる）。
+// 集計：質問ごとのカード。大きな数字（回答数）・並べ替えた横棒（多い順。1 位は濃く、「その他」は薄く）・分布・自由記述（引用）。
 import type { OptionTally, QuestionAggregate } from '../api';
 import type { AdminContext } from '../context';
 import { formatNumber } from '../datetime';
-import { el } from '../element';
+import { el, on } from '../element';
 import { answerStatusLabel } from '../labels';
-import { failureBanner, firstFailure, loadingNote } from '../parts/failure-banner';
+import { barRow, heatTable, histogram } from '../parts/charts';
+import { emptyState } from '../parts/empty-state';
+import { failurePanel, firstFailure } from '../parts/failure-banner';
+import { skeleton } from '../parts/loading';
 import { surveyHeader } from '../parts/survey-header';
 
 const people = (count: number): string => `${formatNumber(count)} 人`;
+const share = (count: number, n: number): number => (n === 0 ? 0 : count / n);
+const sharePercent = (count: number, n: number): string => formatNumber(Math.round(share(count, n) * 1000) / 10);
+const INITIAL_TEXTS = 5;
+const MAX_COLUMNS = 12;
 
-/** 棒 1 本：`role="img"` の行（読み上げは、aria-label の 1 文）。幅は CSSOM で（インラインの style 属性は使わない） */
-export function barRow(label: string, fraction: number, valueText: string, detail?: string): HTMLElement {
-  const fill = el('span', { class: 'bar-fill' });
-  fill.style.width = `${Math.round(Math.max(0, Math.min(1, fraction)) * 1000) / 10}%`;
+const isOther = (o: OptionTally): boolean => o.id === 'other' || o.label === 'その他';
+
+/** 並べる順：選ばれた人数の多い順（同数は、定義の順）。順位は平均順位の小さい順。配分は平均の大きい順。「その他」は、最後 */
+function sorted(options: readonly OptionTally[]): readonly OptionTally[] {
+  const key = (o: OptionTally): number => {
+    if (o.averageRank !== null) return o.averageRank;
+    if (o.count !== null) return -o.count;
+    return -(o.average ?? 0);
+  };
+  const regular = options.filter((o) => !isOther(o)).toSorted((a, b) => key(a) - key(b));
+  return [...regular, ...options.filter(isOther)];
+}
+
+function optionBars(options: readonly OptionTally[], n: number): HTMLElement {
+  const list = sorted(options);
+  const value = (o: OptionTally): number => (o.averageRank !== null ? (o.first ?? 0) : (o.count ?? o.average ?? 0));
+  const max = Math.max(0, ...list.map(value));
   return el(
     'div',
-    {
-      class: 'bar-row',
-      role: 'img',
-      'aria-label': `${label}：${valueText}${detail === undefined ? '' : `。${detail}`}`,
-    },
-    el('span', { class: 'bar-label' }, label),
-    el('span', { class: 'bar-track' }, fill),
-    el('span', { class: 'bar-value num' }, valueText),
-    detail !== undefined && el('span', { class: 'bar-detail num' }, detail),
+    { class: 'bars' },
+    ...list.map((o) => {
+      const v = value(o);
+      const base = {
+        label: o.label,
+        empty: v === 0,
+        tone: isOther(o) ? ('muted' as const) : v === max && v > 0 ? ('top' as const) : ('mid' as const),
+      };
+      if (o.averageRank !== null) {
+        return barRow({
+          ...base,
+          fraction: share(o.first ?? 0, n),
+          valueText: `1 位 ${people(o.first ?? 0)}`,
+          detail: `平均 ${formatNumber(o.averageRank)} 位`,
+        });
+      }
+      if (o.count !== null) {
+        const percent = o.percent ?? Number(sharePercent(o.count, n));
+        return barRow({
+          ...base,
+          fraction: share(o.count, n),
+          valueText: `${people(o.count)}（${formatNumber(percent)}%）`,
+        });
+      }
+      return barRow({
+        ...base,
+        fraction: max === 0 ? 0 : v / max,
+        valueText: o.average === null ? '—' : `平均 ${formatNumber(o.average)}`,
+      });
+    }),
   );
 }
 
-function optionBar(o: OptionTally, n: number, maxAverage: number): HTMLElement {
-  if (o.averageRank !== null) {
-    // 順位：棒は 1 位の人数。平均順位は、補足
-    const first = o.first ?? 0;
-    return barRow(o.label, n === 0 ? 0 : first / n, `1 位 ${people(first)}`, `平均順位 ${formatNumber(o.averageRank)}`);
+function distribution(q: QuestionAggregate): HTMLElement {
+  const max = Math.max(1, ...q.distribution.map((b) => b.count));
+  const peak = Math.max(...q.distribution.map((b) => b.count));
+  const text = (count: number): string => `${people(count)}（${sharePercent(count, q.n)}%）`;
+  if (q.distribution.length > MAX_COLUMNS) {
+    return el(
+      'div',
+      { class: 'bars' },
+      ...q.distribution.map((b) =>
+        barRow({
+          label: b.label,
+          fraction: b.count / max,
+          valueText: text(b.count),
+          tone: b.count === peak ? 'top' : 'mid',
+          empty: b.count === 0,
+        }),
+      ),
+    );
   }
-  if (o.count !== null) {
-    const percent = o.percent ?? (n === 0 ? 0 : Math.round((o.count / n) * 1000) / 10);
-    return barRow(o.label, n === 0 ? 0 : o.count / n, `${people(o.count)}（${formatNumber(percent)}%）`);
-  }
-  const average = o.average ?? 0;
-  return barRow(
-    o.label,
-    maxAverage === 0 ? 0 : average / maxAverage,
-    o.average === null ? '—' : `平均 ${formatNumber(o.average)}`,
+  return histogram(
+    q.distribution.map((b) => ({
+      label: b.label,
+      count: b.count,
+      fraction: b.count / max,
+      valueText: text(b.count),
+      peak: b.count === peak && b.count > 0,
+    })),
   );
 }
 
-function statList(q: QuestionAggregate): HTMLElement | undefined {
-  const stats: [string, number | null][] = [
+function stats(q: QuestionAggregate): HTMLElement | undefined {
+  const items: readonly (readonly [string, number | null])[] = [
     ['平均', q.average],
     ['中央値', q.median],
     ['最小', q.min],
     ['最大', q.max],
   ];
-  const shown = stats.filter((s): s is [string, number] => s[1] !== null);
+  const shown = items.filter((s): s is readonly [string, number] => s[1] !== null);
   if (shown.length === 0) return undefined;
   return el(
     'dl',
     { class: 'stats' },
-    ...shown.map(([name, value]) =>
-      el('div', {}, el('dt', {}, name), el('dd', { class: 'num' }, `${formatNumber(value)}${q.unit}`)),
+    ...shown.map(([name, value], i) =>
+      el(
+        'div',
+        { class: i === 0 ? 'stat stat-main' : 'stat' },
+        el('dt', {}, name),
+        el('dd', { class: 'num' }, `${formatNumber(value)}${q.unit}`),
+      ),
     ),
   );
 }
 
-function matrixTable(q: QuestionAggregate): HTMLElement | undefined {
-  const first = q.rows[0];
-  if (first === undefined) return undefined;
-  return el(
-    'div',
-    { class: 'table-scroll' },
-    el(
-      'table',
-      { class: 'table compact' },
-      el('caption', { class: 'sr-only' }, `${q.question}（行 × 列の人数）`),
-      el(
-        'thead',
-        {},
-        el('tr', {}, el('th', { scope: 'col' }, ''), ...first.columns.map((c) => el('th', { scope: 'col' }, c.label))),
-      ),
-      el(
-        'tbody',
-        {},
-        ...q.rows.map((r) =>
-          el(
-            'tr',
-            {},
-            el('th', { scope: 'row' }, r.label),
-            ...r.columns.map((c) => el('td', { class: 'num' }, people(c.count))),
-          ),
-        ),
-      ),
-    ),
+function matrix(q: QuestionAggregate): HTMLElement | undefined {
+  if (q.rows.length === 0) return undefined;
+  return heatTable(
+    `${q.question}（行 × 列の人数）`,
+    q.rows.map((r) => ({
+      label: r.label,
+      cells: r.columns.map((c) => ({ label: c.label, count: c.count, text: people(c.count) })),
+    })),
   );
+}
+
+interface Quote {
+  readonly who: string;
+  readonly tag: string;
+  readonly text: string;
 }
 
 const KIND_LABEL = { answer: '', other: '「その他」', comment: '補足' } as const;
 
-function listBlock(title: string, items: readonly Node[]): HTMLElement | undefined {
+/** 自由記述の引用（5 件まで。残りは、開く） */
+function quotes(title: string, items: readonly Quote[]): HTMLElement | undefined {
   if (items.length === 0) return undefined;
+  const rows = items.map((q, i) =>
+    el(
+      'li',
+      i < INITIAL_TEXTS ? { class: 'quote' } : { class: 'quote', hidden: true },
+      el('p', { class: 'quote-text' }, q.text),
+      el(
+        'p',
+        { class: 'quote-by' },
+        q.tag !== '' && el('span', { class: 'tag' }, q.tag),
+        el('span', {}, `回答者 ${q.who}`),
+      ),
+    ),
+  );
+  const rest = items.length - INITIAL_TEXTS;
+  const more = rest > 0 ? el('button', { type: 'button', class: 'btn ghost sm' }, `ほか ${rest} 件を表示`) : undefined;
+  if (more !== undefined) {
+    on(more, 'click', () => {
+      for (const row of rows) row.hidden = false;
+      more.remove();
+    });
+  }
   return el(
     'div',
     { class: 'block' },
-    el('h4', {}, `${title}（${items.length} 件）`),
-    el('ul', { class: 'texts' }, ...items),
+    el('h4', {}, title, el('span', { class: 'muted num' }, `　${items.length} 件`)),
+    el('ul', { class: 'quotes' }, ...rows),
+    more,
   );
 }
 
-function textItem(respondent: string, tag: string, text: string): HTMLElement {
-  return el(
-    'li',
-    {},
-    el('span', { class: 'who' }, `回答者 ${respondent}`),
-    tag !== '' && el('span', { class: 'tag' }, tag),
-    el('p', { class: 'text' }, text),
-  );
+function passes(q: QuestionAggregate): [string, number][] {
+  return Object.entries(q.statuses).filter(([status, count]) => status !== 'answered' && count > 0);
 }
 
-export function renderQuestion(q: QuestionAggregate): HTMLElement {
-  const maxAverage = Math.max(0, ...q.options.map((o) => o.average ?? 0));
-  const maxBucket = Math.max(1, ...q.distribution.map((b) => b.count));
-  const passes = Object.entries(q.statuses).filter(([status, count]) => status !== 'answered' && count > 0);
+export function renderQuestion(q: QuestionAggregate, index: number): HTMLElement {
+  const empty = q.n === 0 && q.texts.length === 0 && q.notes.length === 0 && q.pins.length === 0;
   const root = el(
     'section',
     { class: 'card question', 'data-question': q.id },
-    q.section !== undefined && el('p', { class: 'row-meta' }, q.section),
-    el('h3', {}, q.question),
     el(
-      'p',
-      { class: 'row-meta num' },
-      `回答 ${people(q.n)}`,
-      ...passes.map(([status, count]) => ` ・ ${answerStatusLabel(status)} ${people(count)}`),
+      'div',
+      { class: 'question-head' },
+      el(
+        'h3',
+        { class: 'question-title' },
+        el('span', { class: 'qnum num', 'aria-hidden': 'true' }, String(index + 1)),
+        q.question,
+      ),
+      el('p', { class: 'qcount' }, el('strong', { class: 'num' }, formatNumber(q.n)), el('span', {}, ' 人が回答')),
     ),
   );
-  if (q.n === 0 && q.texts.length === 0 && q.notes.length === 0 && q.pins.length === 0) {
-    root.append(el('p', { class: 'muted' }, 'まだ、回答がありません。'));
-    return root;
-  }
-  if (q.options.length > 0) {
-    root.append(el('div', { class: 'bars' }, ...q.options.map((o) => optionBar(o, q.n, maxAverage))));
-  }
-  if (q.distribution.length > 0) {
+  const others = passes(q);
+  if (others.length > 0) {
     root.append(
       el(
-        'div',
-        { class: 'bars' },
-        ...q.distribution.map((b) =>
-          barRow(
-            b.label,
-            b.count / maxBucket,
-            `${people(b.count)}（${formatNumber(q.n === 0 ? 0 : Math.round((b.count / q.n) * 1000) / 10)}%）`,
-          ),
-        ),
+        'p',
+        { class: 'passes' },
+        ...others.map(([status, count]) => el('span', {}, `${answerStatusLabel(status)} ${people(count)}`)),
       ),
     );
   }
-  const stats = statList(q);
-  if (stats !== undefined) root.append(stats);
-  const matrix = matrixTable(q);
-  if (matrix !== undefined) root.append(matrix);
+  if (empty) {
+    root.append(el('p', { class: 'muted' }, 'まだ、回答がありません。'));
+    return root;
+  }
+  if (q.options.length > 0) root.append(optionBars(q.options, q.n));
+  if (q.distribution.length > 0) root.append(distribution(q));
+  const summary = stats(q);
+  if (summary !== undefined) root.append(summary);
+  const grid = matrix(q);
+  if (grid !== undefined) root.append(grid);
   const blocks = [
-    listBlock(
-      '日付',
-      q.values.map((v) => el('li', {}, el('span', { class: 'text' }, v))),
-    ),
-    listBlock(
+    q.values.length > 0 ? el('ul', { class: 'chips' }, ...q.values.map((v) => el('li', {}, v))) : undefined,
+    quotes(
       '回答（自由記述）',
-      q.texts.map((t) => textItem(t.respondent, KIND_LABEL[t.kind], t.text)),
+      q.texts.map((t) => ({ who: t.respondent, tag: KIND_LABEL[t.kind], text: t.text })),
     ),
-    listBlock(
+    quotes(
       '案ごとの意見',
-      q.notes.map((x) => textItem(x.respondent, x.optionLabel, x.text)),
+      q.notes.map((x) => ({ who: x.respondent, tag: x.optionLabel, text: x.text })),
     ),
-    listBlock(
+    quotes(
       'ピン',
-      q.pins.map((x) => textItem(x.respondent, [x.optionLabel, x.where].filter((s) => s !== '').join('・'), x.text)),
+      q.pins.map((x) => ({
+        who: x.respondent,
+        tag: [x.optionLabel, x.where].filter((s) => s !== '').join('・'),
+        text: x.text,
+      })),
     ),
   ];
   for (const block of blocks) if (block !== undefined) root.append(block);
   return root;
 }
 
+/** 節ごとに見出しを挟んで、質問のカードを並べる */
+function questionList(questions: readonly QuestionAggregate[]): HTMLElement {
+  const out: HTMLElement[] = [];
+  let section: string | undefined;
+  questions.forEach((q, i) => {
+    if (q.section !== undefined && q.section !== section) out.push(el('p', { class: 'section-title' }, q.section));
+    section = q.section;
+    out.push(renderQuestion(q, i));
+  });
+  return el('div', { class: 'stack' }, ...out);
+}
+
 export async function mountAggregate(host: HTMLElement, ctx: AdminContext, id: string): Promise<void> {
-  host.replaceChildren(el('h2', { tabindex: '-1' }, '集計'), loadingNote());
+  host.replaceChildren(el('h2', { class: 'page-title', tabindex: '-1' }, '集計'), skeleton(2));
+  const retry = (): void => void mountAggregate(host, ctx, id);
   const [list, aggregate] = await Promise.all([ctx.client.listSurveys(), ctx.client.aggregate(id)]);
-  if (!list.ok) return host.replaceChildren(failureBanner(firstFailure(list.errors)));
-  if (!aggregate.ok) {
-    return host.replaceChildren(
-      surveyHeader(
-        id,
-        list.value.find((s) => s.id === id),
-        'aggregate',
-        ctx,
-      ),
-      failureBanner(firstFailure(aggregate.errors)),
-    );
-  }
-  const { respondents, questions } = aggregate.value;
+  if (!list.ok) return host.replaceChildren(failurePanel(firstFailure(list.errors), retry));
+  const header = surveyHeader(
+    id,
+    list.value.find((s) => s.id === id),
+    'aggregate',
+    ctx,
+  );
+  if (!aggregate.ok) return host.replaceChildren(header, failurePanel(firstFailure(aggregate.errors), retry));
+  const { questions } = aggregate.value;
   host.replaceChildren(
-    surveyHeader(
-      id,
-      list.value.find((s) => s.id === id),
-      'aggregate',
-      ctx,
-    ),
-    el(
-      'p',
-      { class: 'summary num' },
-      `回答者 ${people(respondents.total)}（提出 ${respondents.submitted}・途中 ${respondents.partial}）`,
-    ),
+    header,
     questions.length === 0
-      ? el('p', { class: 'empty' }, '集計する質問がありません。')
-      : el('div', { class: 'stack' }, ...questions.map(renderQuestion)),
+      ? emptyState('集計する質問がありません', 'このアンケートには、集計できる質問がありません。')
+      : questionList(questions),
   );
 }

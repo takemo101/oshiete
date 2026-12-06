@@ -48,7 +48,8 @@ describe('集計', () => {
     expect(within(q3).getByRole('rowheader', { name: '朝' })).toBeInTheDocument();
     expect(within(q3).getByRole('columnheader', { name: '多い' })).toBeInTheDocument();
     expect(root.querySelector('[data-question="q4"]')).toHaveTextContent('まだ、回答がありません');
-    expect(root).toHaveTextContent('回答者 3 人（提出 2・途中 1）');
+    expect(within(root).getByText('回答者', { selector: 'dt' }).nextElementSibling).toHaveTextContent('3人');
+    expect(within(root).getByText('提出率', { selector: 'dt' }).nextElementSibling).toHaveTextContent('67%');
     expect(within(root).getByRole('link', { name: 'CSV をダウンロード' })).toHaveAttribute(
       'href',
       '/api/admin/surveys/cafe/table.csv',

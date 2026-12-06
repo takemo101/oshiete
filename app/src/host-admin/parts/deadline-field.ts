@@ -1,4 +1,4 @@
-import { formatDateTime, fromLocalInput, toLocalInput } from '../datetime';
+import { formatDateTime, fromLocalInput, toLocalInput, untilLabel } from '../datetime';
 import { el, on } from '../element';
 
 /** 締め切りの入力。`read()`：ISO＝設定・`null`＝期限なし・`undefined`＝指定なし（変えない） */
@@ -11,16 +11,13 @@ export interface DeadlineField {
 export function deadlineField(current: string | null, allowClear: boolean): DeadlineField {
   const input = el('input', { type: 'datetime-local', class: 'input', value: toLocalInput(current) });
   const clear = el('input', { type: 'checkbox' });
+  const currentNote = current === null ? '' : `いまの期限：${formatDateTime(current)}（${untilLabel(current)}）`;
   const wrap = el(
     'div',
     { class: 'field' },
     el('label', { class: 'field-label-block' }, '締め切り（任意）', input),
-    allowClear && el('label', { class: 'choice-inline' }, clear, '期限なし'),
-    el(
-      'p',
-      { class: 'hint' },
-      `この時刻（この端末の時刻）を過ぎると、参照のみになります。${current === null ? '' : `いまの期限：${formatDateTime(current)}`}`,
-    ),
+    allowClear && el('label', { class: 'check' }, clear, '期限なし'),
+    el('p', { class: 'hint' }, `過ぎると、回答者は読むだけになります（この端末の時刻）。${currentNote}`),
   );
   if (allowClear) {
     clear.checked = current === null;

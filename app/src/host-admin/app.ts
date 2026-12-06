@@ -1,12 +1,14 @@
-// 管理画面の本体：枠（ヘッダ・お知らせ欄）と、ハッシュのルーティング。
-
+// 管理画面の本体：枠（細いヘッダ・短い知らせ）と、ハッシュのルーティング。
 import { createAdminClient } from './client';
 import type { AdminContext } from './context';
 import { el } from './element';
+import { icon } from './icons';
+import { createToaster } from './parts/toast';
 import { hrefOf, parseRoute, type Route } from './route';
 import { mountAggregate } from './screens/aggregate';
 import { mountPublish } from './screens/publish';
 import { mountResponses } from './screens/responses';
+import { mountSettings } from './screens/settings';
 import { mountSurveyList } from './screens/survey-list';
 
 export interface AdminEnvironment {
@@ -23,7 +25,8 @@ export interface AdminApp {
 
 export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
   const main = el('main', { id: 'main', class: 'main' });
-  const notice = el('div', { class: 'notices', role: 'status' });
+  const toaster = createToaster();
+  const listLink = el('a', { class: 'nav-link', href: hrefOf({ kind: 'list' }) }, 'アンケート');
   root.replaceChildren(
     el(
       'header',
@@ -31,16 +34,22 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
       el(
         'div',
         { class: 'hd-row' },
-        el('a', { class: 'brand', href: hrefOf({ kind: 'list' }) }, 'oshiete 管理'),
+        el(
+          'a',
+          { class: 'brand', href: hrefOf({ kind: 'list' }) },
+          'oshiete',
+          el('span', { class: 'brand-sub' }, '管理'),
+        ),
         el(
           'nav',
           { class: 'nav', 'aria-label': '主なメニュー' },
-          el('a', { href: hrefOf({ kind: 'list' }) }, 'アンケート'),
-          el('a', { href: hrefOf({ kind: 'publish' }) }, '公開する'),
+          listLink,
+          el('a', { class: 'btn primary sm', href: hrefOf({ kind: 'publish' }) }, icon('plus', 16), '公開する'),
         ),
       ),
     ),
-    el('div', { class: 'wrap' }, notice, main),
+    el('div', { class: 'wrap' }, main),
+    toaster.node,
   );
 
   let pendingNotice: string | undefined;
@@ -50,6 +59,8 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
   const ctx: AdminContext = {
     client: createAdminClient(env.fetch),
     copyText: env.copyText,
+    toast: toaster.show,
+    respondentUrl: (id) => `${env.window.location.origin}/s/${encodeURIComponent(id)}`,
     navigate: (route, message) => {
       pendingNotice = message;
       const hash = hrefOf(route);
@@ -68,11 +79,13 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
         return mountAggregate(page, ctx, route.id);
       case 'responses':
         return mountResponses(page, ctx, route.id, undefined);
+      case 'settings':
+        return mountSettings(page, ctx, route.id);
       case 'response':
         return mountResponses(page, ctx, route.id, route.rid);
       case 'notFound':
         page.replaceChildren(
-          el('h2', { tabindex: '-1' }, '見つかりません'),
+          el('h2', { class: 'page-title', tabindex: '-1' }, '見つかりません'),
           el('p', {}, el('a', { href: hrefOf({ kind: 'list' }) }, 'アンケートの一覧へ')),
         );
     }
@@ -81,12 +94,13 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
   function render(): void {
     const mine = ++generation;
     const page = el('div', { class: 'page' });
-    notice.replaceChildren(
-      ...(pendingNotice === undefined ? [] : [el('p', { class: 'banner banner-ok' }, pendingNotice)]),
-    );
+    const route = parseRoute(env.window.location.hash);
+    if (pendingNotice !== undefined) toaster.show(pendingNotice);
     pendingNotice = undefined;
+    if (route.kind === 'list') listLink.setAttribute('aria-current', 'page');
+    else listLink.removeAttribute('aria-current');
     main.replaceChildren(page);
-    pending = Promise.resolve(mountRoute(parseRoute(env.window.location.hash), page)).then(() => {
+    pending = Promise.resolve(mountRoute(route, page)).then(() => {
       if (mine === generation) page.querySelector<HTMLElement>('h2')?.focus();
     });
   }

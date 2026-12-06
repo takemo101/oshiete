@@ -15,7 +15,7 @@ describe('回答一覧', () => {
       route('GET', '/api/admin/surveys/cafe/responses', json(responses)),
     );
     const { root, app } = await mount(fetch, '#/s/cafe/responses');
-    const rows = within(root).getAllByRole('row').slice(1);
+    const rows = [...root.querySelectorAll<HTMLElement>('.response-row')];
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('ab12cd34');
     expect(rows[0]).toHaveTextContent('提出済み');
@@ -49,7 +49,7 @@ describe('回答一覧', () => {
     await user.click(within(root).getAllByRole('button', { name: '削除' })[0] as HTMLElement);
     expect(calls.filter((c) => c.method === 'DELETE')).toEqual([]);
     await user.click(within(root).getByRole('button', { name: '削除する' }));
-    await waitFor(() => expect(within(root).getAllByRole('row')).toHaveLength(2));
+    await waitFor(() => expect(root.querySelectorAll('.response-row')).toHaveLength(1));
     await app.ready();
     expect(calls.find((c) => c.method === 'DELETE')?.headers['X-Requested-With']).toBe('oshiete');
     expect(within(root).getByText('回答 ab12cd34 を削除しました。')).toBeInTheDocument();

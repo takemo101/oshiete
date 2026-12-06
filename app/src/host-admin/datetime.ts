@@ -22,5 +22,31 @@ export function fromLocalInput(value: string): string | undefined {
   return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
 }
 
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** 締め切りまでの残り：「あと 3 日」「あと 5 時間」「あと 20 分」。過ぎていれば「期限が過ぎました」。読めない値は空 */
+export function untilLabel(iso: string, now: number = Date.now()): string {
+  const at = new Date(iso).getTime();
+  if (Number.isNaN(at)) return '';
+  const left = at - now;
+  if (left <= 0) return '期限が過ぎました';
+  if (left < HOUR) return `あと ${Math.max(1, Math.ceil(left / MINUTE))} 分`;
+  if (left < DAY) return `あと ${Math.floor(left / HOUR)} 時間`;
+  return `あと ${Math.floor(left / DAY)} 日`;
+}
+
+/** 更新の時刻：直近は「たったいま」「3 分前」「2 時間前」、それ以前は日時 */
+export function agoLabel(iso: string, now: number = Date.now()): string {
+  const at = new Date(iso).getTime();
+  if (Number.isNaN(at)) return iso;
+  const passed = now - at;
+  if (passed < 0 || passed >= DAY) return formatDateTime(iso);
+  if (passed < MINUTE) return 'たったいま';
+  if (passed < HOUR) return `${Math.floor(passed / MINUTE)} 分前`;
+  return `${Math.floor(passed / HOUR)} 時間前`;
+}
+
 const NUMBER = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 2 });
 export const formatNumber = (n: number): string => NUMBER.format(n);
