@@ -1,15 +1,16 @@
-// 公開：定義の JSON のファイルを選び、モード・パスワード・締め切りを決めて送る。
+// 公開：ファイル → モード → パスワード → 締め切り の順に決めて、送る。
 // 作ったパスワードは、成功の応答の画面に 1 回だけ出す。409 は、サーバーの理由を出して、「上書きする（force）」を選べる。
-
 import type { Share } from '../api';
 import { isRecord } from '../api';
 import type { PublishRequest } from '../client';
 import type { AdminContext } from '../context';
 import { el, on } from '../element';
+import { icon } from '../icons';
 import { deadlineField } from '../parts/deadline-field';
 import { failureBanner, firstFailure } from '../parts/failure-banner';
 import { passwordField } from '../parts/password-field';
 import { renderSecretNotice } from '../parts/secret-notice';
+import { segmented } from '../parts/segmented';
 import { hrefOf } from '../route';
 
 interface LoadedSurvey {
@@ -42,85 +43,110 @@ const readFile = (file: File): Promise<string> =>
     reader.readAsText(file);
   });
 
-const SHARES: readonly { readonly value: Share; readonly title: string; readonly note: string }[] = [
-  { value: 'distribute', title: '配布', note: '回答者が、おのおの、匿名で答えます。ここで、集計と回答一覧を見ます' },
-  {
-    value: 'collaborate',
-    title: '共同回答',
-    note: '全員で 1 つの回答を編集します（まだ使えません。公開はできます）。公開したあとは、変えられません',
-  },
-];
+const alertText = (message: string): HTMLElement =>
+  failureBanner({ kind: 'shape', status: undefined, messages: [message] });
+
+function step(number: number, title: string, ...children: readonly Node[]): HTMLElement {
+  return el(
+    'section',
+    { class: 'step' },
+    el(
+      'h3',
+      { class: 'step-title' },
+      el('span', { class: 'step-no num', 'aria-hidden': 'true' }, String(number)),
+      title,
+    ),
+    ...children,
+  );
+}
 
 export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
-  const fileInput = el('input', { type: 'file', accept: '.json,application/json', class: 'input' });
+  const fileInput = el('input', { type: 'file', accept: '.json,application/json', class: 'sr-only' });
+  const dropTitle = el('span', { class: 'drop-title' }, 'アンケートの JSON を選ぶ');
+  const dropHint = el('span', { class: 'drop-hint' }, 'survey.json（画像を埋め込み済みのもの）');
+  const dropzone = el(
+    'label',
+    { class: 'dropzone' },
+    fileInput,
+    icon('file', 28),
+    el('span', { class: 'drop-text' }, dropTitle, dropHint),
+  );
   const fileNote = el('div', { class: 'panel-message', role: 'status' });
-  const shareRadios = SHARES.map((s) => {
-    const input = el('input', { type: 'radio', name: 'share', value: s.value });
-    input.checked = s.value === 'distribute';
-    return { share: s, input };
+  const share = segmented<Share>({
+    name: 'share',
+    legend: 'モード',
+    value: 'distribute',
+    options: [
+      {
+        value: 'distribute',
+        title: '配布',
+        note: '回答者が、おのおの、匿名で答えます。ここで、集計と回答一覧を見ます。',
+        icon: 'people',
+      },
+      {
+        value: 'collaborate',
+        title: '共同回答',
+        note: '全員で 1 つの回答を編集します（まだ使えません。公開はできます）。公開したあとは、変えられません。',
+        icon: 'people',
+      },
+    ],
   });
   const password = passwordField('publish-password');
   const deadline = deadlineField(null, false);
   const message = el('div', { class: 'panel-message' });
-  const submit = el('button', { type: 'submit', class: 'btn primary', disabled: true }, '公開する');
+  const submit = el('button', { type: 'submit', class: 'btn primary lg', disabled: true }, '公開する');
+  const ready = el('p', { class: 'hint' }, '先に、アンケートの JSON を選んでください。');
 
   let loaded: LoadedSurvey | undefined;
 
   const form = el(
     'form',
-    { class: 'card form', novalidate: true },
-    el(
-      'div',
-      { class: 'field' },
-      el('label', { class: 'field-label-block' }, 'アンケートの JSON（survey.json）', fileInput),
+    { class: 'publish', novalidate: true },
+    step(
+      1,
+      'アンケートを選ぶ',
+      dropzone,
       el(
         'p',
         { class: 'hint' },
-        '画像を使うときは、「oshiete host publish」 で公開してください（画像を埋め込みます）。この画面は、画像を埋め込み済みの JSON を、そのまま送ります。',
+        '画像を使うときは、「oshiete host publish」で公開してください（画像を埋め込みます）。この画面は、画像を埋め込み済みの JSON を、そのまま送ります。',
       ),
       fileNote,
     ),
-    el(
-      'fieldset',
-      { class: 'fieldset' },
-      el('legend', {}, 'モード'),
-      ...shareRadios.map(({ share, input }) =>
-        el(
-          'label',
-          { class: 'choice' },
-          input,
-          el('span', {}, el('strong', {}, share.title), el('small', {}, share.note)),
-        ),
-      ),
-    ),
-    password.node,
-    deadline.node,
+    step(2, 'モードを決める', share.node),
+    step(3, 'パスワードを決める', password.node),
+    step(4, '締め切りを決める', deadline.node),
     message,
-    el('div', { class: 'actions' }, submit),
+    el('div', { class: 'publish-bar' }, ready, submit),
   );
 
-  host.replaceChildren(el('div', { class: 'page-head' }, el('h2', { tabindex: '-1' }, 'アンケートを公開する')), form);
-
-  const shareValue = (): Share => shareRadios.find((r) => r.input.checked)?.share.value ?? 'distribute';
+  host.replaceChildren(
+    el('div', { class: 'page-head' }, el('h2', { class: 'page-title', tabindex: '-1' }, 'アンケートを公開する')),
+    form,
+  );
 
   on(fileInput, 'change', () => {
     loaded = undefined;
     submit.disabled = true;
     message.replaceChildren();
+    ready.hidden = false;
     const file = fileInput.files?.[0];
     if (file === undefined) return fileNote.replaceChildren();
     fileNote.replaceChildren(el('span', { class: 'muted' }, '読み込んでいます…'));
     readFile(file).then(
       (text) => {
         const result = parseSurveyFile(text);
-        if (!result.ok)
-          return fileNote.replaceChildren(el('p', { class: 'banner banner-danger', role: 'alert' }, result.message));
+        if (!result.ok) return fileNote.replaceChildren(alertText(result.message));
         loaded = result.survey;
         submit.disabled = false;
+        ready.hidden = true;
+        dropTitle.textContent = file.name;
+        dropHint.textContent = '別のファイルに替えるときは、もう一度選んでください';
         fileNote.replaceChildren(
           el(
             'p',
-            {},
+            { class: 'loaded' },
+            icon('check', 16),
             '読み込みました：',
             el('strong', {}, result.survey.title),
             ' ',
@@ -130,11 +156,7 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
       },
       (e: unknown) =>
         fileNote.replaceChildren(
-          el(
-            'p',
-            { class: 'banner banner-danger', role: 'alert' },
-            `ファイルを読めませんでした（${e instanceof Error ? e.message : String(e)}）。`,
-          ),
+          alertText(`ファイルを読めませんでした（${e instanceof Error ? e.message : String(e)}）。`),
         ),
     );
   });
@@ -147,7 +169,11 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
     noPassword: boolean,
   ): void => {
     host.replaceChildren(
-      el('div', { class: 'page-head' }, el('h2', { tabindex: '-1' }, created ? '公開しました' : '更新しました')),
+      el(
+        'div',
+        { class: 'page-head' },
+        el('h2', { class: 'page-title', tabindex: '-1' }, created ? '公開しました' : '更新しました'),
+      ),
       renderSecretNotice(
         {
           heading: `「${survey.title}」${created ? 'を公開しました' : 'を更新しました'}`,
@@ -160,8 +186,9 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
       el(
         'div',
         { class: 'actions' },
-        el('a', { class: 'btn primary', href: hrefOf({ kind: 'list' }) }, '一覧へ'),
-        el('a', { class: 'btn outline', href: hrefOf({ kind: 'publish' }) }, '別のアンケートを公開する'),
+        el('a', { class: 'btn primary', href: hrefOf({ kind: 'aggregate', id: survey.id }) }, '集計を見る'),
+        el('a', { class: 'btn outline', href: hrefOf({ kind: 'list' }) }, '一覧へ'),
+        el('a', { class: 'btn ghost', href: hrefOf({ kind: 'publish' }) }, '別のアンケートを公開する'),
       ),
     );
     host.querySelector<HTMLElement>('h2')?.focus();
@@ -172,13 +199,13 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
     const target = loaded;
     const pass = password.read();
     if (!pass.ok) {
-      message.replaceChildren(el('p', { class: 'banner banner-danger', role: 'alert' }, pass.message));
+      message.replaceChildren(alertText(pass.message));
       return;
     }
     const limit = deadline.read();
     const request: PublishRequest = {
       survey: target.json,
-      share: shareValue(),
+      share: share.value(),
       ...pass.choice,
       ...(typeof limit === 'string' ? { deadline: limit } : {}),
     };
@@ -188,7 +215,7 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
     void ctx.client.publish(target.id, request, force).then((result) => {
       submit.removeAttribute('aria-busy');
       submit.disabled = false;
-      if (result.ok)
+      if (result.ok) {
         return showResult(
           target,
           result.value.created,
@@ -196,6 +223,7 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
           result.value.password,
           pass.choice.noPassword === true,
         );
+      }
       const failure = firstFailure(result.errors);
       const forceButton =
         failure.status === 409

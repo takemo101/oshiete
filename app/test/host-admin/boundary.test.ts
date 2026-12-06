@@ -37,6 +37,7 @@ describe('ルート', () => {
       { kind: 'publish' },
       { kind: 'aggregate', id: 'a/b 日本語' },
       { kind: 'responses', id: 'x' },
+      { kind: 'settings', id: 'x y' },
       { kind: 'response', id: 'x', rid: 'ab12' },
     ] as const) {
       expect(parseRoute(hrefOf(route))).toEqual(route);

@@ -1,0 +1,104 @@
+// 設定：公開の状態・パスワード・回答用の URL・削除。
+import type { SurveySummary } from '../api';
+import type { AdminContext } from '../context';
+import { el } from '../element';
+import { icon } from '../icons';
+import { statusLabel } from '../labels';
+import { confirmPanel } from '../parts/confirm-panel';
+import { emptyState } from '../parts/empty-state';
+import { failurePanel, firstFailure } from '../parts/failure-banner';
+import { skeleton } from '../parts/loading';
+import { passwordPanel } from '../parts/password-panel';
+import { copyRow, renderSecretNotice } from '../parts/secret-notice';
+import { statusPanel } from '../parts/status-panel';
+import { surveyHeader } from '../parts/survey-header';
+import { hrefOf } from '../route';
+
+const section = (title: string, lead: string, ...children: readonly Node[]): HTMLElement =>
+  el('section', { class: 'card settings-card' }, el('h3', {}, title), el('p', { class: 'muted' }, lead), ...children);
+
+function deleteSection(survey: SurveySummary, ctx: AdminContext): HTMLElement {
+  const host = el('div', {});
+  const open = el(
+    'button',
+    { type: 'button', class: 'btn outline danger-outline' },
+    icon('trash', 16),
+    'このアンケートを削除…',
+  );
+  const show = (): void => {
+    host.replaceChildren(
+      confirmPanel({
+        heading: `「${survey.title}」を削除する`,
+        warning: '削除すると、このアンケートの回答も、すべて消えます。元に戻せません。',
+        expected: survey.id,
+        actionLabel: '削除する',
+        run: () => ctx.client.deleteSurvey(survey.id),
+        done: () => ctx.navigate({ kind: 'list' }, `「${survey.title}」を削除しました。`),
+        cancel: () => {
+          host.replaceChildren(open);
+          open.focus();
+        },
+      }),
+    );
+    host.querySelector<HTMLElement>('input')?.focus();
+  };
+  open.addEventListener('click', show);
+  host.append(open);
+  return section('削除', '回答も、すべて消えます。元に戻せません。', host);
+}
+
+export async function mountSettings(host: HTMLElement, ctx: AdminContext, id: string): Promise<void> {
+  host.replaceChildren(el('h2', { class: 'page-title', tabindex: '-1' }, '設定'), skeleton(2));
+  const list = await ctx.client.listSurveys();
+  if (!list.ok)
+    return host.replaceChildren(failurePanel(firstFailure(list.errors), () => void mountSettings(host, ctx, id)));
+  const survey = list.value.find((s) => s.id === id);
+  const header = surveyHeader(id, survey, 'settings', ctx);
+  if (survey === undefined) {
+    return host.replaceChildren(
+      header,
+      emptyState(
+        'このアンケートは、見つかりません',
+        '削除されたかもしれません。',
+        el('a', { class: 'btn outline', href: hrefOf({ kind: 'list' }) }, '一覧へ'),
+      ),
+    );
+  }
+  const secretHost = el('div', {});
+  const label = statusLabel(survey);
+  host.replaceChildren(
+    header,
+    secretHost,
+    section(
+      '公開の状態',
+      `いまは「${label.text}」：${label.meaning}。`,
+      statusPanel(survey, ctx, (message) => ctx.navigate({ kind: 'settings', id }, message)),
+    ),
+    section(
+      'パスワード',
+      survey.hasPassword
+        ? 'いまは、パスワードがあります。'
+        : 'いまは、パスワードがありません（URL を知っていれば、誰でも入れます）。',
+      passwordPanel(survey, ctx, (password, noPassword) => {
+        secretHost.replaceChildren(
+          renderSecretNotice(
+            {
+              heading: `「${survey.title}」のパスワードを変えました`,
+              url: undefined,
+              password,
+              passwordNote: noPassword ? 'パスワードなしにしました（URL を知っていれば、入れます）。' : undefined,
+            },
+            ctx,
+          ),
+        );
+        secretHost.querySelector<HTMLElement>('input')?.focus();
+      }),
+    ),
+    section(
+      '回答用の URL',
+      'パスワードがあるときは、URL と別に伝えてください。',
+      copyRow('回答者の URL', ctx.respondentUrl(id), 'URL をコピー', ctx),
+    ),
+    deleteSection(survey, ctx),
+  );
+}

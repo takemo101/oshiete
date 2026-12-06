@@ -1,23 +1,39 @@
 // 画面に出す名前（状態・モード・回答の状態）。
 import type { Share, SurveySummary } from './api';
+import type { IconName } from './icons';
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'neutral';
 
 export interface Label {
   readonly text: string;
   readonly tone: Tone;
+  readonly icon: IconName;
+  /** 回答者から見て、何が起きるか */
+  readonly meaning: string;
 }
 
 /** 一覧に出す状態：公開中・参照のみ・期限切れ・閲覧禁止 */
 export function statusLabel(s: Pick<SurveySummary, 'status' | 'effectiveStatus' | 'expired'>): Label {
-  if (s.effectiveStatus === 'hidden') return { text: '閲覧禁止', tone: 'danger' };
-  if (s.effectiveStatus === 'closed')
-    return s.expired && s.status === 'open' ? { text: '期限切れ', tone: 'warn' } : { text: '参照のみ', tone: 'warn' };
-  return { text: '公開中', tone: 'ok' };
+  if (s.effectiveStatus === 'hidden') {
+    return { text: '閲覧禁止', tone: 'danger', icon: 'hidden', meaning: '回答者は入れません（回答は残っています）' };
+  }
+  if (s.effectiveStatus === 'closed') {
+    return s.expired && s.status === 'open'
+      ? { text: '期限切れ', tone: 'warn', icon: 'expired', meaning: '期限が過ぎたため、回答者は読むだけです' }
+      : { text: '参照のみ', tone: 'warn', icon: 'closed', meaning: '回答者は、自分の回答を読むだけです' };
+  }
+  return { text: '公開中', tone: 'ok', icon: 'open', meaning: '回答者は、答えて提出できます' };
 }
 
 const SHARE_LABEL: Readonly<Record<Share, string>> = { distribute: '配布', collaborate: '共同回答' };
 export const shareLabel = (share: Share): string => SHARE_LABEL[share];
+
+/** 並べる順：公開中・参照のみ（期限切れを含む）・閲覧禁止 */
+const ORDER = { open: 0, closed: 1, hidden: 2 } as const;
+export const sortSurveys = (list: readonly SurveySummary[]): SurveySummary[] =>
+  list.toSorted(
+    (a, b) => ORDER[a.effectiveStatus] - ORDER[b.effectiveStatus] || b.updatedAt.localeCompare(a.updatedAt),
+  );
 
 /** 回答ファイルの状態（`status`）。知らない値は、そのまま出す */
 const ANSWER_STATUS: Readonly<Record<string, string>> = {
@@ -29,3 +45,7 @@ const ANSWER_STATUS: Readonly<Record<string, string>> = {
   skipped: '条件で非表示',
 };
 export const answerStatusLabel = (status: string): string => ANSWER_STATUS[status] ?? status;
+
+/** 提出した人の割合（0〜1）。回答者がいなければ 0 */
+export const submittedRatio = (c: { readonly total: number; readonly submitted: number }): number =>
+  c.total === 0 ? 0 : c.submitted / c.total;

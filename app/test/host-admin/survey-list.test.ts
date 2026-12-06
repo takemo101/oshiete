@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react';
+import { waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test } from 'vitest';
 import { survey, XSS_TITLE } from './fixtures';
@@ -10,7 +10,7 @@ afterEach(() => document.body.replaceChildren());
 const list = (...items: Record<string, unknown>[]) => route('GET', '/api/admin/surveys', json(items));
 
 describe('一覧', () => {
-  test('状態（公開中・参照のみ・期限切れ・閲覧禁止）・人数・鍵を出す', async () => {
+  test('状態（公開中・参照のみ・期限切れ・閲覧禁止）・提出の数・鍵を、カードに出す', async () => {
     const { fetch } = fakeFetch(
       list(
         survey(),
@@ -27,17 +27,42 @@ describe('一覧', () => {
       ),
     );
     const { root } = await mount(fetch);
-    const rows = within(root).getAllByRole('row').slice(1);
-    expect(rows).toHaveLength(4);
-    expect(within(rows[0] as HTMLElement).getByText('公開中')).toBeInTheDocument();
-    expect(within(rows[0] as HTMLElement).getByText('パスワードあり')).toBeInTheDocument();
-    expect(within(rows[0] as HTMLElement).getByText('3 人')).toBeInTheDocument();
-    expect(within(rows[0] as HTMLElement).getByText('提出 2・途中 1')).toBeInTheDocument();
-    expect(within(rows[1] as HTMLElement).getByText('参照のみ')).toBeInTheDocument();
-    expect(within(rows[1] as HTMLElement).getByText('パスワードなし')).toBeInTheDocument();
-    expect(within(rows[2] as HTMLElement).getByText('期限切れ')).toBeInTheDocument();
-    expect(within(rows[2] as HTMLElement).getByText('2026-12-01', { exact: false })).toBeInTheDocument();
-    expect(within(rows[3] as HTMLElement).getByText('閲覧禁止')).toBeInTheDocument();
+    const cards = [...root.querySelectorAll<HTMLElement>('[data-survey]')];
+    expect(cards.map((c) => c.dataset.survey)).toEqual(['cafe', 'b', 'c', 'd']);
+    const [open, closed, expired, hidden] = cards.map((c) => within(c));
+    expect(open?.getByText('公開中')).toBeInTheDocument();
+    expect(open?.getByText('パスワードあり')).toBeInTheDocument();
+    expect(open?.getByText('2 / 3 人')).toBeInTheDocument();
+    expect(open?.getByRole('img', { name: /提出 2 人・途中 1 人/ })).toBeInTheDocument();
+    expect(closed?.getByText('参照のみ')).toBeInTheDocument();
+    expect(closed?.getByText('パスワードなし')).toBeInTheDocument();
+    expect(expired?.getByText('期限切れ')).toBeInTheDocument();
+    expect(expired?.getByText(/2026-12-01/)).toBeInTheDocument();
+    expect(expired?.getByText(/期限が過ぎました/)).toBeInTheDocument();
+    expect(hidden?.getByText('閲覧禁止')).toBeInTheDocument();
+  });
+
+  test('公開中を先に、閲覧禁止を最後に並べる', async () => {
+    const { fetch } = fakeFetch(
+      list(
+        survey({ id: 'h', status: 'hidden', effectiveStatus: 'hidden', updatedAt: '2026-12-09T00:00:00.000Z' }),
+        survey({ id: 'o1', updatedAt: '2026-12-01T00:00:00.000Z' }),
+        survey({ id: 'o2', updatedAt: '2026-12-05T00:00:00.000Z' }),
+      ),
+    );
+    const { root } = await mount(fetch);
+    expect([...root.querySelectorAll<HTMLElement>('[data-survey]')].map((c) => c.dataset.survey)).toEqual([
+      'o2',
+      'o1',
+      'h',
+    ]);
+  });
+
+  test('アンケートがないときは、次の一手（公開する）を出す', async () => {
+    const { fetch } = fakeFetch(list());
+    const { root } = await mount(fetch);
+    expect(within(root).getByText('まだ、アンケートがありません')).toBeInTheDocument();
+    expect(within(root).getByRole('link', { name: /アンケートを公開する/ })).toHaveAttribute('href', '#/publish');
   });
 
   test('すべての要求に X-Requested-With: oshiete を付ける', async () => {
@@ -60,13 +85,69 @@ describe('一覧', () => {
     expect(within(root).getByRole('alert')).toHaveTextContent('認証されていません');
   });
 
+  test('失敗したら、理由と「もう一度読み込む」を出す。押すと読み直す', async () => {
+    const user = userEvent.setup();
+    let ok = false;
+    const { fetch, calls } = fakeFetch((call) =>
+      call.path === '/api/admin/surveys'
+        ? ok
+          ? json([survey()])
+          : json({ ok: false, error: '混み合っています' }, 503)
+        : undefined,
+    );
+    const { root } = await mount(fetch);
+    expect(within(root).getByRole('alert')).toHaveTextContent('混み合っています');
+    ok = true;
+    await user.click(within(root).getByRole('button', { name: 'もう一度読み込む' }));
+    expect(await within(root).findByRole('link', { name: 'カフェの感想' })).toBeInTheDocument();
+    expect(calls).toHaveLength(2);
+  });
+
   test('応答の形が違うときは、形の違いを出す（空の一覧に見せない）', async () => {
     const { fetch } = fakeFetch(route('GET', '/api/admin/surveys', json([{ id: 1 }])));
     const { root } = await mount(fetch);
     expect(within(root).getByRole('alert')).toHaveTextContent('形が、想定と違います');
-    expect(root.querySelector('table')).toBeNull();
+    expect(root.querySelector('[data-survey]')).toBeNull();
   });
 });
+
+describe('「…」のメニュー', () => {
+  test('キーボードで開いて、矢印で動いて、Escape で閉じる（ボタンに戻る）', async () => {
+    const user = userEvent.setup();
+    const { fetch } = fakeFetch(list(survey()));
+    const { root } = await mount(fetch);
+    const button = within(root).getByRole('button', { name: /そのほかの操作/ });
+    expect(button).toHaveAttribute('aria-haspopup', 'menu');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    button.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    const items = within(root).getAllByRole('menuitem');
+    expect(items.map((i) => i.textContent)).toEqual(['回答一覧', '設定（公開の状態・パスワード）', '削除…']);
+    expect(items[0]).toHaveFocus();
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(items[2]).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(items[0]).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveFocus();
+  });
+
+  test('外をクリックすると閉じる', async () => {
+    const user = userEvent.setup();
+    const { fetch } = fakeFetch(list(survey()));
+    const { root } = await mount(fetch);
+    await user.click(within(root).getByRole('button', { name: /そのほかの操作/ }));
+    await user.click(document.body);
+    expect(within(root).getByRole('button', { name: /そのほかの操作/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+const openDelete = async (root: HTMLElement, user: ReturnType<typeof userEvent.setup>): Promise<void> => {
+  await user.click(within(root).getByRole('button', { name: /そのほかの操作/ }));
+  await user.click(within(root).getByRole('menuitem', { name: /削除/ }));
+};
 
 describe('削除（ID を打つまで押せない）', () => {
   test('ID を打つまで無効。打つと、?confirm=<id> で DELETE する', async () => {
@@ -80,7 +161,7 @@ describe('削除（ID を打つまで押せない）', () => {
       (call) => (call.method === 'GET' ? json(deleted ? [] : [survey()]) : undefined),
     );
     const { root } = await mount(fetch);
-    await user.click(within(root).getByRole('button', { name: '削除' }));
+    await openDelete(root, user);
     const submit = within(root).getByRole('button', { name: '削除する' });
     expect(submit).toBeDisabled();
     await user.type(within(root).getByRole('textbox'), 'caf');
@@ -99,7 +180,7 @@ describe('削除（ID を打つまで押せない）', () => {
     const user = userEvent.setup();
     const { fetch, calls } = fakeFetch(list(survey()));
     const { root } = await mount(fetch);
-    await user.click(within(root).getByRole('button', { name: '削除' }));
+    await openDelete(root, user);
     await user.keyboard('{Escape}');
     expect(root.querySelector('form')).toBeNull();
     expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
@@ -116,7 +197,7 @@ describe('削除（ID を打つまで押せない）', () => {
       list(survey()),
     );
     const { root } = await mount(fetch);
-    await user.click(within(root).getByRole('button', { name: '削除' }));
+    await openDelete(root, user);
     await user.type(within(root).getByRole('textbox'), 'cafe');
     await user.click(within(root).getByRole('button', { name: '削除する' }));
     expect(await within(root).findByRole('alert')).toHaveTextContent('削除できません');
@@ -124,112 +205,21 @@ describe('削除（ID を打つまで押せない）', () => {
   });
 });
 
-describe('公開の状態の切り替え', () => {
-  test('参照のみ：一言つきで close を送る', async () => {
+describe('URL のコピー', () => {
+  test('回答用の URL（このオリジンの /s/<id>）をコピーして、短く知らせる', async () => {
     const user = userEvent.setup();
-    const { fetch, calls } = fakeFetch(
-      route('POST', '/api/admin/surveys/cafe/close', json({ ok: true, status: 'closed' })),
-      list(survey()),
-    );
-    const { root } = await mount(fetch);
-    await user.click(within(root).getByRole('button', { name: '公開の状態' }));
-    await user.click(within(root).getByRole('radio', { name: /公開停止/ }));
-    await user.type(within(root).getByRole('textbox', { name: /一言/ }), 'ご協力ありがとうございました');
-    await user.click(within(root).getByRole('button', { name: '変更する' }));
-    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/close'))).toBe(true));
-    expect(calls.find((c) => c.path.endsWith('/close'))?.body).toEqual({ message: 'ご協力ありがとうございました' });
-  });
-
-  test('閲覧禁止：hide を送る', async () => {
-    const user = userEvent.setup();
-    const { fetch, calls } = fakeFetch(
-      route('POST', '/api/admin/surveys/cafe/hide', json({ ok: true })),
-      list(survey()),
-    );
-    const { root } = await mount(fetch);
-    await user.click(within(root).getByRole('button', { name: '公開の状態' }));
-    await user.click(within(root).getByRole('radio', { name: /閲覧禁止/ }));
-    expect(within(root).queryByRole('textbox', { name: /一言/ })).toBeNull();
-    await user.click(within(root).getByRole('button', { name: '変更する' }));
-    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/hide'))).toBe(true));
-  });
-
-  test('公開に戻す：期限なしは null、変えないときは deadline を送らない', async () => {
-    const user = userEvent.setup();
-    const closed = survey({ status: 'closed', effectiveStatus: 'closed', deadline: '2026-12-31T09:00:00.000Z' });
-    const { fetch, calls } = fakeFetch(route('POST', '/api/admin/surveys/cafe/open', json({ ok: true })), list(closed));
-    const { root } = await mount(fetch);
-    await user.click(within(root).getByRole('button', { name: '公開の状態' }));
-    await user.click(within(root).getByRole('radio', { name: /公開中/ }));
-    await user.click(within(root).getByRole('checkbox', { name: '期限なし' }));
-    await user.click(within(root).getByRole('button', { name: '変更する' }));
-    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/open'))).toBe(true));
-    expect(calls.find((c) => c.path.endsWith('/open'))?.body).toEqual({ deadline: null });
-  });
-
-  test('サーバーの失敗は、その場に出す', async () => {
-    const user = userEvent.setup();
-    const { fetch } = fakeFetch(
-      route('POST', '/api/admin/surveys/cafe/hide', json({ ok: false, error: 'だめです' }, 500)),
-      list(survey()),
-    );
-    const { root } = await mount(fetch);
-    await user.click(within(root).getByRole('button', { name: '公開の状態' }));
-    await user.click(within(root).getByRole('radio', { name: /閲覧禁止/ }));
-    await user.click(within(root).getByRole('button', { name: '変更する' }));
-    expect(await within(root).findByRole('alert')).toHaveTextContent('だめです');
-  });
-});
-
-describe('パスワードの変更（新しいパスワードは 1 回だけ）', () => {
-  test('自動で作る：応答のパスワードを、コピーつきで 1 回だけ出す。再読み込みでは出ない', async () => {
-    const user = userEvent.setup();
-    const { fetch, calls } = fakeFetch(
-      route('POST', '/api/admin/surveys/cafe/password', json({ ok: true, password: 'Zx9-secret-pass' })),
-      list(survey()),
-    );
+    const { fetch } = fakeFetch(list(survey({ id: 'a b' })));
     const { root, copied } = await mount(fetch);
-    await user.click(within(root).getByRole('button', { name: 'パスワード' }));
-    await user.click(within(root).getByRole('button', { name: '変更する' }));
-    const field = await within(root).findByLabelText('パスワード（この 1 回だけ表示）');
-    expect(field).toHaveValue('Zx9-secret-pass');
-    expect(within(root).getByRole('note')).toHaveTextContent('もう表示できません');
-    expect(calls.find((c) => c.path.endsWith('/password'))?.body).toEqual({});
-    await user.click(within(root).getByRole('button', { name: 'パスワードをコピー' }));
-    await waitFor(() => expect(copied).toEqual(['Zx9-secret-pass']));
-    expect(await within(root).findByText('コピーしました')).toBeInTheDocument();
+    await user.click(within(root).getByRole('button', { name: 'URL をコピー' }));
+    await waitFor(() => expect(copied).toEqual([`${window.location.origin}/s/a%20b`]));
+    expect(await within(root).findByText('回答用の URL をコピーしました')).toBeInTheDocument();
   });
 
-  test('コピーできなかったときは、手でコピーするよう案内する', async () => {
+  test('コピーできなかったときは、URL を知らせに出す', async () => {
     const user = userEvent.setup();
-    const { fetch } = fakeFetch(
-      route('POST', '/api/admin/surveys/cafe/password', json({ ok: true, password: 'pw-1234' })),
-      list(survey()),
-    );
+    const { fetch } = fakeFetch(list(survey()));
     const { root } = await mount(fetch, '#/', false);
-    await user.click(within(root).getByRole('button', { name: 'パスワード' }));
-    await user.click(within(root).getByRole('button', { name: '変更する' }));
-    await user.click(await within(root).findByRole('button', { name: 'パスワードをコピー' }));
-    expect(await within(root).findByText(/手でコピーしてください/)).toBeInTheDocument();
-  });
-
-  test('自分で決める（空欄は送らない）・パスワードなし', async () => {
-    const user = userEvent.setup();
-    const { fetch, calls } = fakeFetch(
-      route('POST', '/api/admin/surveys/cafe/password', json({ ok: true })),
-      list(survey()),
-    );
-    const { root } = await mount(fetch);
-    await user.click(within(root).getByRole('button', { name: 'パスワード' }));
-    await user.click(within(root).getByRole('radio', { name: /自分で決める/ }));
-    await user.click(within(root).getByRole('button', { name: '変更する' }));
-    expect(within(root).getByRole('alert')).toHaveTextContent('パスワードを入れてください');
-    expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
-    await user.type(within(root).getByRole('textbox', { name: '新しいパスワード' }), 'my-own-pass');
-    await user.click(within(root).getByRole('button', { name: '変更する' }));
-    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
-    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ password: 'my-own-pass' });
-    // 決めたパスワードは、画面に戻さない
-    expect(screen.queryByDisplayValue('my-own-pass')).toBeNull();
+    await user.click(within(root).getByRole('button', { name: 'URL をコピー' }));
+    expect(await within(root).findByText(/コピーできませんでした。URL：.*\/s\/cafe/)).toBeInTheDocument();
   });
 });
