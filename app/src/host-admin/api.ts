@@ -135,6 +135,8 @@ export interface ResponseRow {
   readonly updatedAt: string;
   readonly submittedAt: string | null;
   readonly doc: ResponseDoc;
+  /** 共同回答：書いた人の名前（新しい順・重複なし）。配布では、空 */
+  readonly contributors: readonly string[];
 }
 
 // ---------- parse の部品 ----------
@@ -477,13 +479,17 @@ function parseResponseRow(v: unknown): ResponseRow | undefined {
   const updatedAt = asString(v.updatedAt);
   const submittedAt = v.submittedAt === null || v.submittedAt === undefined ? null : asString(v.submittedAt);
   const doc = parseResponseDoc(v.doc);
+  // 共同回答だけが持つ。無い・形が違うときは、空（これだけで、一覧を失敗にしない）
+  const contributors = Array.isArray(v.contributors)
+    ? v.contributors.filter((name): name is string => typeof name === 'string' && name !== '')
+    : [];
   return rid === undefined ||
     status === undefined ||
     updatedAt === undefined ||
     submittedAt === undefined ||
     doc === undefined
     ? undefined
-    : { rid, status, updatedAt, submittedAt, doc };
+    : { rid, status, updatedAt, submittedAt, doc, contributors };
 }
 
 export function parseResponses(v: unknown): readonly ResponseRow[] | undefined {

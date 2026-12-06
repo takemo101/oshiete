@@ -1,13 +1,13 @@
 // 1 つのアンケートの画面（集計・回答一覧・設定）の頭：パンくず・題・状態・大きな数字・タブ・CSV。
-import type { SurveySummary } from '../api';
+import type { RespondentCounts, SurveySummary } from '../api';
 import type { AdminContext } from '../context';
 import { formatDateTime, untilLabel } from '../datetime';
 import { el } from '../element';
 import { icon } from '../icons';
-import { shareLabel, statusLabel, submittedRatio } from '../labels';
+import { isCollaborative, roomStateLabel, shareLabel, statusLabel, submittedRatio } from '../labels';
 import { hrefOf } from '../route';
 import { copyUrlButton } from './copy-url-button';
-import { statTiles } from './stat-tiles';
+import { statTiles, type Tile } from './stat-tiles';
 import { statusChip } from './status-chip';
 
 export type Tab = 'aggregate' | 'responses' | 'settings';
@@ -41,6 +41,24 @@ function metaRow(survey: SurveySummary): HTMLElement {
   );
 }
 
+const tiles = (counts: RespondentCounts): readonly Tile[] => [
+  { label: '回答者', value: String(counts.total), unit: '人' },
+  { label: '提出', value: String(counts.submitted), unit: '人' },
+  { label: '途中', value: String(counts.partial), unit: '人' },
+  {
+    label: '提出率',
+    value: percent(submittedRatio(counts)),
+    unit: '%',
+    note: `${counts.submitted} / ${counts.total} 人`,
+  },
+];
+
+/** 共同回答：回答は 1 件だけ。人数・提出率は、意味がない */
+const roomTiles = (counts: RespondentCounts): readonly Tile[] => [
+  { label: '共同回答', value: String(counts.total), unit: '件' },
+  { label: '状態', value: roomStateLabel(counts) },
+];
+
 export function surveyHeader(
   id: string,
   survey: SurveySummary | undefined,
@@ -64,17 +82,7 @@ export function surveyHeader(
     el('div', { class: 'head-row' }, el('h2', { class: 'page-title', tabindex: '-1' }, title), copyUrlButton(id, ctx)),
     survey === undefined ? el('p', { class: 'meta' }, el('code', { class: 'code' }, id)) : metaRow(survey),
     counts !== undefined &&
-      statTiles([
-        { label: '回答者', value: String(counts.total), unit: '人' },
-        { label: '提出', value: String(counts.submitted), unit: '人' },
-        { label: '途中', value: String(counts.partial), unit: '人' },
-        {
-          label: '提出率',
-          value: percent(submittedRatio(counts)),
-          unit: '%',
-          note: `${counts.submitted} / ${counts.total} 人`,
-        },
-      ]),
+      statTiles(survey !== undefined && isCollaborative(survey) ? roomTiles(counts) : tiles(counts)),
     el(
       'div',
       { class: 'tabs-row' },

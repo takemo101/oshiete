@@ -16,6 +16,8 @@ export const LIMITS = {
   respondent: 1024 * 1024,
   /** 管理者（画像を埋め込んだ定義。D1 の 1 行は 2MB まで） */
   admin: 3 * 1024 * 1024,
+  /** 共同回答の `ops`（50 個まで） */
+  room: 256 * 1024,
   /** パスワードの入力 */
   unlock: 16 * 1024,
 } as const;

@@ -1,9 +1,6 @@
 // `HostRepository` の契約：メモリ・ファイル（`host dev`）・D1（node:sqlite で、schema.sql を流した本物の SQL）に、同じものを流す。
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { D1HostRepository, type D1Like } from '../../src/host/d1-repository';
+import { D1HostRepository } from '../../src/host/d1-repository';
 import { FileHostRepository } from '../../src/server/host-file-repository';
 import {
   asSurveyHash,
@@ -17,6 +14,7 @@ import {
   withAnswer,
 } from '../../src/shared';
 import { qid } from '../shared/builders';
+import { sqliteD1Factory } from '../support/sqlite-d1';
 import { rmTmp, tmpDir } from '../support/tmp';
 
 const must = <T>(r: { ok: true; value: T } | { ok: false; errors: readonly unknown[] }): T => {
@@ -62,45 +60,6 @@ const response = (id: string, p: string, extra: Partial<StoredResponse> = {}): S
 interface Harness {
   readonly repo: HostRepository;
   cleanup(): void;
-}
-
-/** node:sqlite（Node 22.13 以上）の DB を、D1 の形にして返す関数。ないときは undefined */
-async function sqliteD1Factory(): Promise<(() => D1Like) | undefined> {
-  let sqlite: typeof import('node:sqlite');
-  try {
-    sqlite = await import('node:sqlite');
-  } catch {
-    // 古い Node には、node:sqlite がない。D1 の契約テストは、飛ばす
-    return undefined;
-  }
-  const schema = fs.readFileSync(
-    path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src/host/schema.sql'),
-    'utf8',
-  );
-  return () => {
-    const db = new sqlite.DatabaseSync(':memory:');
-    db.exec(schema);
-    db.exec(schema); // deploy のたびに流す：2 回目も通る
-    const statement = (sql: string, values: readonly unknown[] = []) => ({
-      bind: (...v: readonly unknown[]) => statement(sql, v),
-      first: async () => db.prepare(sql).get(...(values as never[])) ?? null,
-      all: async () => ({ results: db.prepare(sql).all(...(values as never[])) }),
-      run: async () => db.prepare(sql).run(...(values as never[])),
-    });
-    return {
-      prepare: (sql) => statement(sql),
-      batch: async (list) => {
-        db.exec('BEGIN');
-        try {
-          for (const s of list) await s.run();
-          db.exec('COMMIT');
-        } catch (fault) {
-          db.exec('ROLLBACK');
-          throw fault;
-        }
-      },
-    };
-  };
 }
 
 const newD1 = await sqliteD1Factory();

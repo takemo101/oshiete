@@ -1,12 +1,17 @@
-// Cloudflare Workers の入口。バインディング：`DB`（D1）・`ASSETS`（静的アセット）、シークレット：`OSHIETE_ADMINS`・`OSHIETE_SESSION_SECRET`。
+// Cloudflare Workers の入口。バインディング：`DB`（D1）・`ASSETS`（静的アセット）・`ROOM`（Durable Object。共同回答の部屋）、シークレット：`OSHIETE_ADMINS`・`OSHIETE_SESSION_SECRET`。
 // アプリは、isolate ごとに 1 回だけ作る（バインディングは、isolate の間、変わらない）。
 import { webRandom } from '../shared';
 import { createHostApp } from './app';
 import { D1HostRepository, type D1Like } from './d1-repository';
 import type { HostAssets } from './deps';
+import { type DurableNamespaceLike, DurableRoomPort } from './room-proxy';
+
+// Wrangler が、この名前で、クラスを見つける（`durable_objects.bindings` の `class_name`）
+export { RoomDurableObject } from './room-do';
 
 interface Env {
   readonly DB: D1Like;
+  readonly ROOM?: DurableNamespaceLike;
   readonly ASSETS: { fetch(request: Request): Promise<Response> };
   readonly OSHIETE_ADMINS?: string;
   readonly OSHIETE_SESSION_SECRET?: string;
@@ -32,8 +37,10 @@ export default {
   fetch(request: Request, env: Env): Promise<Response> | Response {
     const sessionSecret = env.OSHIETE_SESSION_SECRET;
     if (sessionSecret === undefined || sessionSecret.length < 16) return notConfigured('OSHIETE_SESSION_SECRET');
+    if (env.ROOM === undefined) return notConfigured('ROOM（Durable Objects）');
     app ??= createHostApp({
       repo: new D1HostRepository(env.DB),
+      rooms: new DurableRoomPort(env.ROOM),
       clock: { now: () => new Date().toISOString() },
       random: webRandom,
       assets: assetsOf(env.ASSETS),

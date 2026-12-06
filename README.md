@@ -206,7 +206,12 @@ AI は `oshiete read` で回答を要約（`digest`）にして読み、**回答
 
 ## ホスト型（複数人が、オンラインで答える）
 
-大勢の相手に、**URL とパスワードを伝えるだけ**で、オンラインで答えてもらいます。集計は、管理画面で見られます。自分の Cloudflare アカウントに、Worker を、プロジェクトごとに 1 回デプロイします。アンケートは、そのあと、足していきます。回答は、あなたの Cloudflare の D1（データベース）に保存されます。
+大勢の相手に、**URL とパスワードを伝えるだけ**で、オンラインで答えてもらいます。集計は、管理画面で見られます。自分の Cloudflare アカウントに、Worker を、プロジェクトごとに 1 回デプロイします。アンケートは、そのあと、足していきます。回答は、あなたの Cloudflare の D1（データベース）に保存されます。配り方は、アンケートごとに 2 つから選びます。
+
+| 配り方 | `--share` | 回答 | 向いている場面 |
+|---|---|---|---|
+| **配布** | `distribute` | おのおのが、匿名で答える（1 人に 1 つの回答）。管理者が集計する | 大勢の**一人ひとりの意見**を集めたい |
+| **共同回答** | `collaborate` | 集まった全員で、**1 つの回答を、同時に編集する** | **グループで 1 つの結論**を出したい（チームの方針・合議） |
 
 ### 流れ
 
@@ -224,7 +229,46 @@ oshiete host publish survey.json --share distribute  # 回答用の URL と、�
 4. 管理者が、`<デプロイした URL>/admin`（Basic 認証）で、集計・回答・CSV を見ます。公開の状態も、ここで変えられます。
 5. `oshiete host pull <id> --out answers/ --csv all.csv` で回答ファイルにして、`oshiete collect answers/` で、AI が読みます。
 
-回答者の画面は、AI モードと同じです（「AI に送る」やベルは、出ません）。回答は自動保存され、「完了」で提出します。締め切りまでは、直して、出し直せます。
+配布のときの回答者の画面は、AI モードと同じです（「AI に送る」やベルは、出ません）。回答は自動保存され、「完了」で提出します。締め切りまでは、直して、出し直せます。共同回答の画面は、次の節です。
+
+### 共同回答で公開する
+
+グループで、**1 つの回答を、一緒に作ってもらう**ときの形です（例：会議で、みんなで 1 つの方針を決める）。
+
+```bash
+oshiete host publish survey.json --share collaborate   # 配布と同じく、URL とパスワード（1 回だけ表示）が出る
+```
+
+回答者に、URL とパスワードを伝えます。**回答は 1 つだけ**です（部屋は、アンケートごとに 1 つ）。
+
+- 入るとき、**名前を 1 回だけ**聞かれます（20 字まで。空なら「匿名」。ブラウザに覚えます）。表示用で、本人の確認ではありません。
+- ヘッダーに「共同回答中・いま n 人」が出ます（押すと、名前の一覧）。
+- 誰かが、ある質問の入力欄に触っている間は、その質問に「◯◯さんが編集中」が出ます。
+- 他の人の変更は、すぐ画面に出ます。同じ質問を同時に書いたら、**あとに送った人の内容が残ります**（質問ごとの後勝ち。ロックはしません）。
+- **自分が入力中の質問は、他の人の更新で上書きされません。**「◯◯さんが更新しました［反映する］」が出ます。
+- 「完了」は、誰が押しても**提出**になります。全員に「◯◯さんが提出しました」が出ます。締め切りまでは、提出のあとも、編集できます。
+- 回線が切れても、入力は画面に残ります。つながると、順に送り直します（その間は「再接続中」）。管理者が公開を止めると、すぐ全員が読み取り専用になります。
+- 管理者には、共同回答は**「1 件の回答」**として見えます。管理画面・`oshiete host pull`・CSV・集計が、そのまま使えます。書いた人の名前も出ます。
+
+**限り**
+
+- **管理画面から、部屋をリセット（回答を消してやり直す）することは、できません。** 管理画面の「削除」は、共同回答では効きません。やり直すときは、新しい `id` で、公開し直します。
+- 作っていないもの：複数の部屋・文字単位の同時編集（同じ質問の文字を、同時に書き合うことはできません。後勝ちです）・ロック・履歴・巻き戻し。
+- 確かめたのは、自動テスト（実際の HTTP と SSE を含む）・ローカルの Worker（`wrangler dev --local`。本物の Durable Objects）・手元の Node（`oshiete host dev`）＋ 実際の Chrome の 2 つの窓です。**実際の Cloudflare・Safari・Firefox・実機のタッチ・Durable Objects の上限と課金（大勢が同時に入るとき）は、確かめていません。**
+
+### 以前のデプロイを更新する
+
+共同回答の部屋は、Cloudflare の **Durable Objects** です。Worker は、設定 `ROOM` がないと、**配布も管理画面も含めて、すべての要求が `503` になります**（「ROOM（Durable Objects）が設定されていません」）。
+
+共同回答より前の版でデプロイした人は、`oshiete-host/wrangler.jsonc` に、その設定がありません。**`oshiete host deploy`（と `host init --force`）が、足りなければ、自動で足します**（何度実行しても、同じです。足したときは、出力の `notes` に出ます）。
+
+1. `oshiete host init --force`：`worker.js`・`schema.sql`・`public/` を、新しい版にします（`wrangler.jsonc` は、残します。足りない `ROOM` の設定だけを、足します）。
+2. `oshiete host deploy`：`database_id` が入っていれば、D1 は作り直しません。前に `deploy` で管理者を設定してあれば、`--admins-file` は省けます。`--dry-run` なら、「足す予定です」と出すだけで、ファイルは書きません。
+
+- ふつうは、ファイルの先頭に書き足すだけで、コメントも、あなたの項目も、そのままです。
+- すでに自分の `durable_objects` や `migrations` を書いている人は、JSON を組み直して足すので、**コメントが消えます**。出力の `warnings` に出たときだけ、`wrangler.jsonc` を確かめてください。
+
+新しく `oshiete host init` で作ったプロジェクトは、この設定が、はじめから入っています。**実際の Cloudflare で、この更新を試したことは、ありません。**
 
 ### 公開の状態（3 つ）
 
@@ -238,6 +282,7 @@ oshiete host publish survey.json --share distribute  # 回答用の URL と、�
 
 - 管理者は **Basic 認証**です。回答者は、**アンケートごとのパスワード**で入ります（誤りが続くと、止まります）。
 - 回答者は**匿名**です。サーバーは、ランダムな ID だけで区別し、IP アドレスを回答と結びつけて保存しません。
+- 共同回答では、回答者が入力した**表示名**（任意）が、回答と一緒に保存され、管理者に見えます。IP アドレスは、結びつけません。
 - 書き込みは、**同じオリジン**から（独自のヘッダーと `Origin` を検査）だけ受けます。
 - 回答は、**あなたの Cloudflare アカウントの Worker にだけ**送られます。第三者には、送りません。
 - パスワードは、コマンドの引数にも、出力にも、`host.json` にも、残りません。管理者のパスワードは、環境変数 `OSHIETE_HOST_PASSWORD` だけです。
@@ -247,6 +292,7 @@ oshiete host publish survey.json --share distribute  # 回答用の URL と、�
 
 - Cloudflare のアカウント（自分のもの）。
 - `npx wrangler login`（または環境変数 `CLOUDFLARE_API_TOKEN`）。**ログインは、あなたが自分でします**。`wrangler` は、同梱していません（`npx --yes wrangler` で呼びます）。
+- 共同回答は、Cloudflare の Durable Objects を使います。その上限と課金は、確かめていません。
 
 ### 手元で試す
 
@@ -261,7 +307,7 @@ OSHIETE_HOST_PASSWORD=secret node skills/oshiete/oshiete.js host publish skills/
 ### いまの限り
 
 - **実際の Cloudflare へのデプロイは、確かめていません**（ローカルの Worker と Node では、確かめました。[検証の記録](docs/verification.md)）。最初のデプロイで、うまくいかないことがあるかもしれません。
-- **共同回答**（全員で、1 つの回答を、同時に編集する）は、**まだありません**。次の段階で作ります。`--share collaborate` で公開はできますが、回答者の画面には、案内だけが出ます。
+- **共同回答**（`--share collaborate`）の限りは、上の「共同回答で公開する」にあります（部屋のリセットは、できません。複数の部屋・文字単位の同時編集・ロック・履歴は、ありません。共同回答より前の版でデプロイした人は、`host deploy` が `wrangler.jsonc` に `ROOM` の設定を足します：「以前のデプロイを更新する」）。
 - 契約は [docs/design.md](docs/design.md#ホスト型cloudflare-workers)、AI への手順は [references/host.md](skills/oshiete/references/host.md) です。
 
 ## エージェントなしで試す
@@ -302,7 +348,7 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 | `status [session]` | セッションの状態（未処理の送信・進み具合・URL） |
 | `stop` | サーバーを止める |
 | `host init` / `host deploy` / `host dev` | ホスト型：`oshiete-host/` を作る／Cloudflare にデプロイする／手元で試す |
-| `host publish <survey.json> --share distribute` | アンケートを、ホストに公開（更新）する。URL とパスワードが出る |
+| `host publish <survey.json> --share distribute\|collaborate` | アンケートを、ホストに公開（更新）する。URL とパスワードが出る。`distribute`＝配布、`collaborate`＝共同回答 |
 | `host status` / `host pull <id>` | 一覧と人数／回答を、回答ファイル（と CSV）にして取り出す |
 | `host close` / `host hide` / `host open` / `host password` | 参照のみにする／閲覧禁止にする／公開に戻す／回答者のパスワードを変える |
 
@@ -323,7 +369,7 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 
 - Safari・Firefox・Windows・Linux での実機確認（Chrome・macOS で確認。`file://` の保存の挙動は、ブラウザで違うことがあります。[判断の記録](docs/decisions.md)）。実際のタッチ操作（ピンのドラッグ・拡大のピンチ・サイドバーの取っ手）も、未確認です。
 - メールの添付を、そのまま開いたときの保存の挙動の確認（HTML を保存してから開くよう、案内します）。
-- ホスト型：実際の Cloudflare へのデプロイ（`wrangler d1 create` の出力の読み取り・`secret put`・本番でのパスワードの照合の CPU 時間）。共同回答（フェーズ 2）。Windows。
+- ホスト型：実際の Cloudflare へのデプロイ（`wrangler d1 create` の出力の読み取り・`secret put`・本番でのパスワードの照合の CPU 時間）。共同回答では、さらに、実際の Cloudflare の Durable Objects（デプロイ・上限・課金）と、共同回答より前のデプロイを更新する手順の実機での確認、Safari・Firefox・実機のタッチ。Windows。管理画面からの共同回答のリセット、複数の部屋、文字単位の同時編集（作っていません）。
 - **実際のエージェントでの `/oshiete` の通しの確認**（Claude Code・omp・pi・grok・agy・codex・opencode のどれでも、していません。入れる操作だけ、確かめました）。`oshiete watch` を、実際のエージェントの Monitor で使うことや、`poll` のバックグラウンドでの再開も、確かめていません。
 - opencode が `~/.claude/skills/` や専用の場所からスキルを読むこと。同じ名前のスキルが複数あるときの扱い。版を上げたときの更新。
 - ブラウザでダウンロードした CSV を、Excel で開く確認。`beforeunload` の確認ダイアログの実表示。`prefers-reduced-motion` の実際の挙動。

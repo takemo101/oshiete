@@ -4,7 +4,7 @@ import type { AdminContext } from '../context';
 import { agoLabel, formatDateTime } from '../datetime';
 import { el, on } from '../element';
 import { icon } from '../icons';
-import { answerStatusLabel } from '../labels';
+import { answerStatusLabel, contributorsLabel, isCollaborative } from '../labels';
 import { confirmPanel } from '../parts/confirm-panel';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
@@ -59,6 +59,7 @@ function answerItem(a: DocAnswer): HTMLElement {
 
 /** 1 件の回答（回答の中身は、回答者のデータ：すべて文字として出す） */
 export function renderResponseDetail(row: ResponseRow, remove: () => void): HTMLElement {
+  const contributors = contributorsLabel(row.contributors);
   const answered = row.doc.answers.filter((a) => a.status === 'answered').length;
   return el(
     'section',
@@ -70,6 +71,7 @@ export function renderResponseDetail(row: ResponseRow, remove: () => void): HTML
       el('span', { class: 'meta-item num' }, `更新 ${formatDateTime(row.updatedAt)}`),
       row.submittedAt !== null && el('span', { class: 'meta-item num' }, `提出 ${formatDateTime(row.submittedAt)}`),
       el('span', { class: 'meta-item num' }, `${answered} / ${row.doc.answers.length} 問に回答`),
+      contributors !== '' && el('span', { class: 'meta-item' }, contributors),
       row.doc.respondentName !== undefined &&
         el('span', { class: 'meta-item' }, `回答者の名前（本人の入力）：${row.doc.respondentName}`),
     ),
@@ -96,12 +98,9 @@ export async function mountResponses(
   const retry = (): void => void mountResponses(host, ctx, id, rid);
   const [list, responses] = await Promise.all([ctx.client.listSurveys(), ctx.client.responses(id)]);
   if (!list.ok) return host.replaceChildren(failurePanel(firstFailure(list.errors), retry));
-  const header = surveyHeader(
-    id,
-    list.value.find((s) => s.id === id),
-    'responses',
-    ctx,
-  );
+  const summary = list.value.find((s) => s.id === id);
+  const collaborative = summary !== undefined && isCollaborative(summary);
+  const header = surveyHeader(id, summary, 'responses', ctx);
   if (!responses.ok) return host.replaceChildren(header, failurePanel(firstFailure(responses.errors), retry));
   const rows = responses.value;
   const panelHost = el('div', { class: 'stack-sm' });
@@ -109,12 +108,18 @@ export async function mountResponses(
   const askDelete = (row: ResponseRow): void => {
     panelHost.replaceChildren(
       confirmPanel({
-        heading: `回答 ${row.rid} を削除する`,
-        warning: 'この回答を削除します。元に戻せません。',
+        heading: collaborative ? '共同回答を削除する' : `回答 ${row.rid} を削除する`,
+        warning: collaborative
+          ? 'みんなで書いた共同回答を削除します。元に戻せません。'
+          : 'この回答を削除します。元に戻せません。',
         expected: undefined,
         actionLabel: '削除する',
         run: () => ctx.client.deleteResponse(id, row.rid),
-        done: () => ctx.navigate({ kind: 'responses', id }, `回答 ${row.rid} を削除しました。`),
+        done: () =>
+          ctx.navigate(
+            { kind: 'responses', id },
+            collaborative ? '共同回答を削除しました。' : `回答 ${row.rid} を削除しました。`,
+          ),
         cancel: () => panelHost.replaceChildren(),
       }),
     );
@@ -134,7 +139,7 @@ export async function mountResponses(
         { class: 'crumb-back' },
         el('a', { href: hrefOf({ kind: 'responses', id }) }, icon('back', 16), '回答の一覧'),
       ),
-      el('h3', { class: 'detail-title' }, `回答 ${rid}`),
+      el('h3', { class: 'detail-title' }, collaborative ? '共同回答' : `回答 ${rid}`),
       panelHost,
       detail,
     );
@@ -143,6 +148,7 @@ export async function mountResponses(
 
   const rowOf = (row: ResponseRow): HTMLElement => {
     const snippet = snippetOf(row);
+    const contributors = contributorsLabel(row.contributors);
     return el(
       'li',
       { class: 'card response-row' },
@@ -152,10 +158,13 @@ export async function mountResponses(
         el(
           'p',
           { class: 'response-head' },
-          el('code', { class: 'code response-id' }, row.rid),
+          collaborative
+            ? el('strong', { class: 'response-id' }, '共同回答')
+            : el('code', { class: 'code response-id' }, row.rid),
           statusChip(row),
           el('span', { class: 'muted num' }, agoLabel(row.updatedAt)),
         ),
+        contributors !== '' && el('p', { class: 'muted' }, contributors),
         snippet !== undefined && el('p', { class: 'snippet' }, snippet),
       ),
       el(

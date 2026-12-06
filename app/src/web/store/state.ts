@@ -21,6 +21,16 @@ import type {
   SessionApi,
   SurveyUpdate,
 } from '../features/session/api';
+import type {
+  OpsAck,
+  RoomApi,
+  RoomChange,
+  RoomParticipant,
+  RoomSnapshot,
+  RoomSubmitted,
+  RoomView,
+} from '../features/session/room-api';
+import type { NameStore } from '../persistence/participant-name';
 import type { SavedProgress } from '../persistence/progress-store';
 import type { PreferenceStore } from '../persistence/ui-preferences';
 import type { OutlineGroup, Screen, Visible } from './navigation';
@@ -48,6 +58,35 @@ export type Overlay =
   | { readonly kind: 'export' }
   /** AI からのメッセージ（ベルから開く。履歴つき）。`unread`：開く前に、読んでいなかったメッセージの id */
   | { readonly kind: 'conversation'; readonly unread: readonly string[] };
+
+/** ほかの人の更新で、まだ、この画面に取り込んでいないもの（自分が触っている質問の更新） */
+export interface PendingRemote {
+  readonly by: string;
+  /** 部屋の `rev`（自分の変更が、これより後に受け付けられたら、自分の勝ち） */
+  readonly rev: number;
+  /** 取り込むと、こうなる。`undefined`＝回答が消える */
+  readonly answer: Answer | undefined;
+}
+
+/** 共同回答のときだけ持つ、部屋との関係 */
+export interface RoomLink {
+  /** 決めた表示名（送れる形。まだ決めていなければ null） */
+  readonly name: string | null;
+  /** 自分の `pid`（先頭 8 文字）。サーバーから教わるまで null */
+  readonly you: string | null;
+  readonly participants: readonly RoomParticipant[];
+  /** 自分が触っている質問（カードにフォーカスがある） */
+  readonly focus: QuestionId | null;
+  /** `focus` の質問で、テキスト欄に入力中 */
+  readonly typing: boolean;
+  /** 自分の変更で、サーバーが受けたと分かっていないもの（直した順） */
+  readonly unsent: ReadonlySet<string>;
+  /** 質問ごとに、取り込んだ部屋の `rev`（同じ更新を、2 度、取り込まない） */
+  readonly seen: Readonly<Record<string, number>>;
+  /** 質問 id → 取り込んでいない更新 */
+  readonly pending: Readonly<Record<string, PendingRemote>>;
+  readonly rev: number;
+}
 
 /** ホスト型のときだけ持つ、サーバーとの関係 */
 export interface HostLink {
@@ -135,6 +174,8 @@ export interface AppState extends Derived {
   /** 書き出し・読み込みのあとに、まだ変えている */
   readonly dirty: boolean;
   readonly link: LinkState | null;
+  /** 共同回答のときだけ（それ以外は null） */
+  readonly room: RoomLink | null;
   /** AI モード：あとから届いて、まだ開いていない質問（左の一覧に「新着」の印） */
   readonly fresh: ReadonlySet<QuestionId>;
   /** AI からのメッセージ（新しい順） */
@@ -199,6 +240,25 @@ export interface AppActions {
   /** 切れていたあとの、取りこぼし（新しい質問・終了）を取り込む */
   resync(snapshot: ServerSnapshot): void;
 
+  /* 共同回答（`room` があるときだけ）。通信（room-sync）が、サーバーから届いたものを知らせる */
+  /** 自分の表示名を決める（空なら「匿名」）。ブラウザに覚える */
+  joinRoom(name: string): void;
+  /** 部屋の全体（`GET room`）を、取り込む。画面は、導入（締め切り後は、完了）へ */
+  adoptRoom(view: RoomView): void;
+  /** SSE `snapshot`：切れていたあとの、取りこぼしを取り込む */
+  receiveRoomSnapshot(snapshot: RoomSnapshot): void;
+  /** SSE `change`：ほかの人の変更。自分が触っている質問は、上書きせず、知らせる */
+  receiveRoomChange(change: RoomChange): void;
+  receiveRoomPresence(participants: readonly RoomParticipant[]): void;
+  receiveRoomSubmitted(submitted: RoomSubmitted): void;
+  /** この質問に、自分が触れている（カードにフォーカスがある）。`typing`＝テキスト欄に入力中 */
+  focusQuestion(qid: QuestionId, typing: boolean): void;
+  blurQuestion(qid: QuestionId): void;
+  /** 「反映する」：ほかの人の更新を、この質問に取り込む */
+  acceptRemote(qid: QuestionId): void;
+  /** サーバーが、自分の変更（`sent`：送った回答）を受けた。それ以降に、直していなければ、「未送信」を外す */
+  settleOps(sent: ReadonlyMap<QuestionId, Answer | undefined>, ack: OpsAck): void;
+
   /* 画面の部品 */
   notify(message: string, ms?: number): void;
   dismissToast(id: number): void;
@@ -225,9 +285,11 @@ export interface AppDeps {
   readonly prefill: AnswerSheet | null;
   readonly storageWritable: boolean;
   readonly preferences: PreferenceStore;
-  /** サーバーとつなぐとき（AI モード・ホスト型）だけ */
+  /** サーバーとつなぐとき（AI モード・ホスト型の配布）だけ。共同回答は `collab` */
   readonly api: SessionApi | null;
-  /** ホスト型のとき（`api` と一緒に）：`#oshiete-live` の締め切り */
+  /** ホスト型のとき（`api` か `collab` と一緒に）：`#oshiete-live` の締め切り */
   readonly host: { readonly deadline: string | null } | null;
+  /** 共同回答（`share:"collaborate"`）のとき：部屋との通信と、自分の名前の置き場 */
+  readonly collab?: { readonly api: RoomApi; readonly names: NameStore } | null;
   readonly now?: () => Date;
 }

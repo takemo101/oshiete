@@ -36,6 +36,8 @@ import { addedQuestions, arrivalOf, mergeSnapshot } from './live-merge';
 import { currentPage, currentPageIndex, locatePage, type Screen } from './navigation';
 import { checkPage } from './page-check';
 import { restore } from './restore';
+import { acceptPending, itemsOfSnapshot, mergeRoomItems, settlePending } from './room-merge';
+import { ANONYMOUS, participantName } from './room-name';
 import type {
   AppDeps,
   AppState,
@@ -45,6 +47,7 @@ import type {
   FocusTarget,
   HostLink,
   LinkState,
+  RoomLink,
   Toast,
 } from './state';
 
@@ -60,17 +63,32 @@ export function createAppStore(deps: AppDeps): AppStore {
 
   const restored = restore(deps);
   const initialSheet = restored.sheet;
-  const initialLink: LinkState | null = deps.api
+  const initialLink: LinkState | null =
+    deps.api || deps.collab
+      ? {
+          reachable: true,
+          reconnecting: false,
+          waiting: false,
+          closed: false,
+          closeMessage: '',
+          submitting: false,
+          submitError: '',
+          pendingMore: null,
+          host: deps.host ? { deadline: deps.host.deadline, submitted: false, expired: false } : null,
+        }
+      : null;
+  const rememberedName = deps.collab?.names.load() ?? null;
+  const initialRoom: RoomLink | null = deps.collab
     ? {
-        reachable: true,
-        reconnecting: false,
-        waiting: false,
-        closed: false,
-        closeMessage: '',
-        submitting: false,
-        submitError: '',
-        pendingMore: null,
-        host: deps.host ? { deadline: deps.host.deadline, submitted: false, expired: false } : null,
+        name: rememberedName === null ? null : participantName(rememberedName),
+        you: null,
+        participants: [],
+        focus: null,
+        typing: false,
+        unsent: new Set(),
+        seen: {},
+        pending: {},
+        rev: 0,
       }
     : null;
 
@@ -106,8 +124,10 @@ export function createAppStore(deps: AppDeps): AppStore {
         commentOpen: {},
         drawerOpen: false,
         focus: requestFocus(),
+        ...(s.room ? { room: { ...s.room, focus: null, typing: false } } : {}), // ページが変わると、カードのフォーカスも外れる
         ...patch,
       });
+      settleRoom();
       markSeen();
     };
 
@@ -141,6 +161,19 @@ export function createAppStore(deps: AppDeps): AppStore {
       }, AUTO_ADVANCE_MS);
     };
 
+    /** 共同回答：自分が直した質問を「未送信」にする（名前を決めていなければ、「匿名」で参加する） */
+    const editedRoom = (qid: QuestionId): Partial<AppState> => {
+      const room = get().room;
+      return room ? { room: { ...room, name: room.name ?? ANONYMOUS, unsent: new Set(room.unsent).add(qid) } } : {};
+    };
+
+    /** 共同回答：触っていない質問の、取り込んでいない更新を、取り込む */
+    const settleRoom = () => {
+      const { sheet, room } = get();
+      const settled = room ? settlePending(sheet, room) : null;
+      if (room && settled) commit({ sheet: settled.sheet, room: { ...room, pending: settled.pending } });
+    };
+
     /** 回答が変わった：警告を直し、保存・通信は、購読している側が行う */
     const answered = (qid: QuestionId, sheet: AnswerSheet, advance: boolean) => {
       cancelAuto();
@@ -155,7 +188,7 @@ export function createAppStore(deps: AppDeps): AppStore {
         const { [qid]: _cleared, ...rest } = errors;
         errors = reason === null ? rest : { ...rest, [qid]: reason };
       }
-      commit({ sheet, dirty: true, errors, active: qid });
+      commit({ sheet, dirty: true, errors, active: qid, ...editedRoom(qid) });
       if (advance) scheduleAdvance(qid);
     };
 
@@ -196,6 +229,7 @@ export function createAppStore(deps: AppDeps): AppStore {
       savedAt: null,
       dirty: false,
       link: initialLink,
+      room: initialRoom,
       fresh: new Set(),
       messages: [],
       dismissedMessage: deps.preferences.load().dismissedMessages[deps.survey.id] ?? null,
@@ -367,11 +401,16 @@ export function createAppStore(deps: AppDeps): AppStore {
       },
       async submitAnswers() {
         const s = get();
-        const api = deps.api;
-        if (!api || !isHost(s) || !canSubmit(s)) return;
+        const { api, collab } = deps;
+        const send = collab
+          ? () => collab.api.submit(s.room?.name ?? ANONYMOUS)
+          : api
+            ? () => api.submit(bodyOf(withFinished(s.sheet, true)))
+            : null;
+        if (!send || !isHost(s) || !canSubmit(s)) return;
         const sheet = withFinished(s.sheet, true);
         commit({ sheet, ...withLink({ submitting: true, submitError: '' }) });
-        const sent = await api.submit(bodyOf(sheet));
+        const sent = await send();
         if (sent.ok) {
           commit(withLink({ reachable: true, submitting: false, host: hostWith({ submitted: true }) }));
           show('done');
@@ -390,10 +429,10 @@ export function createAppStore(deps: AppDeps): AppStore {
         );
       },
       async learnClosed() {
-        const api = deps.api;
-        invariant(api && isHost(get()), 'ホスト型でないのに、締め切りの知らせが来ました');
-        const got = await api.fetchState();
-        get().receiveClosed(got.ok ? got.value.meta.closeMessage : '');
+        const { api, collab } = deps;
+        invariant((api || collab) && isHost(get()), 'ホスト型でないのに、締め切りの知らせが来ました');
+        const got = collab ? await collab.api.fetchRoom() : await api?.fetchState();
+        get().receiveClosed(got?.ok ? got.value.meta.closeMessage : '');
       },
       async requestMore(question, count, prompt) {
         const api = deps.api;
@@ -520,6 +559,141 @@ export function createAppStore(deps: AppDeps): AppStore {
         ) {
           get().receiveSurvey({ survey: snapshot.survey, hash: snapshot.hash, meta: snapshot.meta });
         }
+      },
+
+      joinRoom(raw) {
+        const room = get().room;
+        invariant(room && deps.collab, '共同回答でないのに、名前を決めようとしました');
+        const name = participantName(raw);
+        deps.collab.names.save(name === ANONYMOUS ? '' : name);
+        set({ room: { ...room, name } });
+      },
+      adoptRoom(view) {
+        const s = get();
+        const room = s.room;
+        invariant(room, '共同回答でないのに、部屋の状態が届きました');
+        const { meta, room: snapshot } = view;
+        const merged = mergeRoomItems(view.survey, s.sheet, room, itemsOfSnapshot(view.survey, snapshot, {}));
+        const host = meta.host;
+        const passed = host !== null && deadlinePassed(host.deadline, now());
+        const closed = meta.closed || passed || host?.expired === true;
+        const submitted = snapshot.submittedAt !== null;
+        commit({
+          survey: view.survey,
+          hash: view.hash ?? s.hash,
+          sheet: {
+            ...merged.sheet,
+            startedAt: merged.sheet.startedAt ?? snapshot.startedAt,
+            updatedAt: snapshot.updatedAt ?? merged.sheet.updatedAt,
+            finished: submitted,
+          },
+          started: s.started || snapshot.items.length > 0, // 部屋の作成時刻（startedAt）は、「答え始めた」ではない
+          room: {
+            ...room,
+            you: snapshot.you ?? room.you,
+            participants: snapshot.participants,
+            seen: merged.seen,
+            pending: merged.pending,
+            rev: snapshot.rev,
+          },
+          ...withLink({
+            reachable: true,
+            closed,
+            closeMessage: meta.closeMessage,
+            host: host
+              ? {
+                  deadline: host.deadline,
+                  submitted,
+                  expired: host.expired || (passed && meta.closeMessage === ''),
+                }
+              : (s.link?.host ?? null),
+          }),
+        });
+        show(get().link?.closed ? 'done' : 'intro');
+      },
+      receiveRoomSnapshot(snapshot) {
+        const s = get();
+        const room = s.room;
+        invariant(room, '共同回答でないのに、部屋の状態が届きました');
+        const merged = mergeRoomItems(s.survey, s.sheet, room, itemsOfSnapshot(s.survey, snapshot, room.seen));
+        commit({
+          ...(merged.sheet === s.sheet ? {} : { sheet: merged.sheet }),
+          room: {
+            ...room,
+            you: snapshot.you ?? room.you,
+            participants: snapshot.participants,
+            seen: merged.seen,
+            pending: merged.pending,
+            rev: Math.max(room.rev, snapshot.rev),
+          },
+          ...withLink({ host: hostWith({ submitted: snapshot.submittedAt !== null }) }),
+        });
+      },
+      receiveRoomChange(change) {
+        const s = get();
+        const room = s.room;
+        invariant(room, '共同回答でないのに、部屋の変更が届きました');
+        const merged = mergeRoomItems(s.survey, s.sheet, room, change.items);
+        commit({
+          ...(merged.sheet === s.sheet ? {} : { sheet: merged.sheet }),
+          room: {
+            ...room,
+            participants: change.participants,
+            seen: merged.seen,
+            pending: merged.pending,
+            rev: Math.max(room.rev, change.rev),
+          },
+        });
+      },
+      receiveRoomPresence(participants) {
+        const room = get().room;
+        invariant(room, '共同回答でないのに、参加者の知らせが届きました');
+        set({ room: { ...room, participants } });
+      },
+      receiveRoomSubmitted(submitted) {
+        const room = get().room;
+        invariant(room, '共同回答でないのに、提出の知らせが届きました');
+        commit(withLink({ host: hostWith({ submitted: true }) }));
+        if (room.you === null || submitted.byPid !== room.you)
+          set({ toast: toast(`${submitted.by || ANONYMOUS}さんが提出しました`) });
+      },
+      focusQuestion(qid, typing) {
+        const room = get().room;
+        if (!room || (room.focus === qid && room.typing === typing)) return;
+        set({ room: { ...room, focus: qid, typing } }); // 同じカードの中で動いても、持っている更新は、取り込まない（「反映する」を、押せるように）
+      },
+      blurQuestion(qid) {
+        const room = get().room;
+        if (!room || room.focus !== qid) return;
+        set({ room: { ...room, focus: null, typing: false } });
+        settleRoom();
+      },
+      acceptRemote(qid) {
+        const s = get();
+        const room = s.room;
+        const accepted = room ? acceptPending(s.sheet, room.pending, qid) : null;
+        if (!room || !accepted) return;
+        const unsent = new Set(room.unsent);
+        unsent.delete(qid); // 取り込んだら、自分の（まだ送っていない）変更は、捨てる
+        commit({ sheet: accepted.sheet, room: { ...room, pending: accepted.pending, unsent } });
+      },
+      settleOps(sent, ack) {
+        const s = get();
+        const room = s.room;
+        invariant(room, '共同回答でないのに、変更の結果が届きました');
+        const unsent = new Set(room.unsent);
+        const seen = { ...room.seen };
+        const pending = { ...room.pending };
+        for (const [qid, answer] of sent) {
+          if (!ack.settled.includes(qid)) continue;
+          if (s.sheet.answers[qid] === answer) unsent.delete(qid); // あとから直していなければ、送り終えた
+          seen[qid] = Math.max(seen[qid] ?? 0, ack.rev);
+          if ((pending[qid]?.rev ?? Infinity) <= ack.rev) delete pending[qid]; // 自分の変更が、あと：自分の勝ち
+        }
+        set({ room: { ...room, unsent, seen, pending, rev: Math.max(room.rev, ack.rev) } });
+        settleRoom();
+        commit(withLink({ reachable: true }));
+        set({ savedAt: now() });
       },
 
       notify(message, ms) {

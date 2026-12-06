@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { answersOf, fullAnswers } from '../support/answers';
 import { demoSurvey, type MutableSurvey, questionAt } from '../support/demo-survey';
-import { ADMIN_PASSWORD, ADMIN_USER } from '../support/host-fakes';
+import { ADMIN_PASSWORD, ADMIN_USER, OLD_WRANGLER } from '../support/host-fakes';
 import { PNG, PNG_URI } from '../support/images';
 import { at, type Run, type Workspace, workspace, writeJson } from './helpers';
 
@@ -317,6 +317,84 @@ describe('host deploy', () => {
     );
   });
 
+  describe('古い wrangler.jsonc（ROOM なし）', () => {
+    const ROOM_NOTE = '共同回答の部屋（Durable Object ROOM）の設定を';
+
+    async function oldProject(): Promise<{ root: string; file: string }> {
+      const { root, dir } = await initialized();
+      const file = path.join(dir, 'wrangler.jsonc');
+      fs.writeFileSync(file, OLD_WRANGLER);
+      ws.host.vars.OSHIETE_ADMINS = ADMINS;
+      return { root, file };
+    }
+
+    it('足りない設定を足す。利用者の項目・コメント・database_id は、そのまま。2 回目は、何も足さない', async () => {
+      const { root, file } = await oldProject();
+      const r = await run(root, ['host', 'deploy']);
+      expect(r.code).toBe(0);
+      expect((r.get('notes') as string[]).join('\n')).toContain(`${ROOM_NOTE}足しました`);
+      expect(r.get('warnings')).toEqual([]);
+      const text = fs.readFileSync(file, 'utf8');
+      expect(text).toContain('// 自分のメモ');
+      expect(text).toContain('// 利用者の項目');
+      expect(text).toContain('"vars": { "MINE": "keep" }');
+      expect(text).toContain('"database_id": "already-set"');
+      expect(text).toMatch(/"name": "ROOM",\s+"class_name": "RoomDurableObject"/);
+      expect(text).toMatch(/"tag": "v1",\s+"new_sqlite_classes": \[\s+"RoomDurableObject"/);
+      // D1 は、済み（database_id がある）ので、作らない
+      expect(ws.host.runner.calls.map((c) => c.args[2])).not.toContain('d1 create');
+
+      const again = await run(root, ['host', 'deploy']);
+      expect(fs.readFileSync(file, 'utf8')).toBe(text);
+      expect((again.get('notes') as string[]).join('\n')).not.toContain(ROOM_NOTE);
+    });
+
+    it('--dry-run は、足す予定を出すだけで、書かない', async () => {
+      const { root, file } = await oldProject();
+      const r = await run(root, ['host', 'deploy', '--dry-run']);
+      expect(r.code).toBe(0);
+      expect((r.get('notes') as string[]).join('\n')).toContain(`${ROOM_NOTE}足す予定です`);
+      expect(fs.readFileSync(file, 'utf8')).toBe(OLD_WRANGLER);
+    });
+
+    it('利用者が自分の durable_objects・migrations を持つときは、足して、コメントが消えると警告する', async () => {
+      const { root, file } = await oldProject();
+      fs.writeFileSync(
+        file,
+        `// メモ
+{
+  "name": "my-proj",
+  "durable_objects": { "bindings": [{ "name": "MINE", "class_name": "Mine" }] },
+  "migrations": [{ "tag": "v1", "new_classes": ["Mine"] }],
+  "d1_databases": [{ "binding": "DB", "database_name": "my-proj-db", "database_id": "already-set" }]
+}
+`,
+      );
+      const r = await run(root, ['host', 'deploy']);
+      expect(r.code).toBe(0);
+      expect((r.get('warnings') as string[]).join('\n')).toContain('コメントが消えました');
+      const config = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+        durable_objects: { bindings: { name: string }[] };
+        migrations: { tag: string }[];
+      };
+      expect(config.durable_objects.bindings.map((b) => b.name)).toEqual(['MINE', 'ROOM']);
+      expect(config.migrations.map((m) => m.tag)).toEqual(['v1', 'room-2']);
+    });
+
+    it('init --force も、残した wrangler.jsonc に足す（利用者の項目は、そのまま）', async () => {
+      const { root, file } = await oldProject();
+      const r = await run(root, ['host', 'init', '--force']);
+      expect(r.code).toBe(0);
+      expect((r.get('notes') as string[]).join('\n')).toContain(`${ROOM_NOTE}足しました`);
+      const text = fs.readFileSync(file, 'utf8');
+      expect(text).toContain('"MINE": "keep"');
+      expect(text).toContain('RoomDurableObject');
+      const again = await run(root, ['host', 'init', '--force']);
+      expect(again.get('notes')).toEqual([]);
+      expect(fs.readFileSync(file, 'utf8')).toBe(text);
+    });
+  });
+
   it('URL を読み取れなかったときは、警告を出す（デプロイは、成功）', async () => {
     const { root } = await initialized();
     ws.host.vars.OSHIETE_ADMINS = ADMINS;
@@ -461,12 +539,13 @@ describe('host publish', () => {
     expect(share.code).toBe(1);
   });
 
-  it('collaborate は、公開できるが、まだ使えないと、警告する', async () => {
+  it('collaborate も、配布と同じ出力（警告は出さない）', async () => {
     const root = project();
     const file = writeJson(path.join(root, 'survey.json'), demoSurvey());
     const r = await run(root, ['host', 'publish', file, '--share', 'collaborate']);
     expect(r.code).toBe(0);
-    expect((r.get('warnings') as string[]).join('\n')).toContain('共同回答');
+    expect(r.json).toMatchObject({ ok: true, share: 'collaborate', created: true, warnings: [] });
+    expect(lastBody().share).toBe('collaborate');
   });
 });
 

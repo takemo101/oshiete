@@ -15,12 +15,26 @@ import type { AnswersDoc } from '../../src/shared';
 export const ADMIN_USER = 'admin';
 export const ADMIN_PASSWORD = 'correct horse battery staple';
 
+/** ROOM を持たない、古い版の wrangler.jsonc（利用者の項目・コメントつき） */
+export const OLD_WRANGLER = `// 自分のメモ
+{
+  "name": "my-proj",
+  "main": "worker.js",
+  "vars": { "MINE": "keep" }, // 利用者の項目
+  "d1_databases": [
+    { "binding": "DB", "database_name": "my-proj-db", "database_id": "already-set" },
+  ],
+}
+`;
+
 export const WRANGLER_TEMPLATE = `// Oshiete host
 {
   "name": "__WORKER_NAME__",
   "main": "worker.js",
   "compatibility_date": "2026-01-01",
   "assets": { "directory": "public", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "RoomDurableObject" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDurableObject"] }],
   "d1_databases": [
     { "binding": "DB", "database_name": "__WORKER_NAME__-db", "database_id": "" },
   ],

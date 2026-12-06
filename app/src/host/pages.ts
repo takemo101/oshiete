@@ -1,4 +1,4 @@
-// サーバーが直接出す、簡素な HTML：入口・パスワードの入力画面・「まだ使えません」。画面のバンドルは、読まない（スクリプトなし）。
+// サーバーが直接出す、簡素な HTML：入口・パスワードの入力画面。画面のバンドルは、読まない（スクリプトなし）。
 import { escapeHtml } from '../shared';
 
 const STYLE = `body{font:16px/1.7 system-ui,sans-serif;margin:0;padding:2rem 1rem;background:#f8fafc;color:#0f172a}
@@ -38,9 +38,6 @@ export const rootPage = (): string =>
 
 export const notFoundPage = (): string =>
   page('見つかりません', '<h1>見つかりません</h1>\n<p>このページは、ありません。</p>');
-
-export const unavailablePage = (title: string, message: string): string =>
-  page(title, `<h1>${escapeHtml(title)}</h1>\n<p>${escapeHtml(message)}</p>`);
 
 export type GateNotice = 'wrong' | 'throttled';
 

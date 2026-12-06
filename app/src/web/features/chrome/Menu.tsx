@@ -1,7 +1,7 @@
 // ヘッダの「メニュー」：書き出し・読み込み・回答の確認・最初からやり直す。外側のクリック・Esc で閉じる。
 import { useEffect, useRef, useState } from 'react';
 import { useApp, useAppStore } from '../../store/context';
-import { editable, isAi } from '../../store/derive';
+import { editable, isAi, isCollaborative } from '../../store/derive';
 import { usePickAnswersFile } from '../export/import-file';
 import { confirmReset } from '../screens/confirm-reset';
 import { MoreIcon } from './icons';
@@ -11,6 +11,7 @@ export function Menu() {
   const screen = useApp((s) => s.screen);
   const ai = useApp(isAi);
   const canEdit = useApp(editable);
+  const collaborative = useApp(isCollaborative); // 共同回答は、1 つの回答を、みんなで持つ：読み込み・やり直しは、出さない
   const pickFile = usePickAnswersFile();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -72,12 +73,12 @@ export function Menu() {
       </button>
       <div className="menu" role="menu" hidden={!open} ref={menu}>
         {item('途中保存して書き出す', () => store.getState().openExport())}
-        {canEdit ? item('ファイルから読み込む', pickFile) : null}
+        {canEdit && !collaborative ? item('ファイルから読み込む', pickFile) : null}
         {ai ? item('AI からのメッセージ', () => store.getState().openConversation()) : null}
         {item('回答の確認', () => {
           if (screen !== 'review') store.getState().goToReview();
         })}
-        {canEdit ? (
+        {canEdit && !collaborative ? (
           <>
             <hr />
             {item('最初からやり直す', () => void confirmReset(store), 'danger')}

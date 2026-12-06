@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { AnswerSheet } from '../answers';
 import { asSurveyHash, parseOptionId, parseSurveyId, toPercent } from '../ids';
 import { invariant } from '../result';
-import { PUBLISH_STATUSES, parsePid, SHARES } from './ids';
+import { PUBLISH_STATUSES, parseStoredPid, SHARES } from './ids';
 import type { StoredResponse, StoredSurvey } from './types';
 
 export interface SurveyRow {
@@ -165,7 +165,7 @@ export function responseFromRow(row: unknown): StoredResponse {
   const r = ResponseRowSchema.safeParse(row);
   invariant(r.success, '保存された回答の行が、読めません');
   const surveyId = parseSurveyId(r.data.survey_id);
-  const pid = parsePid(r.data.pid);
+  const pid = parseStoredPid(r.data.pid);
   invariant(surveyId.ok && pid.ok, '保存された回答の id が、正しくありません');
   return {
     surveyId: surveyId.value,

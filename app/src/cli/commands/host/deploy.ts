@@ -10,7 +10,7 @@ import { type Admins, parseAdmins } from './admins';
 import { readHostConfig, updateHostConfig } from './config';
 import type { ProcessOutcome } from './env';
 import { DEFAULT_DIR } from './init';
-import { readWranglerConfig, setDatabaseId } from './wrangler-config';
+import { ensureRoomSetup, readWranglerConfig, setDatabaseId } from './wrangler-config';
 
 const WRANGLER = ['--yes', 'wrangler'] as const;
 const ADMINS_SECRET = 'OSHIETE_ADMINS';
@@ -66,7 +66,19 @@ export async function deploy(args: Args, ctx: CliContext): Promise<Output> {
     return failure([`${dirName}/wrangler.jsonc がありません。先に oshiete host init を実行してください`]);
   const configText = readInputText(configFile, `${dirName}/wrangler.jsonc`);
   if (!configText.ok) return failure(configText.errors);
-  const wrangler = readWranglerConfig(configText.value, `${dirName}/wrangler.jsonc`);
+  // 共同回答の部屋（ROOM）の設定が、古い wrangler.jsonc に無ければ足す（無いと、Worker が、すべての要求に 503 を返す）
+  const room = ensureRoomSetup(configText.value, `${dirName}/wrangler.jsonc`);
+  if (!room.ok) return failure(room.errors);
+  const notes: string[] = [];
+  const warnings: string[] = [];
+  if (room.value.added.length > 0) {
+    notes.push(
+      `wrangler.jsonc に、共同回答の部屋（Durable Object ROOM）の設定を${args.flags.dryRun ? '足す予定です' : '足しました'}: ${room.value.added.join('、')}`,
+    );
+    if (room.value.commentsLost) warnings.push('wrangler.jsonc を組み直したので、コメントが消えました');
+    if (!args.flags.dryRun) writeOutputFile(configFile, room.value.text);
+  }
+  const wrangler = readWranglerConfig(room.value.text, `${dirName}/wrangler.jsonc`);
   if (!wrangler.ok) return failure(wrangler.errors);
   const host = readHostConfig(root);
   if (!host.ok) return failure(host.errors);
@@ -118,7 +130,9 @@ export async function deploy(args: Args, ctx: CliContext): Promise<Output> {
       dryRun: true,
       cwd: dir,
       commands: steps.map(show),
+      warnings,
       notes: [
+        ...notes,
         ...(admins.value ? [] : [`${ADMINS_SECRET} は、設定済みなので、変えません`]),
         ...(sessionSecret === undefined ? [`${SESSION_SECRET} は、設定済みなので、変えません`] : []),
       ],
@@ -152,7 +166,6 @@ export async function deploy(args: Args, ctx: CliContext): Promise<Output> {
   }
 
   const found = WORKERS_URL.exec(deployOutput)?.[0];
-  const warnings: string[] = [];
   if (found) {
     const saved = updateHostConfig(root, { url: found });
     if (!saved.ok) return failure(saved.errors, { done });
@@ -160,7 +173,7 @@ export async function deploy(args: Args, ctx: CliContext): Promise<Output> {
     warnings.push(
       'デプロイの出力から、URL を読み取れませんでした。Cloudflare の画面で URL を確かめ、--url <URL> で指定してください（.oshiete/host.json の url にも書けます）',
     );
-  return { ok: true, dir, url: found, databaseId, done, warnings };
+  return { ok: true, dir, url: found, databaseId, done, notes, warnings };
 }
 
 interface RecordContext {

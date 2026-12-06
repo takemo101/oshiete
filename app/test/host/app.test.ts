@@ -641,15 +641,29 @@ describe('公開の状態：公開中・参照のみ・閲覧禁止', () => {
     expect((await put()).status).toBe(200);
   });
 
-  it('共同回答（フェーズ 2）：公開できる。回答者の画面は「まだ使えません」。API は 501', async () => {
+  it('共同回答：回答者の画面は同じ（live.share が collaborate）。配布用の state は 404。配布では room が 404', async () => {
     const h = makeHarness();
     const { password } = await publish(h, survey(), { share: 'collaborate' });
     const jar = await enter(h, 'ops', String(password));
     const page = await h.call('/s/ops', { cookie: jar.header() });
-    expect(page.status).toBe(501);
-    expect(await page.text()).toContain('共同回答は、まだ使えません');
-    const api = await h.call('/api/s/ops/state', { cookie: jar.header() });
-    expect(api.status).toBe(501);
+    expect(page.status).toBe(200);
+    expect(jsonScript(await page.text(), 'oshiete-live')).toMatchObject({
+      api: '/api/s/ops',
+      mode: 'host',
+      share: 'collaborate',
+    });
+    expect((await h.call('/api/s/ops/state', { cookie: jar.header() })).status).toBe(404);
+    expect(
+      (await h.call('/api/s/ops/state', { method: 'PUT', cookie: jar.header(), json: stateBody(someAnswers()) }))
+        .status,
+    ).toBe(404);
+
+    const other = makeHarness();
+    const { password: pw } = await publish(other, { ...survey(), id: 'dist' });
+    const jar2 = await enter(other, 'dist', String(pw));
+    expect((await other.call('/api/s/dist/room', { cookie: jar2.header() })).status).toBe(404);
+    expect((await other.call('/api/s/dist/room/events', { cookie: jar2.header() })).status).toBe(404);
+    expect((await other.call('/api/s/dist/room/ops', { cookie: jar2.header(), json: { ops: [] } })).status).toBe(404);
   });
 });
 

@@ -3,7 +3,7 @@ import type { OptionTally, QuestionAggregate } from '../api';
 import type { AdminContext } from '../context';
 import { formatNumber } from '../datetime';
 import { el, on } from '../element';
-import { answerStatusLabel } from '../labels';
+import { answerStatusLabel, isCollaborative } from '../labels';
 import { barRow, heatTable, histogram } from '../parts/charts';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
@@ -148,12 +148,7 @@ function quotes(title: string, items: readonly Quote[]): HTMLElement | undefined
       'li',
       i < INITIAL_TEXTS ? { class: 'quote' } : { class: 'quote', hidden: true },
       el('p', { class: 'quote-text' }, q.text),
-      el(
-        'p',
-        { class: 'quote-by' },
-        q.tag !== '' && el('span', { class: 'tag' }, q.tag),
-        el('span', {}, `回答者 ${q.who}`),
-      ),
+      el('p', { class: 'quote-by' }, q.tag !== '' && el('span', { class: 'tag' }, q.tag), el('span', {}, q.who)),
     ),
   );
   const rest = items.length - INITIAL_TEXTS;
@@ -177,7 +172,9 @@ function passes(q: QuestionAggregate): [string, number][] {
   return Object.entries(q.statuses).filter(([status, count]) => status !== 'answered' && count > 0);
 }
 
-export function renderQuestion(q: QuestionAggregate, index: number): HTMLElement {
+/** `collaborative`：共同回答（回答は 1 件。「何人が」ではなく、「共同回答に」書かれたか） */
+export function renderQuestion(q: QuestionAggregate, index: number, collaborative = false): HTMLElement {
+  const by = (respondent: string): string => (collaborative ? '共同回答' : `回答者 ${respondent}`);
   const empty = q.n === 0 && q.texts.length === 0 && q.notes.length === 0 && q.pins.length === 0;
   const root = el(
     'section',
@@ -191,7 +188,13 @@ export function renderQuestion(q: QuestionAggregate, index: number): HTMLElement
         el('span', { class: 'qnum num', 'aria-hidden': 'true' }, String(index + 1)),
         q.question,
       ),
-      el('p', { class: 'qcount' }, el('strong', { class: 'num' }, formatNumber(q.n)), el('span', {}, ' 人が回答')),
+      el(
+        'p',
+        { class: 'qcount' },
+        ...(collaborative
+          ? [el('span', {}, q.n > 0 ? '回答あり' : '未回答')]
+          : [el('strong', { class: 'num' }, formatNumber(q.n)), el('span', {}, ' 人が回答')]),
+      ),
     ),
   );
   const others = passes(q);
@@ -218,16 +221,16 @@ export function renderQuestion(q: QuestionAggregate, index: number): HTMLElement
     q.values.length > 0 ? el('ul', { class: 'chips' }, ...q.values.map((v) => el('li', {}, v))) : undefined,
     quotes(
       '回答（自由記述）',
-      q.texts.map((t) => ({ who: t.respondent, tag: KIND_LABEL[t.kind], text: t.text })),
+      q.texts.map((t) => ({ who: by(t.respondent), tag: KIND_LABEL[t.kind], text: t.text })),
     ),
     quotes(
       '案ごとの意見',
-      q.notes.map((x) => ({ who: x.respondent, tag: x.optionLabel, text: x.text })),
+      q.notes.map((x) => ({ who: by(x.respondent), tag: x.optionLabel, text: x.text })),
     ),
     quotes(
       'ピン',
       q.pins.map((x) => ({
-        who: x.respondent,
+        who: by(x.respondent),
         tag: [x.optionLabel, x.where].filter((s) => s !== '').join('・'),
         text: x.text,
       })),
@@ -238,13 +241,13 @@ export function renderQuestion(q: QuestionAggregate, index: number): HTMLElement
 }
 
 /** 節ごとに見出しを挟んで、質問のカードを並べる */
-function questionList(questions: readonly QuestionAggregate[]): HTMLElement {
+function questionList(questions: readonly QuestionAggregate[], collaborative: boolean): HTMLElement {
   const out: HTMLElement[] = [];
   let section: string | undefined;
   questions.forEach((q, i) => {
     if (q.section !== undefined && q.section !== section) out.push(el('p', { class: 'section-title' }, q.section));
     section = q.section;
-    out.push(renderQuestion(q, i));
+    out.push(renderQuestion(q, i, collaborative));
   });
   return el('div', { class: 'stack' }, ...out);
 }
@@ -254,18 +257,14 @@ export async function mountAggregate(host: HTMLElement, ctx: AdminContext, id: s
   const retry = (): void => void mountAggregate(host, ctx, id);
   const [list, aggregate] = await Promise.all([ctx.client.listSurveys(), ctx.client.aggregate(id)]);
   if (!list.ok) return host.replaceChildren(failurePanel(firstFailure(list.errors), retry));
-  const header = surveyHeader(
-    id,
-    list.value.find((s) => s.id === id),
-    'aggregate',
-    ctx,
-  );
+  const summary = list.value.find((s) => s.id === id);
+  const header = surveyHeader(id, summary, 'aggregate', ctx);
   if (!aggregate.ok) return host.replaceChildren(header, failurePanel(firstFailure(aggregate.errors), retry));
   const { questions } = aggregate.value;
   host.replaceChildren(
     header,
     questions.length === 0
       ? emptyState('集計する質問がありません', 'このアンケートには、集計できる質問がありません。')
-      : questionList(questions),
+      : questionList(questions, summary !== undefined && isCollaborative(summary)),
   );
 }

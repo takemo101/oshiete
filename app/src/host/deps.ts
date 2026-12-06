@@ -1,5 +1,5 @@
 // ホスト型のアプリが使うもの（ポートと、組み立ての材料）。Workers でも Node でも、同じアプリに、これを渡す。
-import type { Clock, HostRepository, RandomSource } from '../shared';
+import type { Clock, HostRepository, RandomSource, RoomPort } from '../shared';
 
 /** 静的アセット（画面・管理画面・mermaid）。Workers は `ASSETS` バインディング、Node はファイル。ないときは undefined */
 export interface HostAssets {
@@ -16,6 +16,8 @@ export interface HostSecrets {
 
 export interface HostDeps {
   readonly repo: HostRepository;
+  /** 共同回答（`share:"collaborate"`）の部屋。Workers は Durable Object、Node は、インメモリ */
+  readonly rooms: RoomPort;
   readonly clock: Clock;
   readonly random: RandomSource;
   readonly assets: HostAssets;

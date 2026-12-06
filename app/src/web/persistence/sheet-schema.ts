@@ -13,7 +13,7 @@ const optionId = z.pipe(
   }),
 );
 
-const pin = z.object({
+export const pin = z.object({
   opt: optionId,
   block: z.int().check(z.gte(0)),
   x: z.pipe(z.number(), z.transform(toPercent)),
@@ -21,7 +21,7 @@ const pin = z.object({
   text: z.string(),
 });
 
-const answerValue = z.union([
+export const answerValue = z.union([
   z.string(),
   z.number(),
   z.array(z.string()),

@@ -21,6 +21,7 @@ import {
   closeSurvey,
   createPassSigner,
   describeHostError,
+  effectiveStatus,
   type HostCore,
   type HostError,
   hideSurvey,
@@ -34,6 +35,9 @@ import {
   type Pass,
   type Pid,
   parseAdmins,
+  parseFocusBody,
+  parseOpsBody,
+  parseSubmitBody,
   parseSurveyId,
   passCookieName,
   publishState,
@@ -42,16 +46,19 @@ import {
   removeSurvey,
   renderHtml,
   reopenSurvey,
+  respondentMeta,
   respondentState,
+  ridOf,
   type StoredSurvey,
   type SurveyId,
   saveResponse,
+  stripForCustomer,
   throttleKey,
   unlockSurvey,
 } from '../shared';
 import { HttpError, LIMITS, readJson, readText } from './body';
 import type { HostDeps } from './deps';
-import { type GateNotice, gatePage, notFoundPage, rootPage, unavailablePage } from './pages';
+import { type GateNotice, gatePage, notFoundPage, rootPage } from './pages';
 
 /** 回答の画面の CSP。画面は、1 つの HTML にスクリプトを埋めてある（`'unsafe-inline'`）。通信は、同じオリジンだけ */
 const PAGE_CSP = [
@@ -80,7 +87,7 @@ const ADMIN_CSP = [
 const PLAIN_CSP =
   "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-type FailStatus = 400 | 401 | 403 | 404 | 409 | 413 | 429 | 501;
+type FailStatus = 400 | 401 | 403 | 404 | 409 | 413 | 429;
 
 function statusOf(e: HostError): FailStatus {
   switch (e.kind) {
@@ -100,8 +107,6 @@ function statusOf(e: HostError): FailStatus {
       return 413;
     case 'throttled':
       return 429;
-    case 'collaborate-unavailable':
-      return 501;
   }
 }
 
@@ -266,11 +271,6 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
       // パスワードなし：URL を知っていれば入れる。匿名の ID だけを、クッキーで渡す
       await issuePass(c, survey, newPid(deps.random));
     }
-    if (survey.share === 'collaborate') {
-      return c.html(unavailablePage(survey.title, '共同回答は、まだ使えません'), 501, {
-        'content-security-policy': PLAIN_CSP,
-      });
-    }
     const template = await deps.assets.get('app.html');
     invariant(template?.ok, '画面（app.html）の静的アセットがありません');
     const text = await template.text();
@@ -328,11 +328,21 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     if (pass === undefined || pass.pv !== survey.passwordVersion) {
       return c.json({ ok: false, error: '認証が必要です（パスワードを入力してください）' }, 401);
     }
-    if (survey.share === 'collaborate') return failJson(c, { kind: 'collaborate-unavailable' });
     c.set('survey', survey);
     c.set('pid', pass.pid);
     await next();
   });
+
+  /** 共有のしかたの違う経路は、存在しない（配布は `state`、共同回答は `room`） */
+  const onlyFor =
+    (share: StoredSurvey['share']): MiddlewareHandler<AppEnv> =>
+    async (c, next) => {
+      if (c.get('survey').share !== share) return notFoundJson(c);
+      await next();
+    };
+  app.use('/api/s/:id/state', onlyFor('distribute'));
+  app.use('/api/s/:id/room', onlyFor('collaborate'));
+  app.use('/api/s/:id/room/*', onlyFor('collaborate'));
 
   app.get('/api/s/:id/state', async (c) => c.json(await respondentState(core, c.get('survey'), c.get('pid'))));
 
@@ -343,13 +353,78 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     return saved.ok ? c.json({ ok: true, updatedAt: saved.value.updatedAt }) : failJson(c, first(saved.errors));
   });
 
+  /** 参照のみ・期限切れなら、書けない（これまでと同じ 409） */
+  const closedJson = (c: Context<AppEnv>): Response | undefined =>
+    effectiveStatus(c.get('survey'), deps.clock.now()) === 'open' ? undefined : failJson(c, { kind: 'closed' });
+  const invalidJson = (c: Context, issues: readonly { path: string; message: string }[]): Response =>
+    failJson(c, { kind: 'invalid-input', issues });
+
   app.post('/api/s/:id/submit', async (c) => {
-    const saved = await saveResponse(core, c.get('survey'), c.get('pid'), await readJson(c, LIMITS.respondent), {
+    const survey = c.get('survey');
+    if (survey.share === 'collaborate') {
+      const closed = closedJson(c);
+      if (closed !== undefined) return closed;
+      const name = parseSubmitBody(await readJson(c, LIMITS.room, false));
+      if (!name.ok) return invalidJson(c, name.errors);
+      const submitted = await deps.rooms.submit(survey.id, { pid: c.get('pid'), name: name.value });
+      if (!submitted.ok) return failJson(c, first(submitted.errors));
+      return c.json({ ok: true, updatedAt: submitted.value.updatedAt, submittedAt: submitted.value.submittedAt });
+    }
+    const saved = await saveResponse(core, survey, c.get('pid'), await readJson(c, LIMITS.respondent), {
       submit: true,
     });
     return saved.ok
       ? c.json({ ok: true, updatedAt: saved.value.updatedAt, submittedAt: saved.value.submittedAt })
       : failJson(c, first(saved.errors));
+  });
+
+  /* ---------- 回答者：共同回答の部屋（1 つの回答を、全員で編集する） ---------- */
+  app.get('/api/s/:id/room', async (c) => {
+    const survey = c.get('survey');
+    const room = await deps.rooms.snapshot(survey.id);
+    return c.json({
+      survey: stripForCustomer(survey.definition),
+      hash: survey.hash,
+      room,
+      you: ridOf(c.get('pid')),
+      meta: respondentMeta(survey, deps.clock.now(), room.submittedAt),
+    });
+  });
+
+  app.post('/api/s/:id/room/ops', async (c) => {
+    const closed = closedJson(c);
+    if (closed !== undefined) return closed;
+    const body = parseOpsBody(await readJson(c, LIMITS.room));
+    if (!body.ok) return invalidJson(c, body.errors);
+    const { name, ops, focus } = body.value;
+    const applied = await deps.rooms.apply(c.get('survey').id, { pid: c.get('pid'), name }, ops, focus);
+    if (!applied.ok) return failJson(c, first(applied.errors));
+    return c.json({ ok: true, ...applied.value });
+  });
+
+  app.post('/api/s/:id/room/focus', async (c) => {
+    const closed = closedJson(c);
+    if (closed !== undefined) return closed;
+    const body = parseFocusBody(await readJson(c, LIMITS.room));
+    if (!body.ok) return invalidJson(c, body.errors);
+    await deps.rooms.focus(c.get('survey').id, { pid: c.get('pid'), name: body.value.name }, body.value.qid);
+    return c.body(null, 204);
+  });
+
+  // SSE。参照のみのときも、つながる（`snapshot` のあとに `closed` が来て、終わる）
+  app.get('/api/s/:id/room/events', async (c) => {
+    const stream = await deps.rooms.events(c.get('survey').id, {
+      lastEventId: lastEventIdOf(c.req.header('last-event-id')),
+      you: ridOf(c.get('pid')),
+    });
+    return new Response(stream, {
+      headers: {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-store',
+        // リバースプロキシに、ためさせない
+        'x-accel-buffering': 'no',
+      },
+    });
   });
 
   /* ---------- 管理者 ---------- */
@@ -384,6 +459,7 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
       });
       if (!published.ok) return failJson(c, first(published.errors));
       const { survey, created, password } = published.value;
+      if (survey.share === 'collaborate') await deps.rooms.surveyChanged(id);
       return c.json({
         ok: true,
         url: `${new URL(c.req.url).origin}/s/${id}`,
@@ -409,36 +485,45 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     '/api/admin/surveys/:id/close',
     withId(async (c, id) => {
       const r = await closeSurvey(core, id, await readJson(c, LIMITS.unlock, false));
-      return r.ok ? stateJson(c, r.value) : failJson(c, first(r.errors));
+      if (!r.ok) return failJson(c, first(r.errors));
+      if (r.value.share === 'collaborate') await deps.rooms.surveyChanged(id);
+      return stateJson(c, r.value);
     }),
   );
   app.post(
     '/api/admin/surveys/:id/hide',
     withId(async (c, id) => {
       const r = await hideSurvey(core, id);
-      return r.ok ? stateJson(c, r.value) : failJson(c, first(r.errors));
+      if (!r.ok) return failJson(c, first(r.errors));
+      if (r.value.share === 'collaborate') await deps.rooms.surveyChanged(id);
+      return stateJson(c, r.value);
     }),
   );
   app.post(
     '/api/admin/surveys/:id/open',
     withId(async (c, id) => {
       const r = await reopenSurvey(core, id, await readJson(c, LIMITS.unlock, false));
-      return r.ok ? stateJson(c, r.value) : failJson(c, first(r.errors));
+      if (!r.ok) return failJson(c, first(r.errors));
+      if (r.value.share === 'collaborate') await deps.rooms.surveyChanged(id);
+      return stateJson(c, r.value);
     }),
   );
 
   app.delete(
     '/api/admin/surveys/:id',
     withId(async (c, id) => {
+      const share = (await deps.repo.getSurvey(id))?.share;
       const r = await removeSurvey(core, id, c.req.query('confirm'));
-      return r.ok ? c.json({ ok: true }) : failJson(c, first(r.errors));
+      if (!r.ok) return failJson(c, first(r.errors));
+      if (share === 'collaborate') await deps.rooms.surveyChanged(id);
+      return c.json({ ok: true });
     }),
   );
 
   app.get(
     '/api/admin/surveys/:id/responses',
     withId(async (c, id) => {
-      const r = await adminResponses(core, id);
+      const r = await adminResponses(core, deps.rooms, id);
       return r.ok ? c.json(r.value) : failJson(c, first(r.errors));
     }),
   );
@@ -471,6 +556,11 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
   );
 
   return app;
+}
+
+/** `Last-Event-ID`（最後に受けた rev）。形が違えば、ないものとして扱う（`snapshot` から始まる） */
+function lastEventIdOf(header: string | undefined): number | undefined {
+  return header !== undefined && /^\d{1,15}$/.test(header) ? Number(header) : undefined;
 }
 
 function first(errors: readonly HostError[]): HostError {

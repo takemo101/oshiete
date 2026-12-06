@@ -1,5 +1,5 @@
 // ホスト型を Node で動かす（`oshiete host dev`・テスト）：同じ Hono のアプリ（host/app.ts）を、127.0.0.1 で待ち受ける。
-// 保存は、ファイル（`FileHostRepository`）。静的アセット（app.html・admin.html・admin.js・mermaid.min.js）は、`publicDir` から読む。
+// 保存は、ファイル（`FileHostRepository`）。共同回答の部屋は、メモリ（shared のインメモリの部屋。Workers の Durable Object と、同じ規則）。静的アセット（app.html・admin.html・admin.js・mermaid.min.js）は、`publicDir` から読む。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import { createHostApp } from '../host/app';
 import type { HostAssets } from '../host/deps';
-import { webRandom } from '../shared';
+import { InMemoryRoomPort, webRandom } from '../shared';
 import { errnoOf, readJsonFile, writeFileAtomic } from './files';
 import { FileHostRepository } from './host-file-repository';
 
@@ -67,9 +67,13 @@ function remoteAddressOf(env: unknown): string {
 
 export async function startHostDev(opts: HostDevOptions): Promise<RunningHostDev> {
   fs.mkdirSync(opts.dir, { recursive: true });
+  const repo = new FileHostRepository(opts.dir);
+  const clock = { now: () => new Date().toISOString() };
   const app = createHostApp({
-    repo: new FileHostRepository(opts.dir),
-    clock: { now: () => new Date().toISOString() },
+    repo,
+    // 共同回答の部屋は、メモリだけ（再起動で消える。回答は、`repo` に書き写してあるので、残る）
+    rooms: new InMemoryRoomPort({ repo, clock }),
+    clock,
     random: webRandom,
     assets: fileAssets(opts.publicDir),
     secrets: { admins: opts.admins, sessionSecret: sessionSecretOf(opts) },
