@@ -5,7 +5,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import { invalidOf, isAnswerable, problemOf, type Question, statusOf } from '../../../shared';
 import { Md } from '../../markdown/Md';
 import { useApp, useAppStore } from '../../store/context';
-import { isCommentOpen } from '../../store/derive';
+import { isCollaborative, isCommentOpen } from '../../store/derive';
+import { EditingChip } from '../room/EditingChip';
+import { RemoteNote } from '../room/RemoteNote';
+import { useRoomFocus } from '../room/use-room-focus';
 import { useLiveContext } from '../session/live-context';
 import { cardIdOf, titleIdOf } from './anchors';
 import { QuestionView } from './registry';
@@ -70,6 +73,8 @@ export function QuestionCard({ question }: { readonly question: Question }) {
   const error = useApp((s) => s.errors[question.id]);
   const commentsEnabled = useApp((s) => s.survey.comments);
   const live = useLiveContext();
+  const collaborative = useApp(isCollaborative);
+  const roomFocus = useRoomFocus(question.id);
 
   const actions = useMemo<AnswerActions>(
     () => ({
@@ -95,7 +100,14 @@ export function QuestionCard({ question }: { readonly question: Question }) {
     .filter(Boolean)
     .join(' ');
   return (
-    <section className={cls} id={cardIdOf(question.id)} data-qid={question.id} aria-labelledby={titleId}>
+    <section
+      className={cls}
+      id={cardIdOf(question.id)}
+      data-qid={question.id}
+      aria-labelledby={titleId}
+      onFocus={roomFocus.onFocus}
+      onBlur={roomFocus.onBlur}
+    >
       <div className="q-head">
         <span className="q-no" aria-hidden="true">
           {number === null ? '' : `Q${number}`}
@@ -107,9 +119,11 @@ export function QuestionCard({ question }: { readonly question: Question }) {
             <span className="sr-only">必須</span>
           </span>
         ) : null}
+        {collaborative ? <EditingChip qid={question.id} /> : null}
       </div>
       {question.description ? <Md src={question.description} className="q-desc" /> : null}
       <div className="q-body">{view}</div>
+      {collaborative ? <RemoteNote qid={question.id} /> : null}
       {partial ? (
         <p className="q-partial" role="status">
           {partial}

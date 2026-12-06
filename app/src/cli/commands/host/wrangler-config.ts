@@ -60,3 +60,90 @@ export function setDatabaseId(text: string, id: string): Result<string, string> 
   if (!DATABASE_ID.test(text)) return fail('wrangler.jsonc に "database_id" の行がありません。手で書き足してください');
   return ok(text.replace(DATABASE_ID, (_m, head: string) => `${head}${JSON.stringify(id)}`));
 }
+
+const ROOM_CLASS = 'RoomDurableObject';
+const ROOM_BINDING = { name: 'ROOM', class_name: ROOM_CLASS } as const;
+
+export interface RoomSetup {
+  readonly text: string;
+  /** 足したもの（なければ、空：何も変えていない） */
+  readonly added: readonly string[];
+  /** コメントを、失った（JSON を組み直したため） */
+  readonly commentsLost: boolean;
+}
+
+const asRecord = (v: unknown): Record<string, unknown> | undefined =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v)) : undefined;
+const asArray = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : []);
+
+/** 最初の `{`（コメント・文字列の外）の次の位置 */
+function afterRootBrace(text: string): number {
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (ch === '{') return i + 1;
+    if (ch === '/' && next === '/') while (i < text.length && text[i] !== '\n') i++;
+    else if (ch === '/' && next === '*')
+      i = text.indexOf('*/', i + 2) < 0 ? text.length : text.indexOf('*/', i + 2) + 2;
+    else i++;
+  }
+  return -1;
+}
+
+const hasRoomBinding = (root: Record<string, unknown>): boolean =>
+  asArray(asRecord(root.durable_objects)?.bindings).some((b) => asRecord(b)?.name === ROOM_BINDING.name);
+
+const hasRoomMigration = (root: Record<string, unknown>): boolean =>
+  asArray(root.migrations).some((m) =>
+    [...asArray(asRecord(m)?.new_sqlite_classes), ...asArray(asRecord(m)?.new_classes)].includes(ROOM_CLASS),
+  );
+
+/**
+ * 共同回答の部屋（Durable Object `ROOM`）の設定が、足りなければ足す（冪等：あれば、何も変えない）。
+ * `durable_objects`・`migrations` が、どちらも無い（または、片方だけ無い）ふつうの場合は、先頭に書き足す（コメント・利用者の項目は、そのまま）。
+ * 利用者が、すでに自分の `durable_objects`・`migrations` を持っているときは、JSON を組み直して足す（コメントは、消える）。
+ */
+export function ensureRoomSetup(text: string, file: string): Result<RoomSetup, string> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stripJsonc(text));
+  } catch (e) {
+    return fail(`${file} を読めません: ${e instanceof Error ? e.message : e}`);
+  }
+  const root = asRecord(raw);
+  if (!root) return fail(`${file} が、オブジェクトではありません`);
+  const needBinding = !hasRoomBinding(root);
+  const needMigration = !hasRoomMigration(root);
+  if (!needBinding && !needMigration) return ok({ text, added: [], commentsLost: false });
+
+  const added = [
+    ...(needBinding ? ['durable_objects.bindings（ROOM）'] : []),
+    ...(needMigration ? ['migrations（RoomDurableObject）'] : []),
+  ];
+  const tag = asArray(root.migrations).some((m) => asRecord(m)?.tag === 'v1') ? `room-${added.length}` : 'v1';
+  const migration = { tag, new_sqlite_classes: [ROOM_CLASS] };
+  const simple =
+    (!needBinding || root.durable_objects === undefined) && (!needMigration || root.migrations === undefined);
+  const head = afterRootBrace(text);
+  if (simple && head >= 0) {
+    const block = (key: string, value: unknown): string =>
+      `  ${JSON.stringify(key)}: ${JSON.stringify(value, null, 2).replaceAll('\n', '\n  ')},`;
+    const lines = [
+      ...(needBinding ? [block('durable_objects', { bindings: [ROOM_BINDING] })] : []),
+      ...(needMigration ? [block('migrations', [migration])] : []),
+    ];
+    return ok({ text: `${text.slice(0, head)}\n${lines.join('\n')}${text.slice(head)}`, added, commentsLost: false });
+  }
+  const durable = asRecord(root.durable_objects) ?? {};
+  const next = {
+    ...root,
+    ...(needBinding ? { durable_objects: { ...durable, bindings: [...asArray(durable.bindings), ROOM_BINDING] } } : {}),
+    ...(needMigration ? { migrations: [...asArray(root.migrations), migration] } : {}),
+  };
+  return ok({
+    text: `${JSON.stringify(next, null, 2)}\n`,
+    added,
+    commentsLost: text.includes('//') || text.includes('/*'),
+  });
+}

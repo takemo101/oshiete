@@ -4,8 +4,9 @@ import type { SurveyHash, SurveyId } from '../ids';
 import { fail, ok, type Result } from '../result';
 import type { Survey } from '../survey';
 import type { HostError } from './errors';
-import { type PublishStatus, parseRid, type Rid, ridOf, type Share } from './ids';
+import { type PublishStatus, parseRid, type Rid, ROOM_PID, ridOf, type Share } from './ids';
 import type { HostCore, RespondentCounts } from './ports';
+import type { RoomPort } from './room';
 import { surveyOf } from './stored-survey';
 import { tableCsv } from './table';
 import { effectiveStatus, isExpired, type StoredResponse, type StoredSurvey } from './types';
@@ -58,6 +59,8 @@ export interface AdminResponse {
   readonly updatedAt: string;
   readonly submittedAt: string | null;
   readonly doc: AnswersDoc;
+  /** 共同回答の 1 件（`rid:"room"`）だけ：書いた人の名前（重複なし・新しい順） */
+  readonly contributors?: readonly string[];
 }
 
 const adminResponseOf = (survey: Survey, stored: StoredSurvey, r: StoredResponse): AdminResponse => ({
@@ -88,11 +91,31 @@ export interface AdminResponses {
   readonly responses: readonly AdminResponse[];
 }
 
-export async function adminResponses(core: HostCore, id: SurveyId): Promise<Result<AdminResponses, HostError>> {
+/** 共同回答の 1 件に、書いた人の名前を足す（部屋が持っている） */
+async function withContributors(
+  rooms: Pick<RoomPort, 'snapshot'>,
+  stored: StoredSurvey,
+  responses: readonly AdminResponse[],
+): Promise<readonly AdminResponse[]> {
+  if (stored.share !== 'collaborate' || !responses.some((r) => r.rid === ridOf(ROOM_PID))) return responses;
+  const { contributors } = await rooms.snapshot(stored.id);
+  return responses.map((r) => (r.rid === ridOf(ROOM_PID) ? { ...r, contributors } : r));
+}
+
+export async function adminResponses(
+  core: HostCore,
+  rooms: Pick<RoomPort, 'snapshot'>,
+  id: SurveyId,
+): Promise<Result<AdminResponses, HostError>> {
   const got = await loaded(core, id);
   if (!got.ok) return got;
   const { stored, responses } = got.value;
-  return ok({ survey: stored.definition, hash: stored.hash, share: stored.share, responses });
+  return ok({
+    survey: stored.definition,
+    hash: stored.hash,
+    share: stored.share,
+    responses: await withContributors(rooms, stored, responses),
+  });
 }
 
 const countsOf = (responses: readonly AdminResponse[]): RespondentCounts => {

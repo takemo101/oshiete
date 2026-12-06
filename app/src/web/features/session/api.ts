@@ -14,8 +14,17 @@ import {
   type SurveyHash,
 } from '../../../shared';
 import { sheetSchema } from '../../persistence/sheet-schema';
+import {
+  type ApiFailure,
+  createRequester,
+  HOST_HEADERS,
+  JSON_HEADERS,
+  openEventStream,
+  parseJson,
+  summarize,
+} from './http';
 
-/** ホスト型の、共有のしかた。`distribute`＝おのおのが匿名で回答する・`collaborate`＝1 つの回答を全員で編集する（まだ使えない） */
+/** ホスト型の、共有のしかた。`distribute`＝おのおのが匿名で回答する・`collaborate`＝1 つの回答を全員で編集する */
 export type Share = 'distribute' | 'collaborate';
 
 /** サーバー（`#oshiete-live`）：AI モードと、ホスト型 */
@@ -92,10 +101,7 @@ export interface SurveyUpdate {
   readonly meta: ServerMeta | null;
 }
 
-export type ApiFailure =
-  | { readonly kind: 'network' }
-  | { readonly kind: 'http'; readonly status: number }
-  | { readonly kind: 'unreadable'; readonly detail: string };
+export type { ApiFailure };
 
 /** サーバーへ送る、回答の状態 */
 export interface SheetBody {
@@ -198,41 +204,13 @@ const surveyEvent = z.object({
 
 const closedEvent = z.object({ message: z.catch(z.string(), '') });
 
-const JSON_HEADERS = { 'content-type': 'application/json' } as const;
-/** ホスト型のサーバーは、`/api/` の書き込みに、このヘッダーを求める（CSRF 対策） */
-const HOST_HEADERS = { ...JSON_HEADERS, 'x-requested-with': 'oshiete' } as const;
-const RECONNECT_MS = 3000;
-const EVENT_SOURCE_CLOSED = 2;
-
-function parseJson(text: string): Result<unknown, ApiFailure> {
-  try {
-    return ok(JSON.parse(text));
-  } catch (fault) {
-    return fail({ kind: 'unreadable', detail: fault instanceof Error ? fault.message : String(fault) });
-  }
-}
-
-const summarize = (issues: readonly { readonly message: string }[]): string => issues.map((i) => i.message).join(' / ');
+/** `GET state` と、SSE `survey` の `meta`（平らな応答）。共同回答の `GET room` も、同じ形の `meta` を持つ */
+export { meta as serverMeta, NO_META as NO_SERVER_META };
 
 export function createHttpSessionApi(endpoint: LiveEndpoint): SessionApi {
   const base = endpoint.api.replace(/\/$/, '');
 
-  async function request(path: string, init: RequestInit): Promise<Result<string, ApiFailure>> {
-    let response: Response;
-    try {
-      response = await fetch(base + path, init);
-    } catch (fault) {
-      console.warn('oshiete: サーバーにつながりません', fault);
-      return fail({ kind: 'network' });
-    }
-    if (!response.ok) return fail({ kind: 'http', status: response.status });
-    try {
-      return ok(await response.text());
-    } catch (fault) {
-      console.warn('oshiete: サーバーの応答を読めません', fault);
-      return fail({ kind: 'network' });
-    }
-  }
+  const request = createRequester(base);
 
   const post = async (
     path: string,
@@ -277,56 +255,34 @@ export function createHttpSessionApi(endpoint: LiveEndpoint): SessionApi {
     requestMore: (req) => post('/more', 'POST', req),
     connect(events) {
       // ホスト型は、サーバーからの push（SSE）を持たない：状態は、`GET state` と、書き込みの応答で知る
-      if (endpoint.mode === 'host' || typeof EventSource === 'undefined') return { close() {} };
-      let source: EventSource | null = null;
-      let reconnecting = false;
-      let stopped = false;
-      const open = () => {
-        const es = new EventSource(`${base}/events`);
-        source = es;
-        es.onopen = () => {
-          reconnecting = false;
-          events.onOpen();
-        };
-        es.onerror = () => {
-          events.onTrouble();
-          if (es.readyState === EVENT_SOURCE_CLOSED && !reconnecting && !stopped) {
-            reconnecting = true;
-            setTimeout(() => {
-              es.close();
-              if (!stopped) open();
-            }, RECONNECT_MS);
-          }
-        };
-        es.addEventListener('survey', (ev) => {
-          const json = parseJson(ev.data);
-          const parsed = json.ok ? surveyEvent.safeParse(json.value) : null;
-          if (!parsed?.success) return events.onUnreadable('survey イベントの形が違います');
-          const survey = toSurvey(parsed.data.survey);
-          if (!survey.ok)
-            return events.onUnreadable(
-              survey.errors.map((e) => (e.kind === 'unreadable' ? e.detail : e.kind)).join(' / '),
-            );
-          const hash = parsed.data.hash;
-          events.onSurvey({
-            survey: survey.value,
-            hash: hash ? asSurveyHash(hash) : null,
-            meta: parsed.data.meta ?? null,
-          });
-        });
-        es.addEventListener('closed', (ev) => {
-          const json = parseJson(ev.data);
-          const parsed = json.ok ? closedEvent.safeParse(json.value) : null;
-          events.onClosed(parsed?.success ? parsed.data.message : '');
-        });
-      };
-      open();
-      return {
-        close() {
-          stopped = true;
-          source?.close();
+      if (endpoint.mode === 'host') return { close() {} };
+      return openEventStream(`${base}/events`, {
+        onOpen: events.onOpen,
+        onTrouble: events.onTrouble,
+        listeners: {
+          survey(data) {
+            const json = parseJson(data);
+            const parsed = json.ok ? surveyEvent.safeParse(json.value) : null;
+            if (!parsed?.success) return events.onUnreadable('survey イベントの形が違います');
+            const survey = toSurvey(parsed.data.survey);
+            if (!survey.ok)
+              return events.onUnreadable(
+                survey.errors.map((e) => (e.kind === 'unreadable' ? e.detail : e.kind)).join(' / '),
+              );
+            const hash = parsed.data.hash;
+            events.onSurvey({
+              survey: survey.value,
+              hash: hash ? asSurveyHash(hash) : null,
+              meta: parsed.data.meta ?? null,
+            });
+          },
+          closed(data) {
+            const json = parseJson(data);
+            const parsed = json.ok ? closedEvent.safeParse(json.value) : null;
+            events.onClosed(parsed?.success ? parsed.data.message : '');
+          },
         },
-      };
+      });
     },
   };
 }

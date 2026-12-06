@@ -2,9 +2,10 @@
 import { estimateMinutes } from '../../../shared';
 import { Md } from '../../markdown/Md';
 import { useApp, useAppStore } from '../../store/context';
-import { deadlineAt, isAi, isHost } from '../../store/derive';
+import { deadlineAt, editable, isAi, isCollaborative, isHost } from '../../store/derive';
 import { LockIcon } from '../chrome/icons';
 import { usePickAnswersFile } from '../export/import-file';
+import { NameCard, useNameDraft } from '../room/NameCard';
 import { confirmReset } from './confirm-reset';
 
 export function IntroScreen() {
@@ -17,13 +18,18 @@ export function IntroScreen() {
   const deadline = useApp(deadlineAt);
   const submitted = useApp((s) => s.link?.host?.submitted === true);
   const pickFile = usePickAnswersFile();
+  const collaborative = useApp(isCollaborative);
+  const canEdit = useApp(editable);
+  const [name, setName, commitName] = useNameDraft();
 
   const conditional = survey.questions.some((q) => q.showIf) || survey.sections.some((s) => s.showIf);
   const privacy = ai
     ? '回答は、このパソコンの中のサーバーに保存されます。「AI に送る」を押すまで、AI には渡りません。'
-    : host
-      ? '回答は、匿名で、このアンケートのサーバーに保存されます（途中の回答も、自動で保存されます）。最後に「完了」を押すと、提出になります。'
-      : '回答はこの端末のブラウザにだけ保存され、どこにも自動送信されません。';
+    : collaborative
+      ? '回答は、参加している全員で、1 つを共有します。入力は、すぐに、ほかの人にも見えます（自動で保存されます）。最後に「完了」を押すと、提出になります。'
+      : host
+        ? '回答は、匿名で、このアンケートのサーバーに保存されます（途中の回答も、自動で保存されます）。最後に「完了」を押すと、提出になります。'
+        : '回答はこの端末のブラウザにだけ保存され、どこにも自動送信されません。';
   return (
     <div className="intro">
       <h1 className="intro-title" tabIndex={-1} data-focus="">
@@ -53,7 +59,13 @@ export function IntroScreen() {
           </li>
         ) : null}
       </ul>
-      {submitted ? <p className="resume">提出済みです。締め切りまでは、直して、もう一度出せます。</p> : null}
+      {submitted ? (
+        <p className="resume">
+          {collaborative
+            ? '提出済みです。締め切りまでは、みんなで直して、もう一度出せます。'
+            : '提出済みです。締め切りまでは、直して、もう一度出せます。'}
+        </p>
+      ) : null}
       {resumable && !submitted ? (
         <p className="resume">
           途中まで答えています（{progress.answered} / {progress.total} 問）
@@ -63,21 +75,32 @@ export function IntroScreen() {
         <LockIcon />
         <span>{privacy}</span>
       </p>
+      {collaborative && canEdit ? <NameCard value={name} onChange={setName} /> : null}
       <div className="actions">
-        <button type="button" className="btn primary xl" id="btn-start" onClick={() => store.getState().start()}>
+        <button
+          type="button"
+          className="btn primary xl"
+          id="btn-start"
+          onClick={() => {
+            if (collaborative && canEdit) commitName();
+            store.getState().start();
+          }}
+        >
           {resumable ? `続きから（${progress.answered} / ${progress.total} 問）` : 'はじめる'}
         </button>
-        {resumable ? (
+        {resumable && !collaborative ? (
           <button type="button" className="btn ghost" onClick={() => void confirmReset(store)}>
             最初からやり直す
           </button>
         ) : null}
       </div>
-      <p className="alt">
-        <button type="button" className="link-btn" onClick={pickFile}>
-          回答ファイルを読み込む
-        </button>
-      </p>
+      {collaborative ? null : (
+        <p className="alt">
+          <button type="button" className="link-btn" onClick={pickFile}>
+            回答ファイルを読み込む
+          </button>
+        </p>
+      )}
     </div>
   );
 }

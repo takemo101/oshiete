@@ -69,23 +69,27 @@ export interface RespondentState {
   readonly meta: RespondentMeta;
 }
 
+/** 回答者に見せる、アンケートの状態（配布・共同回答で同じ）。`submittedAt`＝提出の時刻（まだなら null） */
+export function respondentMeta(survey: StoredSurvey, now: string, submittedAt: string | null): RespondentMeta {
+  return {
+    closed: effectiveStatus(survey, now) !== 'open',
+    closeMessage: survey.status === 'closed' ? survey.closeMessage : '',
+    expired: isExpired(survey, now),
+    mode: 'host',
+    share: survey.share,
+    deadline: survey.deadline,
+    submitted: submittedAt !== null,
+    submittedAt,
+  };
+}
+
 export async function respondentState(core: HostCore, survey: StoredSurvey, pid: Pid): Promise<RespondentState> {
-  const now = core.clock.now();
   const mine = await core.repo.getResponse(survey.id, pid);
   return {
     survey: stripForCustomer(survey.definition),
     hash: survey.hash,
     state: mine?.sheet ?? null,
-    meta: {
-      closed: effectiveStatus(survey, now) !== 'open',
-      closeMessage: survey.status === 'closed' ? survey.closeMessage : '',
-      expired: isExpired(survey, now),
-      mode: 'host',
-      share: survey.share,
-      deadline: survey.deadline,
-      submitted: mine?.submittedAt != null,
-      submittedAt: mine?.submittedAt ?? null,
-    },
+    meta: respondentMeta(survey, core.clock.now(), mine?.submittedAt ?? null),
   };
 }
 

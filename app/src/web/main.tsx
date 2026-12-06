@@ -2,14 +2,17 @@
 import { createRoot } from 'react-dom/client';
 import { invariant } from '../shared';
 import { App } from './App';
-import { collaborateNoticeView, embeddedFailureView } from './boot-view';
+import { embeddedFailureView } from './boot-view';
 import { readEmbedded } from './embedded';
 import { startTheme } from './features/chrome/theme';
 import { ImportFileProvider } from './features/export/import-file';
 import { createHttpSessionApi } from './features/session/api';
 import { startLiveSync } from './features/session/live-sync';
+import { createHttpRoomApi } from './features/session/room-api';
+import { startRoomSync } from './features/session/room-sync';
 import { serveMermaidFrom } from './markdown/mermaid';
 import { startAutosave } from './persistence/autosave';
+import { createBrowserNameStore } from './persistence/participant-name';
 import { browserStorage, createBrowserProgressStore } from './persistence/progress-store';
 import { createBrowserPreferenceStore } from './persistence/ui-preferences';
 import { createAppStore } from './store/app-store';
@@ -27,32 +30,31 @@ async function boot(): Promise<void> {
     return;
   }
   const { survey, hash, prefill, live } = embedded.value;
-  if (live?.mode === 'host' && live.share === 'collaborate') {
-    root.render(collaborateNoticeView(survey.title)); // 共同回答は、まだ使えない（フェーズ 2）：サーバーへは、何も送らない
-    return;
-  }
 
   const storage = browserStorage();
   const progress = createBrowserProgressStore(storage);
   const preferences = createBrowserPreferenceStore(storage);
-  const api = live ? createHttpSessionApi(live) : null;
+  // 共同回答（`share:"collaborate"`）：回答は、サーバーの部屋が持つ。ブラウザには、保存しない（名前だけ覚える）
+  const room = live?.mode === 'host' && live.share === 'collaborate' ? live : null;
+  const roomApi = room ? createHttpRoomApi(room.api) : null;
+  const api = live && !room ? createHttpSessionApi(live) : null;
   if (live) serveMermaidFrom('/vendor/mermaid.min.js'); // サーバーがあるとき：図の描画に、サーバーの mermaid を使う
   const store = createAppStore({
     survey,
     hash,
-    saved: progress.load(survey.id),
+    saved: room ? null : progress.load(survey.id),
     prefill,
     storageWritable: progress.writable,
     preferences,
     api,
     host: live?.mode === 'host' ? { deadline: live.deadline } : null,
+    collab: roomApi ? { api: roomApi, names: createBrowserNameStore(storage) } : null,
   });
   startTheme(store);
-  startAutosave(store, progress);
-  if (api) {
-    root.render(<p className="loading">読み込んでいます…</p>);
-    await startLiveSync(store, api);
-  }
+  if (!room) startAutosave(store, progress);
+  if (roomApi || api) root.render(<p className="loading">読み込んでいます…</p>);
+  if (roomApi) await startRoomSync(store, roomApi);
+  else if (api) await startLiveSync(store, api);
   root.render(
     <AppStoreProvider store={store}>
       <ImportFileProvider>

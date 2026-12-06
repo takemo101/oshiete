@@ -17,8 +17,10 @@ import {
 } from '../../shared';
 import type { AiMessage, SheetBody } from '../features/session/api';
 import { formatTime } from '../features/session/format-time';
+import type { RoomParticipant } from '../features/session/room-api';
 import { outlineGroups } from './navigation';
-import type { AppState, Derived } from './state';
+import { ANONYMOUS } from './room-name';
+import type { AppState, Derived, RoomLink } from './state';
 import { unsentQuestions } from './unsent';
 
 export function derive(survey: Survey, sheet: AnswerSheet, sent: Readonly<Record<string, Answer>>): Derived {
@@ -105,3 +107,32 @@ export const bodyOf = (sheet: AnswerSheet): SheetBody => ({
   startedAt: sheet.startedAt,
   finished: sheet.finished,
 });
+
+/** 共同回答（ホスト型で、1 つの回答を、全員で編集する） */
+export const isCollaborative = (s: Pick<AppState, 'room'>): boolean => s.room !== null;
+
+/** 参加者の一覧（自分を含める：サーバーが、まだ、自分を数えていないときも）。`me`＝自分 */
+export function participantsOf(
+  room: Pick<RoomLink, 'participants' | 'you' | 'name'>,
+): readonly (RoomParticipant & { readonly me: boolean })[] {
+  const list = room.participants.map((p) => ({ ...p, me: room.you !== null && p.pid === room.you }));
+  if (list.some((p) => p.me)) return list;
+  const me = { pid: room.you ?? '', name: room.name ?? ANONYMOUS, focus: null, lastSeen: '', me: true };
+  return [me, ...list];
+}
+
+/** 「いま n 人」の n（自分を含む） */
+export const participantCount = (s: Pick<AppState, 'room'>): number => (s.room ? participantsOf(s.room).length : 0);
+
+const EDITORS_SHOWN = 2;
+
+/** その質問を、ほかの人が触っている：「田中さんが編集中」。いなければ null（文字列なので、購読しても、再描画が増えない） */
+export function editorsLabel(s: Pick<AppState, 'room'>, qid: QuestionId): string | null {
+  const room = s.room;
+  if (!room) return null;
+  const names = room.participants.filter((p) => p.focus === qid && (room.you === null || p.pid !== room.you));
+  if (names.length === 0) return null;
+  const shown = names.slice(0, EDITORS_SHOWN).map((p) => `${p.name}さん`);
+  const more = names.length - shown.length;
+  return `${shown.join('、')}${more > 0 ? ` ほか ${more} 人` : ''}が編集中`;
+}

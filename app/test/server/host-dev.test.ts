@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { startHostDev } from '../../src/server/host-dev';
 import { demoSurvey, someAnswers, stateBody } from '../support/demo-survey';
 import { jsonScript, makePublicDir } from '../support/public-dir';
+import { SseReader } from '../support/sse';
 import { rmTmp, tmpDir } from '../support/tmp';
 
 const AUTH = `Basic ${Buffer.from('admin:dev-pass').toString('base64')}`;
@@ -166,5 +167,67 @@ describe('startHostDev（実際の HTTP）', () => {
     const text = fs.readFileSync(path.join(w.dir, 'surveys', 'ops.json'), 'utf8');
     expect(text).not.toContain('unique-plain-password');
     expect(text).toContain('pbkdf2$100000$');
+  });
+
+  it('共同回答：2 人が実際の HTTP で同じ回答を編集し、3 人目が SSE で変更を受け取る。管理画面には rid:"room" の 1 件', async () => {
+    const server = await start(workspace());
+    const survey = { ...demoSurvey(), id: 'ops' };
+    const pub = await api(server.url, '/api/admin/surveys/ops', {
+      method: 'PUT',
+      admin: true,
+      body: JSON.stringify({ survey, share: 'collaborate' }),
+    });
+    const { password } = (await pub.json()) as { password: string };
+    const enter = async (): Promise<string> =>
+      cookieOf(await api(server.url, '/s/ops/unlock', { method: 'POST', body: JSON.stringify({ password }) }));
+    const [alice, bob, watcher] = [await enter(), await enter(), await enter()];
+    const entry = (id: string, type: string, extra: Record<string, unknown>) => ({
+      id,
+      type,
+      question: id,
+      status: 'answered',
+      ...extra,
+    });
+    const send = (cookie: string, name: string, ops: unknown[]) =>
+      api(server.url, '/api/s/ops/room/ops', { method: 'POST', cookie, body: JSON.stringify({ name, ops }) });
+
+    const events = await api(server.url, '/api/s/ops/room/events', { cookie: watcher });
+    expect(events.headers.get('content-type')).toContain('text/event-stream');
+    const sse = new SseReader(events);
+    expect((await sse.expect('snapshot')).data).toMatchObject({ rev: 0, answers: {} });
+
+    // 2 人が、同時に、別々の質問を編集する
+    const [a, b] = await Promise.all([
+      send(alice, 'アリス', [{ qid: 'tool', entry: entry('tool', 'single', { value: 'excel' }) }]),
+      send(bob, 'ボブ', [{ qid: 'memo', entry: entry('memo', 'text', { value: '共同で書いた' }) }]),
+    ]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const first = await sse.expect('change');
+    const second = await sse.expect('change');
+    expect([first.data.rev, second.data.rev]).toEqual([1, 2]);
+    expect(
+      [...(first.data.changes as { by: string }[]), ...(second.data.changes as { by: string }[])]
+        .map((c) => c.by)
+        .sort(),
+    ).toEqual(['アリス', 'ボブ']);
+
+    // 後勝ち：アリスの tool を、ボブが上書きする
+    await send(bob, 'ボブ', [{ qid: 'tool', entry: entry('tool', 'single', { value: 'paper' }) }]);
+    expect((await sse.expect('change')).data).toMatchObject({ rev: 3, changes: [{ qid: 'tool', by: 'ボブ' }] });
+    const view = (await (await api(server.url, '/api/s/ops/room', { cookie: watcher })).json()) as {
+      room: { rev: number; answers: Record<string, { entry: { value: unknown } }> };
+    };
+    expect(view.room.rev).toBe(3);
+    expect(view.room.answers.tool?.entry.value).toBe('paper');
+
+    const responses = (await (await api(server.url, '/api/admin/surveys/ops/responses', { admin: true })).json()) as {
+      responses: { rid: string; contributors: string[] }[];
+    };
+    expect(responses.responses.map((r) => r.rid)).toEqual(['room']);
+    expect(responses.responses[0]?.contributors).toEqual(['ボブ', 'アリス']);
+    expect(await (await api(server.url, '/api/admin/surveys/ops/table.csv', { admin: true })).text()).toContain(
+      '共同で書いた',
+    );
+    // SSE をつないだまま、afterEach の close() が、止まらずに終わる
   });
 });

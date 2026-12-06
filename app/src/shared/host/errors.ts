@@ -19,9 +19,7 @@ export type HostError =
   | { readonly kind: 'too-large'; readonly bytes: number; readonly max: number }
   /** 削除の確認（`?confirm=<id>`）が、合わない */
   | { readonly kind: 'confirm-required'; readonly id: string }
-  | { readonly kind: 'response-not-found' }
-  /** 共同回答は、フェーズ 2 */
-  | { readonly kind: 'collaborate-unavailable' };
+  | { readonly kind: 'response-not-found' };
 
 export function describeHostError(e: HostError): readonly string[] {
   switch (e.kind) {
@@ -47,7 +45,5 @@ export function describeHostError(e: HostError): readonly string[] {
       return [`削除するには、?confirm=${e.id} を付けてください（回答も消えます）`];
     case 'response-not-found':
       return ['その回答は、ありません'];
-    case 'collaborate-unavailable':
-      return ['共同回答は、まだ使えません'];
   }
 }

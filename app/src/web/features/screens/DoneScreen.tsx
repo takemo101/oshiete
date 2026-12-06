@@ -2,7 +2,7 @@
 // AI が終えたあと・ホスト型の参照のみは、終了のお知らせと、回答を見る（見るだけ）。
 import { Md } from '../../markdown/Md';
 import { useApp, useAppStore } from '../../store/context';
-import { deadlineLabel, isHost } from '../../store/derive';
+import { deadlineLabel, isCollaborative, isHost } from '../../store/derive';
 import { CheckIcon } from '../chrome/icons';
 import { ExportPanel } from '../export/ExportPanel';
 
@@ -12,6 +12,7 @@ export function DoneScreen() {
   const link = useApp((s) => s.link);
   const closed = link?.closed === true;
   const host = useApp(isHost);
+  const collaborative = useApp(isCollaborative);
   const deadline = useApp(deadlineLabel);
   return (
     <div className="done">
@@ -38,7 +39,8 @@ export function DoneScreen() {
           {survey.thanks ? <Md src={survey.thanks} className="done-msg" /> : null}
           {host ? (
             <p className="lead">
-              回答を提出しました。{deadline ? `${deadline}、` : '公開している間は、'}
+              {collaborative ? '回答を提出しました（みんなの回答です）。' : '回答を提出しました。'}
+              {deadline ? `${deadline}、` : '公開している間は、'}
               「回答を直す」から、直して、もう一度出せます。
             </p>
           ) : null}
@@ -64,7 +66,7 @@ export function DoneScreen() {
       {closed ? (
         <div className="actions">
           <button type="button" className="btn outline" onClick={() => store.getState().goToReview()}>
-            {host ? 'あなたの回答を見る' : '回答を見る'}
+            {host && !collaborative ? 'あなたの回答を見る' : '回答を見る'}
           </button>
         </div>
       ) : null}

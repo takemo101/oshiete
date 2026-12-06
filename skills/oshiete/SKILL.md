@@ -9,7 +9,7 @@ description: 顧客・利用者に聞きたいことを、選択式を中心に�
 
 - **オフラインモード**：アンケートを**単体 HTML 1 つ**にする。相手はファイルを開いて答え（途中でやめても、ブラウザに残る）、**回答ファイル（.md）**を書き出して返す。サーバーもネットも要らない。Google フォームや Excel が使えない顧客向け。
 - **AI モード**：`oshiete open` で、127.0.0.1 の小さなサーバーと画面を起動する。同席の相手が答えて「AI に送る」を押すと、あなたが受け取り（待ち方は、環境で違う：手順 3-B）、**答えに応じた次の質問を `apply` で足す**。対面・画面共有のヒアリング向け。
-- **ホスト型**：ユーザー自身の Cloudflare に、Worker を 1 回デプロイし（`oshiete host deploy`）、アンケートごとの URL とパスワードを、回答者に伝える。**多人数・外部の回答者・集計が要るとき**向け。回答者は、匿名で、各自が答える。管理画面（`/admin`）で集計を見て、`oshiete host pull` で回答を取り出し、`collect` で読む。質問を足す往復（`apply`）は、ない。手順は `references/host.md`。**実際の Cloudflare へのデプロイは、確かめていない（未確認）。**
+- **ホスト型**：ユーザー自身の Cloudflare に、Worker を 1 回デプロイし（`oshiete host deploy`）、アンケートごとの URL とパスワードを、回答者に伝える。**多人数・外部の回答者・集計が要るとき**向け。管理画面（`/admin`）で集計を見て、`oshiete host pull` で回答を取り出し、`collect` で読む。質問を足す往復（`apply`）は、ない。手順は `references/host.md`。配り方（`--share`）は 2 つ：**配布**（`distribute`。各自が匿名で、1 人 1 つの回答）と、**共同回答**（`collaborate`。集まった全員で、**1 つの回答**を同時に編集する）。**実際の Cloudflare へのデプロイは、確かめていない（未確認）。**
 
 画面は、どれも同じ。質問には、Markdown（表・画像・Mermaid の図・draw.io の図）を書ける。**デザイン・案の比較（`compare`）**では、画像・UI のモック・図のプレビューを並べて選んでもらい、気になる位置へのピン付きコメントも受け取れる。
 
@@ -69,7 +69,7 @@ Bash の呼び出しごとに関数が残らないことがある。`oshiete: co
 
 1. **何を決めたいか**（回答を、どの判断に使うか）。
 2. **相手は誰か**（人数・ITに慣れているか・所要時間の許容）。
-3. **渡し方**：遠隔でファイルを送る → オフライン／同席・画面共有で聞く → AI モード／**多人数・外部の回答者・集計が要る** → ホスト型（ユーザーの Cloudflare のアカウントが要る。選ぶ前に、確かめる）。
+3. **渡し方**：遠隔でファイルを送る → オフライン／同席・画面共有で聞く → AI モード／**多人数・外部の回答者・集計が要る** → ホスト型（ユーザーの Cloudflare のアカウントが要る。選ぶ前に、確かめる）。ホスト型の中は、**大勢の一人ひとりの意見を集める → 配布（`distribute`）**／**グループで 1 つの結論を、みんなで作る → 共同回答（`collaborate`）**。
 
 迷ったら、`references/design-guide.md` を読んで、質問を組み立てる。
 
@@ -120,7 +120,11 @@ oshiete open survey.json            # {url} が出る。ユーザーに URL を�
 
 ### 3-C. ホスト型：大勢に、オンラインで答えてもらう
 
-**`references/host.md` を読み**、その手順で進める。流れ：`oshiete host init` → ユーザーが `npx wrangler login` → `oshiete host deploy --admins-file …` → `oshiete host publish survey.json --share distribute` → 出た **URL とパスワードを、ユーザーに伝える**（ユーザーが、回答者へ渡す）→ 管理画面（`<URL>/admin`）で集計 → `oshiete host pull <id> --out answers/` → 手順 4。`--share collaborate`（共同回答）は、まだ使えない。
+**`references/host.md` を読み**、その手順で進める。流れ：`oshiete host init` → ユーザーが `npx wrangler login` → `oshiete host deploy --admins-file …` → `oshiete host publish survey.json --share distribute`（グループで 1 つの回答を作るなら `--share collaborate`）→ 出た **URL とパスワードを、ユーザーに伝える**（ユーザーが、回答者へ渡す）→ 管理画面（`<URL>/admin`）で集計 → `oshiete host pull <id> --out answers/` → 手順 4。
+
+- **共同回答は、配布と、答え方が違う**：回答は 1 つで、全員が同じ画面を同時に編集する（名前を 1 回聞く・「いま n 人」・「◯◯さんが編集中」。同じ質問は、あとに送った人の内容が残る）。回答者に、そう伝える。個人の意見の集計（`collect` の人数・割合）が欲しいなら、配布にする。
+- **共同回答より前の版でデプロイ済みのユーザー**：`oshiete host deploy`（と `host init --force`）が、`oshiete-host/wrangler.jsonc` に、`durable_objects`（`ROOM`）と `migrations` を、足りなければ**自動で足す**（出力の `notes` に出る。`--dry-run` は「足す予定です」と出すだけ）。ユーザー自身の `durable_objects`／`migrations` があって、コメントが消えた警告（`warnings`）が出たときだけ、`wrangler.jsonc` を確かめてもらう。手順は `references/host.md` §1。
+- 共同回答の限り：管理画面から部屋をリセットできない（やり直すなら、新しい `id` で公開し直す）。複数の部屋・文字単位の同時編集・ロック・履歴はない。実際の Cloudflare は、未確認。
 
 ### 4. 回答を読んで考える
 
@@ -134,7 +138,7 @@ oshiete read answers.md --survey survey.json     # digest（Markdown）を読む
 - **相手が目の前にいる**（ユーザー本人が相手）なら、`AskUserQuestion` などの、選択式で聞くツールが使えるときは、それで直接聞いてもよい。
 - **デザイン比較の回答**（`compare`）は、選んだ案だけでなく、**案ごとの意見とピン（位置つき）**を読む（選ばなくても残っている）。
 - **複数人の回答** → `oshiete collect` で集計してから考える。
-- **ホスト型の回答** → `oshiete host pull <id> --out answers/ --csv all.csv` で回答ファイルにして、`oshiete collect answers/ --survey survey.json` で集計する（`references/host.md`）。回答者は匿名（`rid` は、回答者を区別するだけの符号）。聞き足したいときは、新しい `id` の定義を作って、別のアンケートとして `host publish` する（同じ `id` の定義を直すと、回答があるときは、既定で断られる。`references/host.md`）。
+- **ホスト型の回答** → `oshiete host pull <id> --out answers/ --csv all.csv` で回答ファイルにして、`oshiete collect answers/ --survey survey.json` で集計する（`references/host.md`）。回答者は匿名（`rid` は、回答者を区別するだけの符号）。**共同回答は、全員で書いた 1 件**（`rid` は `room`）：`collect` では 1 人分で、「何人が選んだか」の集計には、ならない。聞き足したいときは、新しい `id` の定義を作って、別のアンケートとして `host publish` する（同じ `id` の定義を直すと、回答があるときは、既定で断られる。`references/host.md`）。
 
 ### 5. 終わるとき
 

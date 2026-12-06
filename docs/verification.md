@@ -230,3 +230,20 @@
 - ロジック・API・型は、変えていない（パスワードを 1 回だけ出す・409→force・ID を打って削除は、そのまま。安全のテスト 9 件を保持）。
 - 確認：`test/host-admin` 46 件を含め、vitest 780 件・e2e 78 件が通過。実 Chrome（デスクトップ・スマホ、ライト・ダーク）で、作り直し前後を見比べた（2 周）。文字のコントラストは、ライト 5.79:1 以上・ダーク 6.20:1 以上（実測）。ローカルのホストで、5 人の回答を作って、一覧・集計の表示を確認した。
 - 未確認：実際の Worker・Basic 認証越しの表示。スクリーンリーダーの読み上げ。メニューのタッチ操作。
+
+### 2026-12-06：共同回答（フェーズ 2）
+
+対象：`share:"collaborate"`（1 つの回答を、全員で同時に編集）。サーバー（`app/src/shared/host/room*.ts`・`app/src/host/room-*.ts`・Durable Object）と、画面（`app/src/web/features/session/room-*.ts`）。**この節が、上の「共同回答の案内」「共同回答（フェーズ 2）は、未実装」の記述に代わる**（0.3.0 で実装した）。
+
+| 対象 | 操作 | 観測 |
+|---|---|---|
+| 自動 | `pnpm typecheck`・`pnpm lint`・`pnpm test`・`pnpm test:e2e` | エラーなし。vitest 60 ファイル・866 件。e2e 87 件（`collab.spec.ts` 10 件を含む） |
+| 部屋の規則 | インメモリと Durable Object の経路の、同じ 49 件（後勝ち・rev の単調増加・質問ごとの個別の却下・429・409・404・401・403・`Last-Event-ID` の再開・`: ping`・`closed` でストリームを閉じる・参加者の期限切れ・管理画面の `rid:"room"` と contributors・集計・CSV） | 通った。規則を 2 か所壊して（レート制限・後勝ち）、テストが落ちることを確認 |
+| 本物の Worker | ビルドした `worker.js` を `wrangler dev --local`（ローカルの D1・Durable Object）で動かし、3 つのクッキーと SSE 1 本で通した | 通った。wrangler を止めて再起動しても、部屋（回答・提出）が残る |
+| ブラウザ（Node 版） | ビルドした `oshiete host dev` ＋ 実 Chrome の 2 つのコンテキスト（田中・佐藤）：パスワード→名前→「いま 2 人」→一方が選ぶとすぐ他方に出る | 通った。コンソールのエラー 0 |
+| ブラウザ（本物の Worker） | `wrangler dev --local` ＋ 実 Chrome の 2 つのコンテキスト：Q1・Q2 の即時の反映・「◯◯さんが編集中」・同じ質問の同時編集（「更新しました［反映する］」・後勝ち）・提出の通知・管理者の close（両方が読み取り専用）・再起動後の再読み込み | 通った。コンソールのエラー・CSP 違反・wrangler のログのエラーは 0 |
+| CLI | `host deploy`・`host init --force` が、`wrangler.jsonc` に `ROOM`（Durable Object）と移行を、足りなければ冪等に足す（`--dry-run` は書かない）。`publish` の古い警告を消した | `vitest run test/cli` 96 件 |
+
+見つけて直した不具合：共同回答の導入画面が、回答 0 件でも「途中まで答えています」「続きから」と出ていた（サーバーの `startedAt` を、答え始めた印と取り違えていた）。
+
+確認していない範囲：**実際の Cloudflare へのデプロイ**・Durable Objects の本番での上限と課金。Safari・Firefox・実機のタッチ。管理画面からの部屋のリセット（`DELETE …/responses/room` は、`response-not-found`）は、未実装。

@@ -25,6 +25,20 @@ export function statusLabel(s: Pick<SurveySummary, 'status' | 'effectiveStatus' 
   return { text: '公開中', tone: 'ok', icon: 'open', meaning: '回答者は、答えて提出できます' };
 }
 
+/** 共同回答（1 つの回答を、全員で編集する） */
+export const isCollaborative = (survey: Pick<SurveySummary, 'share'>): boolean => survey.share === 'collaborate';
+
+/** 共同回答の件数：「共同回答 1 件」（部屋は 1 つなので、0 か 1） */
+export const roomCountLabel = (c: { readonly total: number }): string => `共同回答 ${c.total} 件`;
+
+/** 共同回答の状態：誰かが提出していれば「提出済み」 */
+export const roomStateLabel = (c: { readonly submitted: number; readonly partial: number }): string =>
+  c.submitted > 0 ? '提出済み' : c.partial > 0 ? '途中' : '回答なし';
+
+/** 共同回答に書いた人：「書いた人：田中、鈴木」。いなければ空 */
+export const contributorsLabel = (names: readonly string[]): string =>
+  names.length === 0 ? '' : `書いた人：${names.join('、')}`;
+
 const SHARE_LABEL: Readonly<Record<Share, string>> = { distribute: '配布', collaborate: '共同回答' };
 export const shareLabel = (share: Share): string => SHARE_LABEL[share];
 

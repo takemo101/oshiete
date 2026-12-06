@@ -21,7 +21,9 @@ export {
   type PublishStatus,
   parsePid,
   parseRid,
+  parseStoredPid,
   type Rid,
+  ROOM_PID,
   ridOf,
   SHARES,
   type Share,
@@ -54,11 +56,35 @@ export {
   openForRespondent,
   type RespondentMeta,
   type RespondentState,
+  respondentMeta,
   respondentState,
   type Saved,
   saveResponse,
   unlockSurvey,
 } from './respond';
+export {
+  ANONYMOUS_NAME,
+  type OpsBody,
+  type Participant,
+  type PresentParticipant,
+  parseFocusBody,
+  parseOpsBody,
+  parseParticipantName,
+  parseSubmitBody,
+  ROOM_LIMITS,
+  type RoomAnswer,
+  type RoomChange,
+  type RoomChangeItem,
+  type RoomEvent,
+  type RoomHub,
+  type RoomOp,
+  type RoomPort,
+  type RoomRejection,
+  type RoomSnapshot,
+  type RoomStreamOptions,
+} from './room';
+export { type InMemoryRoomOptions, InMemoryRoomPort, type RoomPersistence } from './room-memory';
+export type { Held, PersistedRoom, RoomMeta, RoomPatch } from './room-state';
 export { surveyOf } from './stored-survey';
 export { type TableRow, tableCsv } from './table';
 export { ADMIN_LIMIT, isThrottled, throttleKey, UNLOCK_LIMIT } from './throttle';

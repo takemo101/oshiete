@@ -1,6 +1,9 @@
 // サーバーの画面のための、最小のモックサーバー（node:http）。本物のサーバー（Hono）の代わりに、画面の通信の部分だけを確かめる。
 // AI モード（`startMockServer`）の契約は docs/design.md の「AI モード（サーバー）」：GET/PUT state・POST submit・POST more・GET events（SSE）・GET /vendor/mermaid.min.js。
 // ホスト型（`startHostMockServer`）の契約は「ホスト型（Cloudflare Workers）」：GET /s/:id・GET/PUT state・POST submit（SSE はない）。
+// 共同回答（`startRoomMockServer`）の契約は「共同回答（フェーズ 2）」：GET room・POST room/ops・POST room/focus・POST submit・GET room/events（SSE）。
+
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -202,17 +205,15 @@ export interface HostMockServer {
   kill(): Promise<void>;
 }
 
-/** ホスト型のサーバーの代わり（1 人の回答者・1 つのアンケート）。`share:"collaborate"` でも、画面を返す（画面の側の案内を確かめる） */
+/** ホスト型（配布）のサーバーの代わり（1 人の回答者・1 つのアンケート）。共同回答は、`startRoomMockServer` */
 export async function startHostMockServer(options: {
   outDir: string;
   survey: Record<string, unknown>;
   mermaidFile: string;
-  share?: 'distribute' | 'collaborate';
   deadline?: string | null;
 }): Promise<HostMockServer> {
   const session = String(options.survey.id);
   const api = `/api/s/${session}`;
-  const share = options.share ?? 'distribute';
   let deadline = options.deadline ?? null;
   let closed = false;
   let closeMessage = '';
@@ -229,7 +230,7 @@ export async function startHostMockServer(options: {
     closed: closed || expired(),
     closeMessage: closed ? closeMessage : '',
     mode: 'host',
-    share,
+    share: 'distribute',
     deadline,
     submitted: submittedAt !== null,
     submittedAt,
@@ -246,7 +247,9 @@ export async function startHostMockServer(options: {
     if (req.method === 'GET' && url.pathname === `/s/${session}`) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       return res.end(
-        pageHtml(options.outDir, options.survey, { live: { session, api, mode: 'host', share, deadline } }),
+        pageHtml(options.outDir, options.survey, {
+          live: { session, api, mode: 'host', share: 'distribute', deadline },
+        }),
       );
     }
     if (req.method === 'GET' && url.pathname === '/vendor/mermaid.min.js') {
@@ -307,6 +310,250 @@ export async function startHostMockServer(options: {
       if (next !== undefined) deadline = next;
     },
     async kill() {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+// ---------- 共同回答（`share:"collaborate"`） ----------
+
+interface RoomEntry {
+  readonly id: string;
+  readonly type: string;
+  readonly [key: string]: unknown;
+}
+interface RoomAnswer {
+  readonly entry: RoomEntry;
+  readonly by: string;
+  readonly byPid: string;
+  readonly at: string;
+  readonly rev: number;
+}
+interface RoomPerson {
+  name: string;
+  focus: string | null;
+}
+
+export interface RoomMockServer {
+  readonly url: string;
+  /** サーバーの部屋が持つ回答（質問 id → 回答ファイルの 1 件） */
+  readonly answers: () => Record<string, RoomEntry>;
+  /** 画面が POST した `room/ops`（順に） */
+  readonly ops: {
+    readonly pid: string;
+    readonly name: string;
+    readonly qids: string[];
+    readonly focus: string | null;
+  }[];
+  /** 画面が POST submit した本文（順に） */
+  readonly submissions: { readonly pid: string; readonly name: string }[];
+  /** 画面が、サーバーへ送ってきた要求 */
+  readonly requests: { method: string; path: string; requestedWith: string | undefined }[];
+  readonly sseClients: () => number;
+  /** 管理者が、公開を止めた（SSE `closed`） */
+  close(message: string): void;
+  /** つながらなくする：SSE を切って、新しい接続を断り、書き込みも 503 にする。`false` で、戻す */
+  offline(down: boolean): void;
+  kill(): Promise<void>;
+}
+
+const PERSON_LIMIT_MS = 30_000;
+
+/** 共同回答のサーバーの代わり（1 つの部屋）。契約は docs/design.md の「共同回答（フェーズ 2）」。Cookie の `pid` で、参加者を区別する */
+export async function startRoomMockServer(options: {
+  outDir: string;
+  survey: Record<string, unknown>;
+  mermaidFile: string;
+}): Promise<RoomMockServer> {
+  const session = String(options.survey.id);
+  const api = `/api/s/${session}`;
+  const questions = new Map<string, string>(
+    (options.survey.sections as { questions: { id: string; type: string }[] }[])
+      .flatMap((s) => s.questions)
+      .map((q) => [q.id, q.type]),
+  );
+  let rev = 0;
+  let closed: { message: string } | null = null;
+  let down = false;
+  let submittedAt: string | null = null;
+  let submittedBy: string | null = null;
+  const answers = new Map<string, RoomAnswer>();
+  const people = new Map<string, RoomPerson & { lastSeen: number }>();
+  const opsLog: RoomMockServer['ops'] = [];
+  const submissions: RoomMockServer['submissions'] = [];
+  const requests: RoomMockServer['requests'] = [];
+  const clients = new Set<{ res: ServerResponse; pid: string }>();
+  const sockets = new Set<import('node:net').Socket>();
+
+  const pidOf = (req: IncomingMessage): string | undefined =>
+    /(?:^|;\s*)pid=([0-9a-f]+)/.exec(req.headers.cookie ?? '')?.[1];
+  const short = (pid: string): string => pid.slice(0, 8);
+  const participants = () =>
+    [...people.entries()]
+      .filter(([, p]) => Date.now() - p.lastSeen < PERSON_LIMIT_MS)
+      .map(([pid, p]) => ({
+        pid: short(pid),
+        name: p.name,
+        focus: p.focus,
+        lastSeen: new Date(p.lastSeen).toISOString(),
+      }));
+  const snapshot = (pid: string) => ({
+    rev,
+    answers: Object.fromEntries([...answers].map(([qid, a]) => [qid, a])),
+    participants: participants(),
+    startedAt: null,
+    updatedAt: null,
+    submittedAt,
+    submittedBy,
+    you: short(pid),
+  });
+  const meta = () => ({
+    closed: closed !== null,
+    closeMessage: closed?.message ?? '',
+    mode: 'host',
+    share: 'collaborate',
+    deadline: null,
+    submitted: submittedAt !== null,
+    submittedAt,
+    expired: false,
+  });
+  const broadcast = (event: string, data: unknown, withId = false) => {
+    for (const { res } of clients)
+      res.write(`${withId ? `id: ${rev}\n` : ''}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  const touch = (pid: string, name: unknown, focus: string | null | undefined) => {
+    const person = people.get(pid) ?? { name: '匿名', focus: null, lastSeen: 0 };
+    if (typeof name === 'string' && name !== '') person.name = name;
+    if (focus !== undefined) person.focus = focus;
+    person.lastSeen = Date.now();
+    people.set(pid, person);
+    return person;
+  };
+  const dropClients = () => {
+    for (const { res } of clients) res.destroy();
+    clients.clear();
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    requests.push({
+      method: req.method ?? '',
+      path: url.pathname,
+      requestedWith: req.headers['x-requested-with']?.toString(),
+    });
+    if (req.method === 'GET' && url.pathname === `/s/${session}`) {
+      const pid = pidOf(req) ?? randomBytes(16).toString('hex');
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'set-cookie': `pid=${pid}; Path=/; SameSite=Lax`,
+      });
+      return res.end(
+        pageHtml(options.outDir, options.survey, {
+          live: { session, api, mode: 'host', share: 'collaborate', deadline: null },
+        }),
+      );
+    }
+    if (req.method === 'GET' && url.pathname === '/vendor/mermaid.min.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+      return res.end(fs.readFileSync(options.mermaidFile));
+    }
+    const pid = pidOf(req);
+    if (!url.pathname.startsWith(`${api}/`) || pid === undefined) return send(res, 404, { ok: false });
+    if (down) return send(res, 503, { ok: false });
+
+    if (req.method === 'GET' && url.pathname === `${api}/room`) {
+      return send(res, 200, {
+        survey: stripForCustomer(options.survey),
+        hash: hashSurvey(options.survey),
+        room: snapshot(pid),
+        you: short(pid),
+        meta: meta(),
+      });
+    }
+    if (req.method === 'GET' && url.pathname === `${api}/room/events`) {
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
+      res.write('retry: 300\n\n');
+      res.write(`id: ${rev}\nevent: snapshot\ndata: ${JSON.stringify(snapshot(pid))}\n\n`);
+      const client = { res, pid };
+      clients.add(client);
+      req.on('close', () => clients.delete(client));
+      return;
+    }
+    if (req.method === 'POST') {
+      // 本物のサーバーと同じ：`/api/` の書き込みは、`X-Requested-With: oshiete` が必須。閉じていれば、409
+      if (req.headers['x-requested-with'] !== 'oshiete') return send(res, 403, { ok: false });
+      const body = JSON.parse(await readBody(req));
+      if (closed) return send(res, 409, { kind: 'closed' });
+      if (url.pathname === `${api}/room/ops`) {
+        const person = touch(pid, body.name, body.focus ?? null);
+        const applied: string[] = [];
+        const rejected: { qid: string; reason: string }[] = [];
+        const changes: unknown[] = [];
+        rev += 1;
+        const at = new Date().toISOString();
+        for (const op of body.ops ?? []) {
+          const type = questions.get(op.qid);
+          if (type === undefined || (op.entry !== null && op.entry?.type !== type)) {
+            rejected.push({ qid: op.qid, reason: 'invalid' });
+            continue;
+          }
+          if (op.entry === null) answers.delete(op.qid);
+          else answers.set(op.qid, { entry: op.entry, by: person.name, byPid: short(pid), at, rev });
+          applied.push(op.qid);
+          changes.push({ qid: op.qid, entry: op.entry, by: person.name, byPid: short(pid), at });
+        }
+        opsLog.push({ pid: short(pid), name: person.name, qids: applied, focus: body.focus ?? null });
+        broadcast('change', { kind: 'change', rev, changes, participants: participants() }, true);
+        return send(res, 200, { ok: true, rev, applied, rejected });
+      }
+      if (url.pathname === `${api}/room/focus`) {
+        touch(pid, body.name, body.qid ?? null);
+        broadcast('presence', { kind: 'presence', participants: participants() });
+        res.writeHead(204);
+        return res.end();
+      }
+      if (url.pathname === `${api}/submit`) {
+        const person = touch(pid, body.name, undefined);
+        submittedAt = new Date().toISOString();
+        submittedBy = person.name;
+        submissions.push({ pid: short(pid), name: person.name });
+        broadcast('submitted', { kind: 'submitted', by: person.name, byPid: short(pid), submittedAt });
+        return send(res, 200, { ok: true, submittedAt });
+      }
+    }
+    send(res, 404, { ok: false });
+  });
+  server.on('connection', (socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as AddressInfo).port;
+
+  return {
+    url: `http://127.0.0.1:${port}/s/${session}`,
+    answers: () => Object.fromEntries([...answers].map(([qid, a]) => [qid, a.entry])),
+    ops: opsLog,
+    submissions,
+    requests,
+    sseClients: () => clients.size,
+    close(message) {
+      closed = { message };
+      broadcast('closed', { kind: 'closed', message });
+      for (const { res } of clients) res.end(); // 本物と同じ：`closed` を送ったあと、ストリームを終える
+      clients.clear();
+    },
+    offline(next) {
+      down = next;
+      if (next) dropClients();
+    },
+    async kill() {
+      dropClients();
       for (const socket of sockets) socket.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },

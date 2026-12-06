@@ -75,6 +75,20 @@ describe('ホスト型の配布物', () => {
     expect(code.match(/["']node:[a-z_/]+["']/g) ?? []).toEqual([]);
   });
 
+  it('host/worker.js が、Durable Object のクラス（RoomDurableObject）を export する（共同回答の部屋。ないと、デプロイが通らない）', () => {
+    const code = fs.readFileSync(path.join(hostDir, 'worker.js'), 'utf8');
+    expect(code).toMatch(/export\s*\{[^}]*\bRoomDurableObject\b[^}]*\}/);
+  });
+
+  it('wrangler.template.jsonc は、ROOM（Durable Object）のバインディングと、SQLite バックエンドの migrations を持つ', () => {
+    const text = fs.readFileSync(path.join(hostDir, 'wrangler.template.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+    const config: unknown = JSON.parse(text.replace(/__WORKER_NAME__/g, 'w'));
+    expect(config).toMatchObject({
+      durable_objects: { bindings: [{ name: 'ROOM', class_name: 'RoomDurableObject' }] },
+      migrations: [{ tag: 'v1', new_sqlite_classes: ['RoomDurableObject'] }],
+    });
+  });
+
   it('wrangler.template.jsonc は、秘密を持たず、静的アセットを Worker の後ろに置く', () => {
     const text = fs.readFileSync(path.join(hostDir, 'wrangler.template.jsonc'), 'utf8');
     expect(text).toContain('__WORKER_NAME__');

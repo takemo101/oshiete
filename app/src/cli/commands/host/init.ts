@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Args } from '../../args';
 import { type CliContext, failure, type Output, projectRoot } from '../../context';
-import { writeOutputFile } from '../../prepare';
+import { readInputText, writeOutputFile } from '../../prepare';
+import { ensureRoomSetup } from './wrangler-config';
 
 export const DEFAULT_DIR = 'oshiete-host';
 const NAME_PLACEHOLDER = '__WORKER_NAME__';
@@ -78,10 +79,30 @@ export function init(args: Args, ctx: CliContext): Output {
     );
   if (!kept.includes('.gitignore')) writeOutputFile(path.join(dir, '.gitignore'), GITIGNORE);
 
+  // 古い wrangler.jsonc（残したもの）に、共同回答の部屋（ROOM）の設定が無ければ足す
+  const notes: string[] = [];
+  const warnings: string[] = [];
+  if (kept.includes('wrangler.jsonc')) {
+    const file = path.join(dir, 'wrangler.jsonc');
+    const text = readInputText(file, `${dirName}/wrangler.jsonc`);
+    if (!text.ok) return failure(text.errors);
+    const room = ensureRoomSetup(text.value, `${dirName}/wrangler.jsonc`);
+    if (!room.ok) return failure(room.errors);
+    if (room.value.added.length > 0) {
+      writeOutputFile(file, room.value.text);
+      notes.push(
+        `wrangler.jsonc に、共同回答の部屋（Durable Object ROOM）の設定を足しました: ${room.value.added.join('、')}`,
+      );
+      if (room.value.commentsLost) warnings.push('wrangler.jsonc を組み直したので、コメントが消えました');
+    }
+  }
+
   return {
     ok: true,
     dir,
     name,
+    notes,
+    warnings,
     files: [...refreshed, ...['wrangler.jsonc', '.gitignore'].filter((f) => !kept.includes(f))],
     kept,
     next: [

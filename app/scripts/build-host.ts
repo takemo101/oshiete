@@ -1,5 +1,5 @@
 // ホスト型（Cloudflare Workers）のビルド：`skills/oshiete/host/` に、デプロイの材料を出す。
-//   worker.js                 Hono のアプリ＋D1 のアダプタを、esbuild で 1 つにしたもの（ESM。`node:*` を含まない）
+//   worker.js                 Hono のアプリ＋D1 のアダプタ＋Durable Object（`RoomDurableObject`）を、esbuild で 1 つにしたもの（ESM。`node:*` を含まない）
 //   schema.sql                D1 のスキーマ（何度流しても同じ結果）
 //   wrangler.template.jsonc   Wrangler 設定の雛形（`oshiete host init` が wrangler.jsonc にする）
 //   THIRD-PARTY-LICENSES.txt  worker.js にバンドルした依存のライセンス
@@ -85,6 +85,10 @@ async function bundleWorker(outDir: string): Promise<string[]> {
     throw new Error(
       `worker.js に node:* の import が入っています（Workers では動きません）: ${[...new Set(nodeImports)].join(' ')}`,
     );
+  }
+  // Wrangler は、`class_name` のクラスを、worker.js の export から探す（なければ、デプロイが通らない）
+  if (!/export\s*\{[^}]*\bRoomDurableObject\b[^}]*\}/.test(code)) {
+    throw new Error('worker.js が、RoomDurableObject（共同回答の部屋）を export していません');
   }
   const { names, text } = licensesOf(Object.keys(result.metafile.inputs));
   fs.writeFileSync(path.join(outDir, 'THIRD-PARTY-LICENSES.txt'), text);

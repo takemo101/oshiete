@@ -148,3 +148,4 @@ AI が `close` したあとは、サーバーは回答の保存・送信・`appl
 - **画面と配るもの**：同じ画面（`live.mode:"host"`）。`app.html`・管理画面・`mermaid.min.js` は、Workers の静的アセットで配る。`wrangler` は同梱せず、`npx --yes wrangler` で呼ぶ。
 - **確かめ方**：実際の Cloudflare には、あなたのアカウントが要るため、自動の確認は、Node で動く同じアプリ（`oshiete host dev`）と、`wrangler dev --local`（ローカルの D1・Durable Objects）で行う。**実際のデプロイは、未確認**になる。
 - **段階**：フェーズ 1＝土台・配布・管理画面・集計・CLI。フェーズ 2＝共同回答。
+- **共同回答の作り**（2026-12-06）：1 アンケート 1 部屋。Durable Objects（SQLite）が状態を持ち、SSE で配る（WebSocket は使わない：Node・Workers で同じ契約にするため）。後勝ち＋「編集中」の表示。管理画面・`pull`・CSV は、回答を `pid:"room"` の 1 件に書き写して、そのまま使う。作らないもの：複数の部屋・文字単位の同時編集（CRDT）・ロック・巻き戻し。

@@ -1,5 +1,5 @@
 // ホスト型（配布）の画面を、ホスト型のモックサーバー（node:http）で、実際の Chrome から確かめる。
-// 画面の外見：AI の部品がない・「匿名で回答中」と締め切り／自動保存／完了 → 提出 → 直す → 出し直す／参照のみ（管理者が止めた・期限）／書き出し／共同回答の案内。
+// 画面の外見：AI の部品がない・「匿名で回答中」と締め切り／自動保存／完了 → 提出 → 直す → 出し直す／参照のみ（管理者が止めた・期限）／書き出し。
 import fs from 'node:fs';
 import path from 'node:path';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
@@ -28,7 +28,7 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
-const start = (options: { share?: 'distribute' | 'collaborate'; deadline?: string | null } = {}) =>
+const start = (options: { deadline?: string | null } = {}) =>
   startHostMockServer({
     outDir: OUT,
     survey: readExample('sample.survey.json'),
@@ -257,25 +257,6 @@ test.describe('締め切り', () => {
       await page.getByRole('radio', { name: /Excel/ }).click();
       await expect(heading(page, CLOSED_TITLE)).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText('期限が過ぎました。このアンケートは、回答を受け付けていません。')).toBeVisible();
-    } finally {
-      await context.close();
-      await server.kill();
-    }
-  });
-});
-
-test.describe('共同回答（フェーズ 2）', () => {
-  test('まだ使えない：案内だけを出し、回答の画面も、サーバーへの通信もしない', async ({ browser }) => {
-    const server = await start({ share: 'collaborate' });
-    const context = await newContext(browser);
-    const page = await context.newPage();
-    const errors = watchErrors(page);
-    try {
-      await page.goto(server.url);
-      await expect(heading(page, '共同回答は、まだ使えません')).toBeVisible();
-      await expect(page.getByRole('button', { name: 'はじめる' })).toHaveCount(0);
-      expect(server.requests.filter((r) => r.path.startsWith('/api/'))).toEqual([]);
-      expect(errors).toEqual([]);
     } finally {
       await context.close();
       await server.kill();

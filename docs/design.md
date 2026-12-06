@@ -256,14 +256,15 @@ rikai のように、**AI が質問を大量に投げ、答えを見て、次の
 | モード | `share` | 内容 |
 | --- | --- | --- |
 | **配布** | `"distribute"` | おのおのが、**匿名**で回答する（回答者ごとに 1 つの回答）。管理者が、集計と回答一覧を見る |
-| **共同回答** | `"collaborate"` | 1 つのアンケートの**回答を 1 つだけ**持ち、集まった全員で、同時に編集する（フェーズ 2） |
+| **共同回答** | `"collaborate"` | 1 つのアンケートの**回答を 1 つだけ**持ち、集まった全員で、同時に編集する（実装済み。下の「共同回答（フェーズ 2）」） |
 
-管理者は **Basic 認証**、回答者は **アンケートごとの秘密のパスワード**で入る。AI の往復（質問を足す）は、このモードでは使わない（静的なアンケート）。ローカルの AI モード・オフラインモードは、変えない。**フェーズ 1**＝土台・配布・管理画面・集計・CLI。**フェーズ 2**＝共同回答。
+管理者は **Basic 認証**、回答者は **アンケートごとの秘密のパスワード**で入る。AI の往復（質問を足す）は、このモードでは使わない（静的なアンケート）。ローカルの AI モード・オフラインモードは、変えない。**フェーズ 1**＝土台・配布・管理画面・集計・CLI。**フェーズ 2**＝共同回答（どちらも実装済み。実際の Cloudflare は、どちらも未確認）。
 
 ### 構成
-- **同じ Hono のアプリ**：`app/src/host/app.ts` の `createHostApp(deps)`（`node:*` を使わない。Workers・Node の両方で動く）。`deps`＝`{ repo: HostRepository, rooms: RoomPort（フェーズ 2）, clock, random, assets: { html(): Promise<string>, ... }, secrets: { admins, sessionSecret } }`。
+- **同じ Hono のアプリ**：`app/src/host/app.ts` の `createHostApp(deps)`（`node:*` を使わない。Workers・Node の両方で動く）。`deps`＝`{ repo: HostRepository, rooms: RoomPort, clock, random, assets: { html(): Promise<string>, ... }, secrets: { admins, sessionSecret } }`。
 - **ドメイン**（`app/src/shared/host/`）：ポート `HostRepository`（下）・ユースケース（公開・パスワードの検査・回答の保存・提出・締め切り・全員分の取り出し）・パスワードのハッシュと照合（WebCrypto。PBKDF2-SHA256・100,000 回・16 バイトの塩。`crypto.subtle` だけ。Node 22 と Workers の両方で動く）・署名つきクッキー（HMAC-SHA256）・管理者の Basic 認証の解釈・**集計 `aggregate`**・全員分の表（CSV）。想定内の失敗は `Result`、想定外は `invariant`。インメモリの `HostRepository`（テスト・`host dev` 用）も shared に置く。
 - **アダプタ**：D1（`app/src/host/d1-repository.ts`）。Node で動かす開発用（`oshiete host dev`）は、ファイルに JSON で保存する `HostRepository`（`app/src/server/host-dev.ts`）。
+- **共同回答の部屋**：ポート `RoomPort` と、インメモリの実装（`app/src/shared/host/room*.ts`。Node の `host dev`・テスト）。Workers では、Durable Object（`app/src/host/room-do.ts`）に、Worker が `room-proxy.ts`（`DurableRoomPort`）で中継する。Worker と Durable Object の間の JSON は `room-wire.ts`（受けるときに parse する）。**Worker は、バインディング `ROOM` がないと、すべての要求に `503` を返す**（下の「既存のデプロイを更新する」）。
 - **ビルド**：`app/scripts/build-host.ts` が、`skills/oshiete/host/` に出す：`worker.js`（Hono のアプリ＋D1 のアダプタを esbuild で 1 つに。`node:*` なし）・`schema.sql`・`wrangler.template.jsonc`。画面（`app.html`）・管理画面（`admin.html`・`admin.js`）・`mermaid.min.js` は、**Workers の静的アセット**（`assets` ＋ `ASSETS` バインディング）で配り、スクリプトの大きさに数えない。
 - **プロジェクトの置き場**：`<root>/oshiete-host/`（コミットする。`oshiete host init` が、`skills/oshiete/host/` から作る）：`wrangler.jsonc`・`worker.js`・`schema.sql`・`public/`。**パスワード・秘密は、置かない**（Worker のシークレット）。
 
@@ -305,7 +306,7 @@ D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`res
 | メソッド・パス | 権限 | 内容 |
 | --- | --- | --- |
 | `GET /` | 公開 | 説明の 1 行だけの、簡素な HTML（一覧は出さない。アンケートの存在を、知らせない） |
-| `GET /s/:id` | パスワード | 入っていれば、単体 HTML（`#oshiete-live` に `{"session":id,"api":"/api/s/<id>","mode":"host","share":"distribute"\|"collaborate","deadline":<ISO\|null>}`。`stripForCustomer` 済みの定義）。入っていなければ、入力画面。なければ（閲覧禁止を含む）`404`（パスワードの有無を、区別しない）。`share:"collaborate"` は、入ったあと `501`（「共同回答は、まだ使えません」の案内だけ） |
+| `GET /s/:id` | パスワード | 入っていれば、単体 HTML（`#oshiete-live` に `{"session":id,"api":"/api/s/<id>","mode":"host","share":"distribute"\|"collaborate","deadline":<ISO\|null>}`。`stripForCustomer` 済みの定義）。入っていなければ、入力画面。なければ（閲覧禁止を含む）`404`（パスワードの有無を、区別しない）。`share` の値が違っても、同じ HTML を返す（画面が、`share` で、使う API を選ぶ） |
 | `POST /s/:id/unlock` | 公開 | フォーム、または `{password}`（JSON）→ クッキーを付けて、フォームは `303`・JSON は `{ok:true}`／`401`／`429` |
 | `GET /api/s/:id/state` | パスワード | `{survey, hash, state: {answers, respondent, startedAt, updatedAt, finished} \| null, meta: {closed, closeMessage, mode:"host", share, deadline, submitted, submittedAt}}` |
 | `PUT /api/s/:id/state` | パスワード | 自動保存。body は AI モードと同じ `{answers, respondent, startedAt, finished}`。締め切り後は `409 closed`。→ `{ok, updatedAt}` |
@@ -339,6 +340,8 @@ D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`res
 ### 画面（host モード）
 `live.mode === "host"` のとき：「AI に送る」・ベル・待機画面・AI の追加の質問は、**出さない**。ヘッダーに「匿名で回答中」と、締め切り（あれば）を出す。自動保存は AI モードと同じ（`PUT state`）。最後の画面の「完了」で `POST submit`。提出後も、締め切りまでは「回答を直す」で戻れて、再提出できる。参照のみ（`meta.closed`・`409 closed`・期限切れ）は、読み取り専用の見返し（AI が終えたあとと同じ。管理者の一言か、期限切れの案内を出す）。閲覧禁止は、サーバーが `404` を返す（画面は、何も出せない）。書き出しは、自分の回答のぶん。パスワードの入力画面は、サーバーが出す簡素な HTML（画面のバンドルを読まない）。
 
+`share:"collaborate"` の画面は、ヘッダーが「匿名で回答中」ではなく「共同回答中・いま n 人」になり、`GET/PUT state` ではなく `room` の API を使う（下の「共同回答（フェーズ 2）」）。
+
 ### 管理画面（`/admin`）
 静的な `admin.html`＋`admin.js`（フレームワークなし。`app/src/host-admin/`。日本語・キーボードで操作できる）。**アンケートの一覧**（`effectiveStatus`：公開中・参照のみ・期限切れ・閲覧禁止。人数・締め切り）・**公開**（定義の JSON のファイルを選ぶ。モード・パスワード・締め切り）・**状態の切り替え**（公開中／公開停止＝参照のみ［一言つき］／閲覧禁止。期限の変更）・**パスワードの変更**・**集計**（質問ごとの棒グラフ・平均・自由記述の一覧）・**回答の一覧と削除**・**CSV のダウンロード**。パスワードを出すのは、作った直後の 1 回だけ（コピーのボタン）。
 
@@ -346,13 +349,72 @@ D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`res
 設定：`<root>/.oshiete/host.json`（`{url, user}`。コミットしない）。**管理者のパスワードは、環境変数 `OSHIETE_HOST_PASSWORD`**（保存しない）。`--url`・`--user` で上書きできる。
 | コマンド | 内容 |
 | --- | --- |
-| `oshiete host init [--dir oshiete-host] [--name <worker 名>]` | `<root>/oshiete-host/` を作る（上の構成）。次の手順を出す |
-| `oshiete host deploy [--dir …] [--admins-file <path>] [--dry-run]` | `npx --yes wrangler` で、D1 の作成（`database_id` を `wrangler.jsonc` に書く）→ `schema.sql` の適用 → シークレットの設定（`OSHIETE_ADMINS`＝`--admins-file` か環境変数 `OSHIETE_ADMINS`。`OSHIETE_SESSION_SECRET`＝なければ、ランダムに作る）→ `wrangler deploy`。URL を `.oshiete/host.json` に保存。`--dry-run` は、実行するコマンドだけを出す（秘密は伏せる）。wrangler は同梱しない |
+| `oshiete host init [--dir oshiete-host] [--name <worker 名>] [--force]` | `<root>/oshiete-host/` を作る（上の構成）。次の手順を出す。すでにあるときは断る。`--force` は、`worker.js`・`schema.sql`・`public/` を新しい版にする（`wrangler.jsonc`・`.gitignore` は、残す。ただし、残した `wrangler.jsonc` に `ROOM` の設定が足りなければ、足す。下の「既存のデプロイを更新する」） |
+| `oshiete host deploy [--dir …] [--admins-file <path>] [--dry-run]` | `wrangler.jsonc` に `ROOM` の設定が足りなければ足す（下の「既存のデプロイを更新する」）→ `npx --yes wrangler` で、D1 の作成（`database_id` が空のときだけ。`wrangler.jsonc` に書く）→ `schema.sql` の適用 → シークレットの設定（`OSHIETE_ADMINS`＝`--admins-file` か環境変数 `OSHIETE_ADMINS`。設定済みなら省ける。`OSHIETE_SESSION_SECRET`＝なければ、ランダムに作る）→ `wrangler deploy`。URL を `.oshiete/host.json` に保存。`--dry-run` は、実行するコマンドだけを出す（秘密は伏せる。`wrangler.jsonc` の補完は「足す予定です」と出すだけで、書かない）。wrangler は同梱しない |
 | `oshiete host dev [--port N]` | Node で、同じアプリをローカルで動かす（保存はファイル `.oshiete/host-dev/`。管理者は環境変数 `OSHIETE_ADMINS`）。試す・テストする用 |
 | `oshiete host publish <survey.json> --share distribute\|collaborate [--password … \| --no-password] [--deadline <ISO>] [--force]` | 定義を検査し（`check` と同じ）、画像を埋め込んで、管理者 API に送る。回答用の URL と、パスワード（作ったとき）を出す |
 | `oshiete host status [<id>]` | 一覧、または 1 つの人数・状態 |
 | `oshiete host pull <id> [--out <dir>] [--csv <file>]` | 回答を `<out>/<rid>.md`（回答ファイル）で書き出す（**そのまま `oshiete collect <out>` に渡せる**）。`--csv` で、全員分の表も書く。出力は JSON（人数・ファイル） |
 | `oshiete host close <id> [--message …]` / `host hide <id>` / `host open <id> [--deadline <ISO>\|none]` / `host password <id> [--password … \| --no-password]` | 参照のみにする（公開停止）／閲覧禁止にする／公開に戻す／パスワードを変える |
 
-### 共同回答（フェーズ 2。契約は、そのとき足す）
-`share:"collaborate"` のアンケートは、**回答を 1 つだけ**持つ。Durable Objects（1 アンケート 1 つ。SQLite バックエンド）が、その回答と「いま誰がどの質問を触っているか」を持ち、SSE（`GET /api/s/:id/room/events`）で全員に配る。書き込みは、質問ごとの**後勝ち**（`POST /api/s/:id/room/ops`）。参加するとき、表示用の名前（任意・識別ではない）を入れる。「いま n 人」と「◯◯さんが編集中」を出す。Node では、同じ契約のインメモリ実装（`RoomPort`）で動かす。**いまは未実装**：`share:"collaborate"` でも公開はできる（CLI は警告を出す）が、回答者の `GET /s/:id` と `/api/s/:id/*` は `501` を返す。
+### 既存のデプロイを更新する（`ROOM`＝Durable Objects）
+
+共同回答の部屋は、Durable Object です。Worker は、バインディング `ROOM` がないと、**配布・管理画面を含む、すべての要求**に `503`（`ROOM（Durable Objects）が設定されていません。…`）を返します。
+
+- 新しく `oshiete host init` で作った `wrangler.jsonc` は、`durable_objects` と `migrations` を、もう持っています（`skills/oshiete/host/wrangler.template.jsonc`）。
+- **フェーズ 1 のときに作った `wrangler.jsonc` は、持っていません。** `host deploy` と `host init --force` は、足りなければ、**自動で、冪等に足します**：`durable_objects.bindings`（`ROOM`→`RoomDurableObject`）と、`migrations`（`new_sqlite_classes: ["RoomDurableObject"]`）。すでにあれば、何も変えません。足したときは、出力の `notes` に出ます。`deploy --dry-run` は「足す予定です」と出すだけで、ファイルは書きません。
+- ふつうの場合（`durable_objects`・`migrations` を、どちらも持っていない）は、ファイルの先頭に書き足します。コメントと、利用者の項目は、そのままです。
+- 利用者が、すでに自分の `durable_objects`／`migrations` を持っているときは、JSON を組み直して足します。**コメントが消え**、出力の `warnings` に出ます（そのときだけ、`wrangler.jsonc` を確かめる）。
+- 手順：`oshiete host init --force`（`worker.js`・`public/` を新しくする）→ `oshiete host deploy`（`database_id` が入っていれば D1 は作り直さず、設定済みのシークレットは、省ける）。
+- 実際の Cloudflare で、この更新を試したことは、ありません（未確認）。
+
+### 共同回答（フェーズ 2）— 1 つの回答を、全員で同時に編集する
+
+`share:"collaborate"` のアンケートは、**回答を 1 つだけ**持つ（部屋は 1 つ）。パスワードで入った全員（クッキーの `pid`＝参加者）が、同じ回答を同時に編集する。衝突は、**質問ごとの後勝ち**（ロックしない）＋「◯◯さんが編集中」の表示。参加者の名前は、表示用（任意・識別ではない。入るとき、ブラウザに覚えさせる）。**実装済み**（自動テストと、ローカルの Worker・Node ＋ 実際の Chrome で確認。実際の Cloudflare は未確認）。
+
+- **状態の持ち主**：Workers では **Durable Objects**（1 アンケート 1 つ＝`idFromName(surveyId)`。SQLite バックエンド。`wrangler.template.jsonc` に `durable_objects`〔`ROOM`→`RoomDurableObject`〕と `migrations`〔`new_sqlite_classes`〕がある）。Node（`host dev`・テスト）では、同じ契約の**インメモリ実装**（shared）。
+- **ポート `RoomPort`**（shared。`app/src/shared/host/room.ts`）。`subscribe` は、同じプロセスの中で配る `RoomHub` にある（`RoomPort` ではない）：
+```ts
+interface RoomPort {
+  snapshot(id: SurveyId): Promise<RoomSnapshot>;
+  apply(id: SurveyId, who: Participant, ops: readonly RoomOp[], focus?: QuestionId | null): Promise<Result<RoomChange, HostError>>;
+                                                                                          // 質問ごとの後勝ち。1 つでも適用したら rev を 1 つ進める。呼びすぎると throttled
+  focus(id: SurveyId, who: Participant, qid: QuestionId | null): Promise<void>;           // 「編集中」（30 秒で消える）と、生存の知らせ
+  submit(id: SurveyId, who: Participant): Promise<Result<RoomSnapshot, HostError>>;
+  events(id: SurveyId, opts: { lastEventId?: number; you: string }): Promise<ReadableStream<Uint8Array>>;  // SSE の本体
+  surveyChanged(id: SurveyId): Promise<void>;   // 管理者が、公開の状態・定義を変えた／アンケートを消した。部屋が定義を取り直し、参照のみ・閲覧禁止・削除なら、接続中の人に closed を送る
+}
+interface RoomHub extends RoomPort {            // 同じプロセスの中で、イベントを配れる部屋（本体の実装が持つ）
+  subscribe(id: SurveyId, listener: (e: RoomEvent) => void, resume: { lastEventId?: number }): Promise<{ initial: readonly RoomEvent[]; unsubscribe(): void }>;
+  closedMessage(id: SurveyId): Promise<string | undefined>;
+}
+interface Participant { pid: Pid; name: string }                                          // name は表示用
+interface RoomOp { qid: QuestionId; entry: unknown }                                      // entry: null＝その質問の回答を消す。部屋が、定義に合わせて op ごとに検査する
+interface RoomChange { rev: number; applied: QuestionId[]; rejected: { qid: string; reason: string }[] }
+interface RoomSnapshot { rev: number; answers: Record<QuestionId, { entry: AnswerEntry; by: string; byPid: string /* 先頭 8 文字 */; at: string; rev: number }>;
+  participants: { pid: string /* 先頭 8 文字 */; name: string; focus: QuestionId | null; lastSeen: string }[]; contributors: string[] /* 名前。重複なし・新しい順 */;
+  startedAt: string; updatedAt: string; submittedAt: string | null; submittedBy: string | null }
+type RoomEvent = { kind: 'change'; rev: number; changes: { qid; entry: AnswerEntry | null; by: string; byPid: string; at: string }[]; participants: … } | { kind: 'presence'; participants: … }
+  | { kind: 'submitted'; rev: number; by: string; byPid: string; submittedAt: string } | { kind: 'closed'; message: string }   // ＋ 接続の最初の snapshot（下の SSE）
+```
+- **名前**：前後の空白を除いて 20 字まで。なし・空は「匿名」。制御文字があると、サーバーは `400` で断る（画面は、入力のとき、制御文字を除き、20 字に切る）。`pid` は、先頭 8 文字だけが外に出る（`rid` と同じ）。
+- **検査と時刻**：`ops` の `entry` は、部屋の中で、定義に合わせて検査する。定義にない `qid`・型の合わない `entry` は、その op だけ捨てて `rejected` に入れる（ほかの op は、適用する）。時刻（`at`）は**サーバーの時計が付ける**（`ops` の `at` を送っても、読み捨てる）。
+- **管理画面・`pull`・CSV・集計は、変えない**：`apply` のたびに、Worker が、回答を `HostRepository` の 1 件の `StoredResponse`（`pid:"room"`）に書き写す（`submittedAt` は、提出時）。管理者の API では、この 1 件が `rid:"room"` として出る（`responses[].contributors`＝名前の一覧〔重複なし・新しい順〕を足す）。一覧の人数は、「共同回答 1 件」。**管理者の `DELETE …/responses/room` は、`response-not-found` を返す**（`rid` が 16 進 8 桁でないため）。管理画面から部屋を消してやり直すことは、**できない**（作っていない）。
+- **経路**（パスワードのクッキー必須。`POST` は `X-Requested-With: oshiete`。`closed`・`hidden`・期限切れは、これまでと同じ扱い）：
+| メソッド・パス | 内容 |
+| --- | --- |
+| `GET /api/s/:id/room` | `{survey, hash, room: RoomSnapshot, you, meta: {closed, closeMessage, expired, mode:"host", share:"collaborate", deadline, submitted, submittedAt}}`（`you`＝自分の `rid`。`byPid`・`participants[].pid` と比べて、自分の変更・自分の行を見分ける。クッキーは HttpOnly で、画面は読めない） |
+| `POST /api/s/:id/room/ops` | body `{name, ops: RoomOp[]（1 回に 50 まで）, focus?: qid \| null}` → `{ok, rev, applied: qid[], rejected: {qid, reason}[]}`。締め切り後は `409 closed`。**この要求を、1 人（クッキーの `pid`）あたり、10 秒に 30 回まで数える**（超えたら `429`）。本文は 256KB まで |
+| `POST /api/s/:id/room/focus` | body `{name, qid: string \| null}`。「編集中」の更新と、参加者の生存の知らせ（10 秒ごと）→ `204` |
+| `POST /api/s/:id/submit` | body `{name}`（なくてもよい。なければ「匿名」）。部屋の回答に、提出の印を付ける。誰でも・何度でも、締め切りまで。→ `{ok, submittedAt}`（全員に `submitted` が配られる） |
+| `GET /api/s/:id/room/events` | SSE（`text/event-stream`）。接続の最初に `event: snapshot`（`data`: `RoomSnapshot` ＋ `you`。`kind` は付かない）。以降 `event: change`・`presence`・`submitted`・`closed`（`data` は `RoomEvent` そのもの。`kind` がある）。**すべてのイベントの `id:` は、そのときの `rev`**。20 秒ごとに `: ping`。`Last-Event-ID` つきで再接続すると、その `rev` より新しい変更があれば `change` を、なければ `snapshot` を送る。参照のみ・閲覧禁止・削除のときは、`closed` を送って、終わる |
+
+`GET/PUT /api/s/:id/state` は、`collaborate` では `404`（`room` を使う）。`GET /s/:id` の `#oshiete-live` は `share:"collaborate"`・`api` は同じ。
+- **画面（`share:"collaborate"`）**：
+  - 入るとき、名前を 1 回だけ聞く（ブラウザに覚える。空なら「匿名」）。ヘッダーに「共同回答中・いま n 人」（クリックで名前の一覧）。
+  - **「編集中」**：質問のカードの中の入力欄に、**フォーカスがあるときだけ**、その質問の編集中になる（`room/focus` と `ops` の `focus`）。他の人が編集中の質問の見出しの横に、「◯◯さんが編集中」を出す。フォーカスが外れるか、30 秒、知らせがないと、消える。
+  - 自分の変更は、0.4 秒まとめて `ops` で送る（質問ごと）。他の人の変更は、**すぐ反映**する。ただし、**自分がいま入力中の質問**（入力欄にフォーカスがある・下書きがある）は、上書きせず、「◯◯さんが更新しました［反映する］」を出す（後勝ち：自分が送れば、自分の内容が残る。フォーカスが外れると、持っていた更新が入る）。
+  - 切断中は「再接続中」。入力は、ブラウザに残し、つながったら、**順に送り直す**。`closed` イベントを受けたら、**すぐ読み取り専用**にする（書き込みは、もうしない）。
+  - 「完了」は、誰が押しても提出（`POST submit`。「◯◯さんが提出しました」を全員に出す）。提出後も、締め切りまでは、編集できる。参照のみ・期限切れ・閲覧禁止は、配布と同じ。
+- **作らないもの**：複数の部屋・文字単位の同時編集（OT・CRDT）・ロック・履歴・巻き戻し（undo）。カーソルの位置は、共有しない。管理画面からの部屋のリセットも、作っていない。
+- **確かめたこと**：自動テスト（実際の HTTP と SSE を含む）・`wrangler dev --local`（本物の Durable Objects を、HTTP で）・`oshiete host dev`（Node）＋ 実際の Chrome の 2 つの窓。**未確認**：実際の Cloudflare・Safari・Firefox・実機のタッチ・Durable Objects の上限と課金（大勢が同時に入るとき）。

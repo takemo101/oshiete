@@ -4,7 +4,7 @@ import type { AdminContext } from '../context';
 import { formatDateTime, untilLabel } from '../datetime';
 import { el } from '../element';
 import { icon } from '../icons';
-import { shareLabel, sortSurveys, statusLabel } from '../labels';
+import { isCollaborative, roomCountLabel, roomStateLabel, shareLabel, sortSurveys, statusLabel } from '../labels';
 import { confirmPanel } from '../parts/confirm-panel';
 import { copyUrlButton } from '../parts/copy-url-button';
 import { emptyState } from '../parts/empty-state';
@@ -18,6 +18,13 @@ import { hrefOf } from '../route';
 function progress(survey: SurveySummary): HTMLElement {
   const { total, submitted, partial } = survey.respondents;
   if (total === 0) return el('p', { class: 'progress-text muted' }, 'まだ、回答がありません');
+  if (isCollaborative(survey))
+    return el(
+      'p',
+      { class: 'progress-text num' },
+      el('strong', {}, roomCountLabel(survey.respondents)),
+      el('span', { class: 'muted' }, `（${roomStateLabel(survey.respondents)}）`),
+    );
   const done = el('span', { class: 'progress-done' });
   const part = el('span', { class: 'progress-part' });
   done.style.width = `${(submitted / total) * 100}%`;

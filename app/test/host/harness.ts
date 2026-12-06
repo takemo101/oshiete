@@ -1,8 +1,19 @@
 // ホスト型のアプリのテストの道具：メモリの保存先・偽の静的アセット・進められる時計・要求の組み立て・クッキーの入れ物。
 import { createHostApp } from '../../src/host/app';
+import { D1HostRepository } from '../../src/host/d1-repository';
 import type { HostAssets } from '../../src/host/deps';
-import { type HostRepository, InMemoryHostRepository, webRandom } from '../../src/shared';
+import { RoomDurableObject } from '../../src/host/room-do';
+import { DurableRoomPort } from '../../src/host/room-proxy';
+import {
+  type Clock,
+  type HostRepository,
+  InMemoryHostRepository,
+  InMemoryRoomPort,
+  type RoomPort,
+  webRandom,
+} from '../../src/shared';
 import { FAKE_MERMAID, FAKE_TEMPLATE } from '../support/public-dir';
+import { sqliteD1Factory } from '../support/sqlite-d1';
 
 export const ORIGIN = 'https://oshiete.test';
 export const ADMIN_USER = 'admin';
@@ -62,12 +73,82 @@ export class Jar {
   }
 }
 
-export function makeHarness(opts: { repo?: HostRepository; admins?: string } = {}) {
+/** 部屋の実装：Node のインメモリ（`host dev`）と、Worker → Durable Object の経路（偽の `ctx.storage`・本物の SQL の D1 つき） */
+export type RoomBackend = 'memory' | 'durable-object';
+export const ROOM_BACKENDS: readonly RoomBackend[] = ['memory', 'durable-object'];
+
+const newD1 = await sqliteD1Factory();
+export const durableObjectsAvailable = newD1 !== undefined;
+
+/** `ctx.storage` の偽物（SQLite バックエンドの DO と同じく、書くときに、構造化複製する） */
+export class FakeDurableStorage {
+  readonly data = new Map<string, unknown>();
+  async get(key: string): Promise<unknown> {
+    return this.data.get(key);
+  }
+  async list(options: { prefix: string }): Promise<Map<string, unknown>> {
+    return new Map([...this.data].filter(([k]) => k.startsWith(options.prefix)).sort(([a], [b]) => a.localeCompare(b)));
+  }
+  async put(entries: Record<string, unknown>): Promise<void> {
+    for (const [k, v] of Object.entries(entries)) this.data.set(k, structuredClone(v));
+  }
+  async deleteAll(): Promise<void> {
+    this.data.clear();
+  }
+}
+
+/** `env.ROOM` の偽物：名前（アンケートの id）ごとに、DO のインスタンスを 1 つ持つ。呼び出しは、`fetch` だけを通る */
+export function fakeRoomNamespace(
+  db: ConstructorParameters<typeof D1HostRepository>[0],
+  options: { clock: Clock; pingMs?: number },
+) {
+  const storages = new Map<string, FakeDurableStorage>();
+  const instances = new Map<string, RoomDurableObject>();
+  const instanceOf = (name: string): RoomDurableObject => {
+    let instance = instances.get(name);
+    if (instance === undefined) {
+      let storage = storages.get(name);
+      if (storage === undefined) {
+        storage = new FakeDurableStorage();
+        storages.set(name, storage);
+      }
+      instance = new RoomDurableObject({ storage }, { DB: db }, options);
+      instances.set(name, instance);
+    }
+    return instance;
+  };
+  return {
+    idFromName: (name: string) => name,
+    get: (id: unknown) => ({
+      fetch: (input: string, init?: RequestInit) => instanceOf(String(id)).fetch(new Request(input, init)),
+    }),
+    /** DO を捨てる（メモリの状態が消える。保存（storage）は残る）＝ 退避・再起動 */
+    evict: () => instances.clear(),
+  };
+}
+
+export function makeHarness(
+  opts: { repo?: HostRepository; admins?: string; rooms?: RoomBackend; pingMs?: number } = {},
+) {
   let nowMs = Date.parse('2026-12-06T00:00:00.000Z');
-  const repo = opts.repo ?? new InMemoryHostRepository();
+  const clock = { now: () => new Date(nowMs).toISOString() };
+  let namespace: ReturnType<typeof fakeRoomNamespace> | undefined;
+  let repo: HostRepository;
+  let rooms: RoomPort;
+  if (opts.rooms === 'durable-object') {
+    if (newD1 === undefined) throw new Error('node:sqlite がありません（Durable Object のテストは、飛ばす）');
+    const db = newD1();
+    repo = new D1HostRepository(db);
+    namespace = fakeRoomNamespace(db, { clock, pingMs: opts.pingMs });
+    rooms = new DurableRoomPort(namespace);
+  } else {
+    repo = opts.repo ?? new InMemoryHostRepository();
+    rooms = new InMemoryRoomPort({ repo, clock, pingMs: opts.pingMs });
+  }
   const app = createHostApp({
     repo,
-    clock: { now: () => new Date(nowMs).toISOString() },
+    rooms,
+    clock,
     random: webRandom,
     assets,
     secrets: {
@@ -102,6 +183,8 @@ export function makeHarness(opts: { repo?: HostRepository; admins?: string } = {
   return {
     app,
     repo,
+    rooms,
+    namespace,
     call,
     admin,
     advance: (ms: number) => {

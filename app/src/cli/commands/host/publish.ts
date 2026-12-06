@@ -41,10 +41,6 @@ export async function publish(args: Args, ctx: CliContext): Promise<Output> {
   const id = prepared.survey.id;
   const sent = await conn.value.client.publish(id, body, flags.force);
   const warnings = [...prepared.warnings];
-  if (share === 'collaborate')
-    warnings.push(
-      '共同回答（collaborate）は、まだ回答者が使えません。公開はできますが、回答の画面には、案内だけが出ます',
-    );
   if (!sent.ok) return failure(sent.errors, { warnings });
   const r = sent.value;
   return {
