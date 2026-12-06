@@ -47,6 +47,36 @@ function deleteSection(survey: SurveySummary, ctx: AdminContext): HTMLElement {
   return section('削除', '回答も、すべて消えます。元に戻せません。', host);
 }
 
+function exportSection(id: string, ctx: AdminContext): HTMLElement {
+  const row = (href: string, fileName: string, label: string, note: string): HTMLElement =>
+    el(
+      'li',
+      { class: 'export-row' },
+      el('a', { class: 'btn outline', href, download: fileName }, icon('download', 16), label),
+      el('span', { class: 'muted' }, note),
+    );
+  return section(
+    '書き出し',
+    '公開しているアンケートを、ファイルとして保存します。',
+    el(
+      'ul',
+      { class: 'export-list' },
+      row(
+        ctx.client.definitionHref(id),
+        `${id}.survey.json`,
+        '定義（JSON）をダウンロード',
+        'intent を含む管理者用の全体です。',
+      ),
+      row(
+        ctx.client.htmlHref(id),
+        `${id}.html`,
+        'HTML（オフライン用）をダウンロード',
+        'そのまま渡せる単体の HTML です（intent は含みません）。',
+      ),
+    ),
+  );
+}
+
 export async function mountSettings(host: HTMLElement, ctx: AdminContext, id: string): Promise<void> {
   host.replaceChildren(el('h2', { class: 'page-title', tabindex: '-1' }, '設定'), skeleton(2));
   const list = await ctx.client.listSurveys();
@@ -99,6 +129,7 @@ export async function mountSettings(host: HTMLElement, ctx: AdminContext, id: st
       'パスワードがあるときは、URL と別に伝えてください。',
       copyRow('回答者の URL', ctx.respondentUrl(id), 'URL をコピー', ctx),
     ),
+    exportSection(id, ctx),
     deleteSection(survey, ctx),
   );
 }

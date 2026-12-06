@@ -7,11 +7,11 @@ import {
   formatIssue,
   hashSurvey,
   ok,
-  parseSurvey,
   type Result,
   type Survey,
   type SurveyHash,
 } from '../shared';
+import { parseDefinition } from './definition';
 import type { LiveEndpoint } from './features/session/api';
 import { sheetSchema } from './persistence/sheet-schema';
 
@@ -72,7 +72,7 @@ export function readEmbedded(doc: Document): Result<Embedded, BootFailure> {
       title: 'アンケートの定義を読めません',
       lines: ['定義（JSON）が見つからないか、壊れています', ...rawSurvey.errors],
     });
-  const parsed = parseSurvey(rawSurvey.value);
+  const parsed = parseDefinition(rawSurvey.value);
   if (!parsed.ok) return fail({ title: 'アンケートの定義に誤りがあります', lines: parsed.errors.map(formatIssue) });
 
   // meta・live は、無くても（古い HTML でも）動く：読めなければ、既定の値

@@ -1,7 +1,7 @@
 // `build <survey.json> [-o out.html] [--prefill answers.md]`：単体 HTML を作る（オフライン）。
 import path from 'node:path';
-import { loadMermaidTag, loadTemplate } from '../../server/html';
-import { hashSurvey, importAnswers, renderHtml } from '../../shared';
+import { loadMermaidSource, loadTemplate } from '../../server/html';
+import { hashSurvey, importAnswers, renderOfflineHtml } from '../../shared';
 import type { Args } from '../args';
 import { type CliContext, failure, type Output } from '../context';
 import { loadAnswersFile, loadSurveyFile, prepareSurvey, writeOutputFile } from '../prepare';
@@ -42,12 +42,13 @@ export function build(args: Args, ctx: CliContext): Output {
     prefill = { answers: imp.sheet.answers, respondent: imp.sheet.respondent, startedAt: imp.sheet.startedAt };
   }
 
-  const html = renderHtml({
+  const html = renderOfflineHtml({
     template: loadTemplate(ctx.publicDir),
     survey: embedded,
-    meta: { hash, built: ctx.clock.now(), ...(prefill ? { prefill } : {}) },
-    live: null,
-    ...(prepared.mermaid ? { mermaid: loadMermaidTag(ctx.publicDir) } : {}),
+    hash,
+    built: ctx.clock.now(),
+    prefill,
+    ...(prepared.mermaid ? { mermaidSource: loadMermaidSource(ctx.publicDir) } : {}),
   });
   const out = path.resolve(ctx.cwd, args.flags.out ?? path.join(dir, `${survey.id}.html`));
   writeOutputFile(out, html);

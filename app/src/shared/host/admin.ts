@@ -83,6 +83,18 @@ async function loaded(
   return ok({ stored, survey, responses });
 }
 
+export interface AdminDefinition {
+  /** 管理者の定義（intent を含む）。公開したときの JSON そのまま */
+  readonly definition: unknown;
+  readonly hash: SurveyHash;
+}
+
+/** 書き出し用の定義（`hidden` でも、管理者には見える） */
+export async function adminDefinition(core: HostCore, id: SurveyId): Promise<Result<AdminDefinition, HostError>> {
+  const stored = await core.repo.getSurvey(id);
+  return stored === undefined ? fail({ kind: 'not-found' }) : ok({ definition: stored.definition, hash: stored.hash });
+}
+
 export interface AdminResponses {
   /** 管理者の定義（intent を含む） */
   readonly survey: unknown;

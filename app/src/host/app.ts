@@ -1,7 +1,7 @@
 // ホスト型（Cloudflare Workers）の HTTP（Hono）。薄く：検査 → ユースケース（shared/host）→ 応答。`node:*` を使わない（Workers でも Node でも動く）。
 // `app.request()` で、ポートを開かずに試せる。経路・認証の契約は docs/design.md「ホスト型」。
 //
-//   管理者（Basic）  GET /admin・/admin.js・/admin.css・/api/admin/*
+//   管理者（Basic）  GET /admin・/admin.js・/admin.css・/api/admin/*（定義・単体 HTML の書き出しも）
 //   回答者（パスワード→署名つきクッキー）  GET /s/:id・POST /s/:id/unlock・/api/s/:id/*
 //   公開  GET /・/vendor/mermaid.min.js・/assets/*
 //
@@ -14,6 +14,7 @@ import {
   ADMIN_LIMIT,
   type Admin,
   adminAggregate,
+  adminDefinition,
   adminResponses,
   adminTable,
   authenticateAdmin,
@@ -45,6 +46,7 @@ import {
   removeResponse,
   removeSurvey,
   renderHtml,
+  renderOfflineHtml,
   reopenSurvey,
   respondentMeta,
   respondentState,
@@ -55,6 +57,7 @@ import {
   stripForCustomer,
   throttleKey,
   unlockSurvey,
+  usesMermaid,
 } from '../shared';
 import { HttpError, LIMITS, readJson, readText } from './body';
 import type { HostDeps } from './deps';
@@ -256,6 +259,16 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     });
   };
 
+  /** 画面の雛形（`app.html`）。ないものは、配備の誤り（Defect） */
+  const pageTemplate = async (): Promise<string> => {
+    const template = await deps.assets.get('app.html');
+    invariant(template?.ok, '画面（app.html）の静的アセットがありません');
+    const text = await template.text();
+    const missing = missingPlaceholder(text);
+    invariant(missing === undefined, `画面（app.html）に ${missing} がありません`);
+    return text;
+  };
+
   app.get('/s/:id', async (c) => {
     const id = surveyIdOf(c);
     if (id === undefined) return notFoundHtml(c);
@@ -271,13 +284,8 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
       // パスワードなし：URL を知っていれば入れる。匿名の ID だけを、クッキーで渡す
       await issuePass(c, survey, newPid(deps.random));
     }
-    const template = await deps.assets.get('app.html');
-    invariant(template?.ok, '画面（app.html）の静的アセットがありません');
-    const text = await template.text();
-    const missing = missingPlaceholder(text);
-    invariant(missing === undefined, `画面（app.html）に ${missing} がありません`);
     const html = renderHtml({
-      template: text,
+      template: await pageTemplate(),
       survey: survey.definition,
       meta: { hash: survey.hash, built: deps.clock.now() },
       live: { session: id, api: `/api/s/${id}`, mode: 'host', share: survey.share, deadline: survey.deadline },
@@ -545,6 +553,50 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
           'content-disposition': `attachment; filename="${id}-table.csv"`,
         },
       });
+    }),
+  );
+  // 書き出し：どちらも、ダウンロードとして返す（`hidden` でも、管理者には出せる）
+  const attachment = (body: string, contentType: string, filename: string): Response =>
+    new Response(body, {
+      headers: {
+        'content-type': contentType,
+        'content-disposition': `attachment; filename="${filename}"`,
+        'cache-control': 'no-store',
+      },
+    });
+  app.get(
+    '/api/admin/surveys/:id/definition',
+    withId(async (c, id) => {
+      const r = await adminDefinition(core, id);
+      if (!r.ok) return failJson(c, first(r.errors));
+      return attachment(
+        `${JSON.stringify(r.value.definition, null, 2)}\n`,
+        'application/json; charset=utf-8',
+        `${id}.survey.json`,
+      );
+    }),
+  );
+  // `oshiete build` と同じ単体 HTML（顧客向けに、intent などを除く。サーバーにつながない。mermaid は、使う定義にだけ）
+  app.get(
+    '/api/admin/surveys/:id/html',
+    withId(async (c, id) => {
+      const r = await adminDefinition(core, id);
+      if (!r.ok) return failJson(c, first(r.errors));
+      const { definition, hash } = r.value;
+      let mermaidSource: string | undefined;
+      if (usesMermaid(definition)) {
+        const mermaid = await deps.assets.get('mermaid.min.js');
+        invariant(mermaid?.ok, 'mermaid.min.js の静的アセットがありません');
+        mermaidSource = await mermaid.text();
+      }
+      const html = renderOfflineHtml({
+        template: await pageTemplate(),
+        survey: definition,
+        hash,
+        built: deps.clock.now(),
+        ...(mermaidSource === undefined ? {} : { mermaidSource }),
+      });
+      return attachment(html, 'text/html; charset=utf-8', `${id}.html`);
     }),
   );
   app.delete(

@@ -1,5 +1,5 @@
 // AI モード：サーバー（`{api}/…`）との通信。fetch・EventSource の Fault（つながらない・切れる）は、ここで受け止めて、Result・コールバックにする。
-// 応答は、境界で parse して、型つきの値にする（定義は shared の parseSurvey、回答は sheetSchema）。
+// 応答は、境界で parse して、型つきの値にする（定義は parseDefinition＝shared の parseSurvey と元の JSON の記録、回答は sheetSchema）。
 import * as z from 'zod/mini';
 import {
   type AnswerSheet,
@@ -7,12 +7,12 @@ import {
   fail,
   ok,
   parseQuestionId,
-  parseSurvey,
   type QuestionId,
   type Result,
   type Survey,
   type SurveyHash,
 } from '../../../shared';
+import { parseDefinition } from '../../definition';
 import { sheetSchema } from '../../persistence/sheet-schema';
 import {
   type ApiFailure,
@@ -229,7 +229,7 @@ export function createHttpSessionApi(endpoint: LiveEndpoint): SessionApi {
 
   /** 定義を、境界で、検査する */
   const toSurvey = (raw: unknown): Result<Survey, ApiFailure> => {
-    const parsed = parseSurvey(raw);
+    const parsed = parseDefinition(raw);
     return parsed.ok ? ok(parsed.value.survey) : fail({ kind: 'unreadable', detail: summarize(parsed.errors) });
   };
 

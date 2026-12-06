@@ -52,6 +52,7 @@ Bash の呼び出しごとに関数が残らないことがある。`oshiete: co
 | --- | --- |
 | `oshiete check survey.json` | 定義を検査する（エラー・警告・所要時間の見込み） |
 | `oshiete build survey.json -o out.html` | 単体 HTML を作る（オフライン） |
+| `oshiete export <survey.html \| session-id> [-o file] [--force]` | 元の定義（JSON）を取り出す。HTML からは回答者向け、AI モードのセッションからは `intent` つき |
 | `oshiete read answers.md [--survey survey.json]` | 回答ファイルを、読みやすい要約（`digest`）にする |
 | `oshiete collect <files or dir> --survey survey.json [--csv out.csv]` | 複数の回答を集計する |
 | `oshiete followup survey.json answers.md -o next.json` | 未回答・わからない・途中だけの、次回用の定義を作る |
@@ -60,6 +61,8 @@ Bash の呼び出しごとに関数が残らないことがある。`oshiete: co
 | `oshiete host <init\|deploy\|dev\|publish\|status\|pull\|close\|hide\|open\|password>` | ホスト型（Cloudflare）。`references/host.md` |
 
 出力は、どれも JSON 1 つ。`ok: false` のときは `errors` を読んで直す。
+
+**元の `survey.json` を失くしたとき**（HTML や AI モードのセッションしか残っていない）は、`oshiete export hearing.html -o hearing.survey.json`（AI モードなら `oshiete export <session-id>`）で取り出す。出力：`{ok, out, id, source:"html"|"session", includesIntent, questions, note}`。HTML から取り出したものには `intent` がない（回答者向け）。`session` からのものは `intent` つきなので、顧客に渡さない。既存のファイルは、`--force` なしでは上書きしない（上書きするときは、ユーザーに確かめる）。取り出した JSON は、`check`・`build`・`host publish` に、そのまま渡せる。ホスト型は `oshiete host export <id> [--html]`（`references/host.md` §4）。
 
 ## 手順
 

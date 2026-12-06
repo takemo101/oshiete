@@ -123,10 +123,16 @@ describe('「…」のメニュー', () => {
     await user.keyboard('{ArrowDown}');
     expect(button).toHaveAttribute('aria-expanded', 'true');
     const items = within(root).getAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual(['回答一覧', '設定（公開の状態・パスワード）', '削除…']);
+    expect(items.map((i) => i.textContent)).toEqual([
+      '回答一覧',
+      '設定（公開の状態・パスワード）',
+      '定義（JSON）をダウンロード',
+      'HTML（オフライン用）をダウンロード',
+      '削除…',
+    ]);
     expect(items[0]).toHaveFocus();
-    await user.keyboard('{ArrowDown}{ArrowDown}');
-    expect(items[2]).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(items[4]).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(items[0]).toHaveFocus();
     await user.keyboard('{Escape}');
@@ -141,6 +147,22 @@ describe('「…」のメニュー', () => {
     await user.click(within(root).getByRole('button', { name: /そのほかの操作/ }));
     await user.click(document.body);
     expect(within(root).getByRole('button', { name: /そのほかの操作/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('書き出し：定義（JSON）と HTML は、同じオリジンの <a download>（取得は、ブラウザに任せる）', async () => {
+    const user = userEvent.setup();
+    const { fetch, calls } = fakeFetch(list(survey()));
+    const { root } = await mount(fetch);
+    await user.click(within(root).getByRole('button', { name: /そのほかの操作/ }));
+    const json = within(root).getByRole('menuitem', { name: '定義（JSON）をダウンロード' });
+    const html = within(root).getByRole('menuitem', { name: 'HTML（オフライン用）をダウンロード' });
+    expect(json.tagName).toBe('A');
+    expect(json).toHaveAttribute('href', '/api/admin/surveys/cafe/definition');
+    expect(json).toHaveAttribute('download', 'cafe.survey.json');
+    expect(html.tagName).toBe('A');
+    expect(html).toHaveAttribute('href', '/api/admin/surveys/cafe/html');
+    expect(html).toHaveAttribute('download', 'cafe.html');
+    expect(calls.map((c) => c.path)).toEqual(['/api/admin/surveys']);
   });
 });
 

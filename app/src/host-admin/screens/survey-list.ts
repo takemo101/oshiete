@@ -100,6 +100,18 @@ export async function mountSurveyList(host: HTMLElement, ctx: AdminContext): Pro
       { label: '回答一覧', icon: 'people', href: hrefOf({ kind: 'responses', id: survey.id }) },
       { label: '設定（公開の状態・パスワード）', icon: 'closed', href: hrefOf({ kind: 'settings', id: survey.id }) },
       {
+        label: '定義（JSON）をダウンロード',
+        icon: 'download',
+        href: ctx.client.definitionHref(survey.id),
+        download: `${survey.id}.survey.json`,
+      },
+      {
+        label: 'HTML（オフライン用）をダウンロード',
+        icon: 'download',
+        href: ctx.client.htmlHref(survey.id),
+        download: `${survey.id}.html`,
+      },
+      {
         label: '削除…',
         icon: 'trash',
         danger: true,

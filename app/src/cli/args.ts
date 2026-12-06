@@ -21,6 +21,7 @@ export interface Flags {
   readonly deadline?: string;
   readonly message?: string;
   readonly noOpen: boolean;
+  readonly html: boolean;
   readonly reset: boolean;
   readonly force: boolean;
   readonly dryRun: boolean;
@@ -52,11 +53,12 @@ type ValueFlag =
   | 'password'
   | 'deadline'
   | 'message';
-type BooleanFlag = 'noOpen' | 'reset' | 'force' | 'dryRun' | 'noPassword' | 'help' | 'version';
+type BooleanFlag = 'noOpen' | 'html' | 'reset' | 'force' | 'dryRun' | 'noPassword' | 'help' | 'version';
 
 /** 値を取らないオプション（`--名前`） */
 const BOOLEAN_FLAGS: Readonly<Record<string, BooleanFlag>> = {
   'no-open': 'noOpen',
+  html: 'html',
   reset: 'reset',
   force: 'force',
   'dry-run': 'dryRun',
@@ -91,6 +93,7 @@ export function parseArgs(argv: readonly string[]): Result<Args, string> {
   const pos: string[] = [];
   const booleans: Record<BooleanFlag, boolean> = {
     noOpen: false,
+    html: false,
     reset: false,
     force: false,
     dryRun: false,

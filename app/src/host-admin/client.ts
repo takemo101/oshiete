@@ -53,6 +53,10 @@ export interface AdminClient {
   deleteResponse(id: string, rid: string): Promise<ApiResult<true>>;
   /** 全員分の表（CSV）の URL。`<a download>` で開く */
   csvHref(id: string): string;
+  /** 定義（JSON・intent を含む管理者用の全体）の URL。`<a download>` で開く */
+  definitionHref(id: string): string;
+  /** オフライン用の単体 HTML（`oshiete build` と同じもの）の URL。`<a download>` で開く */
+  htmlHref(id: string): string;
 }
 
 const failure = (kind: Failure['kind'], status: number | undefined, ...messages: string[]): Failure => ({
@@ -132,5 +136,7 @@ export function createAdminClient(fetchFn: typeof fetch): AdminClient {
     deleteResponse: (id, rid) =>
       call('DELETE', `${survey(id)}/responses/${encodeURIComponent(rid)}`, undefined, parseAck),
     csvHref: (id) => `${survey(id)}/table.csv`,
+    definitionHref: (id) => `${survey(id)}/definition`,
+    htmlHref: (id) => `${survey(id)}/html`,
   };
 }

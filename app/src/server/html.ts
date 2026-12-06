@@ -1,5 +1,5 @@
 // 単体 HTML の組み立ての、ファイルを読む部分（Node）：`public/app.html`（画面の雛形）・mermaid.min.js を読む。
-// 組み立て（`renderHtml`）は、shared/page（Workers でも動く）。プレースホルダの意味もそちら。
+// 組み立て（`renderHtml`・`renderOfflineHtml`）は、shared/page（Workers でも動く）。プレースホルダの意味もそちら。
 import fs from 'node:fs';
 import path from 'node:path';
 import { missingPlaceholder } from '../shared';
@@ -22,8 +22,7 @@ export function loadTemplate(publicDir: string): string {
   return template;
 }
 
-/** mermaid（同梱の大きな JS）を `<script>` にする。中の `</script` は、`<\/script` にする（JS の文字列・正規表現の中では、同じ意味） */
-export function loadMermaidTag(publicDir: string): string {
-  const text = readText(path.join(publicDir, 'mermaid.min.js')).replace(/<\/script/gi, (m) => `<\\${m.slice(1)}`);
-  return `<script>${text}</script>`;
+/** mermaid.min.js（同梱の大きな JS）の中身を読む。`<script>` にするのは、`renderOfflineHtml` */
+export function loadMermaidSource(publicDir: string): string {
+  return readText(path.join(publicDir, 'mermaid.min.js'));
 }

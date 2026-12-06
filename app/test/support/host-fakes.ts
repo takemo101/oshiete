@@ -10,7 +10,8 @@ import type {
   ProcessRequest,
   ProcessRunner,
 } from '../../src/cli/commands/host/env';
-import type { AnswersDoc } from '../../src/shared';
+import { type AnswersDoc, renderOfflineHtml } from '../../src/shared';
+import { FAKE_TEMPLATE } from './public-dir';
 
 export const ADMIN_USER = 'admin';
 export const ADMIN_PASSWORD = 'correct horse battery staple';
@@ -184,6 +185,24 @@ export class FakeHostApi {
           doc: r.doc,
         })),
       });
+    if (req.method === 'GET' && action === 'definition')
+      return new Response(`${JSON.stringify(s.definition, null, 2)}\n`, {
+        status: 200,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'content-disposition': `attachment; filename="${id}.survey.json"`,
+        },
+      });
+    if (req.method === 'GET' && action === 'html')
+      return new Response(
+        renderOfflineHtml({
+          template: FAKE_TEMPLATE,
+          survey: s.definition,
+          hash: s.hash,
+          built: '2026-12-06T00:00:00Z',
+        }),
+        { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } },
+      );
     if (req.method === 'GET' && action === 'table.csv')
       return new Response(`rid,status\n${s.responses.map((r) => `${r.rid},${r.status}`).join('\n')}\n`, {
         status: 200,

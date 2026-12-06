@@ -138,6 +138,24 @@ describe('パスワードの変更（新しいパスワードは 1 回だけ）'
   });
 });
 
+describe('書き出し', () => {
+  test('「書き出し」のカード：定義（JSON）と HTML の保存リンクと、それぞれの中身の説明', async () => {
+    const { fetch, calls } = fakeFetch(list(survey()));
+    const { root } = await mount(fetch, '#/s/cafe/settings');
+    const heading = within(root).getByRole('heading', { name: '書き出し' });
+    const card = within(heading.closest('section') ?? root);
+    const json = card.getByRole('link', { name: '定義（JSON）をダウンロード' });
+    expect(json).toHaveAttribute('href', '/api/admin/surveys/cafe/definition');
+    expect(json).toHaveAttribute('download', 'cafe.survey.json');
+    expect(card.getByText('intent を含む管理者用の全体です。')).toBeInTheDocument();
+    const html = card.getByRole('link', { name: 'HTML（オフライン用）をダウンロード' });
+    expect(html).toHaveAttribute('href', '/api/admin/surveys/cafe/html');
+    expect(html).toHaveAttribute('download', 'cafe.html');
+    expect(card.getByText('そのまま渡せる単体の HTML です（intent は含みません）。')).toBeInTheDocument();
+    expect(calls.every((c) => c.method === 'GET' && c.path === '/api/admin/surveys')).toBe(true); // リンクは、読み込みの時に取りに行かない
+  });
+});
+
 describe('設定の削除', () => {
   test('ID を打つまで押せない。削除したら、一覧に戻る', async () => {
     const user = userEvent.setup();

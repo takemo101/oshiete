@@ -8,6 +8,8 @@ export interface MenuItem {
   readonly danger?: boolean;
   /** 移動（`href`）か、実行（`run`）のどちらか */
   readonly href?: string;
+  /** `href` を、ダウンロードとして開くときの保存名 */
+  readonly download?: string;
   readonly run?: () => void;
 }
 
@@ -24,7 +26,7 @@ export function menuButton(label: string, items: readonly MenuItem[]): HTMLEleme
     const content = [icon(item.icon, 16), el('span', {}, item.label)];
     const cls = item.danger === true ? 'menu-item danger' : 'menu-item';
     return item.href !== undefined
-      ? el('a', { class: cls, role: 'menuitem', href: item.href, tabindex: '-1' }, ...content)
+      ? el('a', { class: cls, role: 'menuitem', href: item.href, download: item.download, tabindex: '-1' }, ...content)
       : el('button', { type: 'button', class: cls, role: 'menuitem', tabindex: '-1' }, ...content);
   });
   nodes.forEach((node, i) => {

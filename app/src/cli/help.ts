@@ -86,6 +86,18 @@ const PUBLISH_FORCE_OPT: Opt = {
   flag: '--force',
   text: '回答のあるアンケートの定義が変わるときも、上書きする（既定は、409 で断る）',
 };
+const EXPORT_OUT_OPT: Opt = {
+  flag: '-o, --out <file>',
+  text: '出力先のファイル（既定: 現在のディレクトリの <id>.survey.json。host export --html は <id>.html）',
+};
+const EXPORT_FORCE_OPT: Opt = {
+  flag: '--force',
+  text: '出力先のファイルが、既にあっても上書きする（既定は、断る：元の定義を、うっかり上書きしない）',
+};
+const HTML_OPT: Opt = {
+  flag: '--html',
+  text: '定義の代わりに、単体 HTML（oshiete build と同じ。オフライン用）を書き出す',
+};
 const HELP_OPT: Opt = { flag: '-h, --help', text: 'ヘルプを出す（help でも同じ）' };
 const VERSION_OPT: Opt = { flag: '-v, --version', text: 'バージョンを出す（version でも同じ）' };
 
@@ -115,6 +127,7 @@ interface CommandDoc {
 export const COMMAND_NAMES = [
   'check',
   'build',
+  'export',
   'read',
   'collect',
   'followup',
@@ -248,6 +261,23 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
     ],
     see: 'collect',
   },
+  export: {
+    synopsis: 'host export <id>',
+    summary: '公開した定義（JSON）か、単体 HTML を、手元に書き出す',
+    usage: 'host export <id> [--html] [-o <file>] [--force]',
+    detail: [
+      '既定は、ホストに保存された管理者の定義（intent を含む JSON）。oshiete check・build・host publish に、そのまま渡せる。',
+      '--html は、単体 HTML（oshiete build と同じ。顧客に、そのまま渡せる。intent などは、入っていない。mermaid は、使う定義だけ）。',
+      '閲覧禁止（hidden）のアンケートも、管理者には書き出せる。出力先のファイルが、既にあるときは、--force がなければ、上書きしない。',
+    ],
+    options: [HTML_OPT, EXPORT_OUT_OPT, EXPORT_FORCE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    output: ['{"ok", "id", "out", "kind": "definition"|"html", "includesIntent", "questions", "bytes"}', FAIL],
+    examples: [
+      { note: '定義（intent つき）を、手元へ', cmd: ['oshiete host export hearing -o hearing.survey.json'] },
+      { note: '単体 HTML を、手元へ', cmd: ['oshiete host export hearing --html -o hearing.html'] },
+    ],
+    see: 'export・build',
+  },
   close: {
     synopsis: 'host close <id>',
     summary: '参照のみにする（公開停止）。回答者は、読むだけ',
@@ -341,6 +371,29 @@ const DOCS: Record<CommandName, Omit<CommandDoc, 'name'>> = {
       { note: '回答を入れた状態の HTML を作る', cmd: ['oshiete build survey.json --prefill answers.md'] },
     ],
     see: 'check・read',
+  },
+  export: {
+    group: 'offline',
+    synopsis: 'export <survey.html|session>',
+    summary: '定義（JSON）を取り出す（単体 HTML の埋め込みから・AI モードのセッションから）',
+    usage: 'export <survey.html | session-id> [-o <file>] [--force]',
+    detail: [
+      '単体 HTML（拡張子つきのファイル）からは、埋め込まれた定義を取り出す。顧客に渡す形なので、intent・purpose・audience・notes は、もともと入っていない。',
+      'セッション名（英小文字・数字・ハイフン）からは、.oshiete/<session>/survey.json を、書き出す。intent を含む、管理者用の全体の定義（AI が足した節も入る）。顧客には、渡さない。',
+      '出力は、pretty-print した JSON（UTF-8）。oshiete check・build・host publish に、そのまま渡せる。画像は、埋め込んだまま。',
+      '-o を省くと、現在のディレクトリに <id>.survey.json を作る。出力先のファイルが、既にあるときは、--force がなければ、上書きしない（元の定義を、うっかり消さない）。',
+    ],
+    options: [EXPORT_OUT_OPT, EXPORT_FORCE_OPT, ROOT_OPT],
+    output: [
+      '{"ok", "out", "id", "source": "html"|"session", "includesIntent", "questions", "note"}',
+      'includesIntent は、書き出した定義に、intent などの AI 専用のキーが入っているか。note に、どちらの定義か（顧客向け・管理者用）を書く。',
+      FAIL,
+    ],
+    examples: [
+      { note: '単体 HTML から、定義を取り出す', cmd: ['oshiete export hearing.html -o hearing.survey.json'] },
+      { note: 'AI モードのセッションの、いまの定義', cmd: ['oshiete export hearing'] },
+    ],
+    see: 'build・host export',
   },
   read: {
     group: 'offline',
@@ -682,6 +735,7 @@ export function topHelp(color: boolean): string {
       [
         ['oshiete check survey.json', '# 定義を検査する'],
         ['oshiete build survey.json -o hearing.html', '# 単体 HTML を作る（オフライン）'],
+        ['oshiete export hearing.html', '# 単体 HTML から、定義（JSON）を取り出す'],
         ['oshiete read answers.md --survey survey.json', '# 回答を読む'],
         ['oshiete open survey.json', '# AI モードで、画面を開く'],
         ['oshiete poll hearing', '# 「AI に送る」が押されるまで待つ'],

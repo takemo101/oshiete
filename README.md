@@ -91,6 +91,12 @@ draw.io の図（スイムレーンの業務フロー）も、同じように描
 
 ![完了画面。返し方の案内と、回答ファイル（.md）・JSON・CSV・コピーの書き出しボタン](docs/images/08-done-export.png)
 
+**アンケートの定義（JSON）も、書き出せます。** 元の `survey.json` を失くしたときに使います。
+
+- 画面の `⋯` メニューの「アンケートの定義（.json）を書き出す」（どのモードでも。終えたあと・参照のみでも）。回答者向けの定義で、`intent` などの AI 専用の項目は入りません。`check`・`build`・`host publish` に、そのまま渡せます。
+- `oshiete export <survey.html | session-id> [-o file] [--force]`：HTML からは、埋め込みの定義（回答者向け）を、AI モードのセッションからは、保存してある定義（`intent` つきの管理者用）を取り出します。既存のファイルは、`--force` なしでは上書きしません。
+- ホスト型：`oshiete host export <id> [--html]`、または管理画面（「設定」タブの「書き出し」・一覧の「…」メニュー）から、公開済みの定義（`intent` つき）と、オフライン用の単体 HTML をダウンロードできます。
+
 ### AI モードでの、そのほか
 
 - **AI からのメッセージ**：ヘッダのベル（未読の数つき）を押すと、モーダルで読めます（履歴つき）。
@@ -337,6 +343,7 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 |---|---|
 | `check <survey.json>` | 定義の検査（エラー・警告・質問数・所要時間） |
 | `build <survey.json> [-o out.html] [--prefill answers.md]` | 単体 HTML を作る（画像・Mermaid を埋め込む） |
+| `export <survey.html\|session> [-o file] [--force]` | 定義（JSON）を取り出す。HTML からは回答者向け、AI モードのセッションからは `intent` つきの管理者用 |
 | `read <answers.md\|.json> [--survey survey.json]` | 回答を、AI が読む要約（`digest`）にする |
 | `collect <files\|dir>... [--survey …] [--csv out.csv]` | 複数人の回答を集計する |
 | `followup <survey.json> <answers>` | 答えが空だった質問だけの、聞き直し用の定義を作る |
@@ -350,6 +357,7 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 | `host init` / `host deploy` / `host dev` | ホスト型：`oshiete-host/` を作る／Cloudflare にデプロイする／手元で試す |
 | `host publish <survey.json> --share distribute\|collaborate` | アンケートを、ホストに公開（更新）する。URL とパスワードが出る。`distribute`＝配布、`collaborate`＝共同回答 |
 | `host status` / `host pull <id>` | 一覧と人数／回答を、回答ファイル（と CSV）にして取り出す |
+| `host export <id> [--html] [-o file] [--force]` | 公開済みの定義（`intent` つき）、または `--html`＝オフライン用の単体 HTML を、手元へ取り出す |
 | `host close` / `host hide` / `host open` / `host password` | 参照のみにする／閲覧禁止にする／公開に戻す／回答者のパスワードを変える |
 
 詳しくは `oshiete --help`・`oshiete <コマンド> --help` と、`skills/oshiete/SKILL.md`・`references/`。
