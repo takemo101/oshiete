@@ -21,11 +21,11 @@
 ```bash
 pnpm install
 pnpm dev                  # 画面の開発サーバー（vite。AI モードの確認には、別に oshiete のサーバーが要る）
-pnpm build                # 画面（skills/oshiete/public/app.html）と CLI（skills/oshiete/oshiete.js）をビルドする
+pnpm build                # 画面（skills/oshiete/public/app.html）・CLI（skills/oshiete/oshiete.js）・ホスト型の部品（skills/oshiete/host/）をビルドする
 node skills/oshiete/oshiete.js --help
 ```
 
-**`pnpm build` は、`skills/oshiete/` を書き換える**（生成物。コミットする）。見本の `skills/oshiete/examples/sample.html` は、`pnpm build` のあとに `pnpm build:examples` で作り直す（画面か、`sample.survey.json` を変えたとき。テストは見ない）。試すだけなら、`pnpm --dir app exec tsx scripts/build-web.ts --outdir /tmp/…`・`scripts/build-cli.ts --outdir /tmp/…` で、別の場所に出す。
+**`pnpm build` は、`skills/oshiete/` を書き換える**（生成物。コミットする）。`pnpm build` は、`build:web`・`build:cli`・`build:host` を順に動かす。`build:host`（`app/scripts/build-host.ts`）は、ホスト型のデプロイの材料（`worker.js`・`schema.sql`・`wrangler.template.jsonc`・`public/`・ライセンス）を `skills/oshiete/host/` に出す。見本の `skills/oshiete/examples/sample.html` は、`pnpm build` のあとに `pnpm build:examples` で作り直す（画面か、`sample.survey.json` を変えたとき。テストは見ない）。試すだけなら、`pnpm --dir app exec tsx scripts/build-web.ts --outdir /tmp/…`・`scripts/build-cli.ts --outdir /tmp/…`・`scripts/build-host.ts --outdir /tmp/…` で、別の場所に出す。
 
 ## 検証の入口
 
@@ -36,7 +36,7 @@ node skills/oshiete/oshiete.js --help
 | 実際のブラウザ | `pnpm build` → `pnpm test:e2e` | Chrome で、オフライン（`file://`）と AI モードの通し |
 
 - **変更に応じて、確認の範囲を決める**：`shared` だけなら `pnpm test`。画面を変えたら、`pnpm build` と `pnpm test:e2e` も流す（スクリーンショットを、目で見る）。CLI・サーバーを変えたら、一時のプロジェクト（`--root /tmp/…`）で、`open`→回答→`poll`→`apply`→`close` を通す（終わったら `oshiete stop` と、一時のものの削除）。
-- **ビルドの成果物が、古くなっていないこと**：テストが、ソースからビルドし直した結果と、コミット済みの `skills/oshiete/` を比べる。
+- **ビルドの成果物が、古くなっていないこと**：テスト（`app/test/build.test.ts`）が、ソースからビルドし直した結果と、コミット済みの `skills/oshiete/`（`oshiete.js`・`public/app.html`・`host/` の中身）を比べる。`host/worker.js` に `node:*` の import がないことも、同じテストが確かめる（Workers では動かないため）。
 - 検証の結果は、[verification.md](verification.md) に追記する（対象・環境・操作・観測・残る制約）。実際の Claude Code での通し・Safari・Firefox・Windows は、人間の確認待ち。
 
 ## 変更の進め方

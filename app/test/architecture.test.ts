@@ -66,8 +66,27 @@ describe('アーキテクチャ', () => {
         }
         if (!isRelative(spec)) continue;
         const target = rel(resolve(dirname(file), spec));
-        const outside = target.startsWith('..') || ['web', 'server', 'cli'].includes(target.split('/')[0] ?? '');
+        const outside =
+          target.startsWith('..') ||
+          ['web', 'server', 'cli', 'host', 'host-admin'].includes(target.split('/')[0] ?? '');
         if (outside) violations.push(`${rel(file)} → ${spec}`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  test('src/host/（Workers でも動くアプリ）は、node:*・server/・cli/・web/ を import しない。shared にだけ依存する', () => {
+    const violations: string[] = [];
+    for (const file of sources.filter((f) => rel(f).startsWith('host/'))) {
+      for (const spec of specifiersOf(file)) {
+        if (isNodeModule(spec) || isReact(spec)) {
+          violations.push(`${rel(file)} → ${spec}`);
+          continue;
+        }
+        if (!isRelative(spec)) continue;
+        const target = rel(resolve(dirname(file), spec));
+        if (['web', 'server', 'cli', 'host-admin'].includes(target.split('/')[0] ?? ''))
+          violations.push(`${rel(file)} → ${spec}`);
       }
     }
     expect(violations).toEqual([]);

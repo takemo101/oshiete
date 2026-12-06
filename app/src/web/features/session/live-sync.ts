@@ -1,8 +1,10 @@
-// AI モードの、サーバーとの同期：起動時に `GET state` を正として取り込み、回答が変わったら 500ms 後に `PUT state`、
-// SSE で「新しい質問」「終了」を受ける。切れたら再接続を知らせ、つながったら取りこぼしを取り込む。
-import { bodyOf, editable } from '../../store/derive';
+// サーバーとの同期（AI モード・ホスト型）：起動時に `GET state` を正として取り込み、回答が変わったら 500ms 後に `PUT state`。
+// AI モードは、SSE で「新しい質問」「終了」を受ける（切れたら再接続を知らせ、つながったら取りこぼしを取り込む）。
+// ホスト型は、SSE を持たない：締め切りの時刻に、読み取り専用にして、`409 closed` を受けたら、状態を取り直す。
+import { bodyOf, editable, isHost } from '../../store/derive';
 import type { AppStore } from '../../store/state';
 import type { SessionApi } from './api';
+import { watchDeadline } from './deadline-watch';
 
 const PUSH_DEBOUNCE_MS = 500;
 const PUSH_RETRY_MS = 5000;
@@ -21,6 +23,8 @@ export async function startLiveSync(store: AppStore, api: SessionApi): Promise<(
     if (sent.ok) {
       store.getState().setReachable(true);
       store.getState().recordSaved(new Date());
+    } else if (isHost(store.getState()) && sent.errors.some((e) => e.kind === 'http' && e.status === 409)) {
+      await store.getState().learnClosed(); // 締め切り・公開停止：読み取り専用になる（送り直さない）
     } else {
       unsent = true;
       store.getState().setReachable(false);
@@ -64,6 +68,7 @@ export async function startLiveSync(store: AppStore, api: SessionApi): Promise<(
     onClosed: (message) => store.getState().receiveClosed(message),
   });
 
+  const stopDeadline = isHost(store.getState()) ? watchDeadline(store) : () => {};
   const unsubscribe = store.subscribe((s, prev) => {
     if (s.sheet.answers !== prev.sheet.answers || s.sheet.respondent !== prev.sheet.respondent) schedulePush();
   });
@@ -74,6 +79,7 @@ export async function startLiveSync(store: AppStore, api: SessionApi): Promise<(
 
   return () => {
     unsubscribe();
+    stopDeadline();
     connection.close();
     clearTimeout(pushTimer);
     clearTimeout(retryTimer);

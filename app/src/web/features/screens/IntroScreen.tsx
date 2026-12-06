@@ -2,6 +2,7 @@
 import { estimateMinutes } from '../../../shared';
 import { Md } from '../../markdown/Md';
 import { useApp, useAppStore } from '../../store/context';
+import { deadlineAt, isAi, isHost } from '../../store/derive';
 import { LockIcon } from '../chrome/icons';
 import { usePickAnswersFile } from '../export/import-file';
 import { confirmReset } from './confirm-reset';
@@ -11,13 +12,18 @@ export function IntroScreen() {
   const survey = useApp((s) => s.survey);
   const progress = useApp((s) => s.progress);
   const resumable = useApp((s) => s.started || s.progress.answered > 0 || s.sheet.finished);
-  const live = useApp((s) => s.link !== null);
+  const ai = useApp(isAi);
+  const host = useApp(isHost);
+  const deadline = useApp(deadlineAt);
+  const submitted = useApp((s) => s.link?.host?.submitted === true);
   const pickFile = usePickAnswersFile();
 
   const conditional = survey.questions.some((q) => q.showIf) || survey.sections.some((s) => s.showIf);
-  const privacy = live
+  const privacy = ai
     ? '回答は、このパソコンの中のサーバーに保存されます。「AI に送る」を押すまで、AI には渡りません。'
-    : '回答はこの端末のブラウザにだけ保存され、どこにも自動送信されません。';
+    : host
+      ? '回答は、匿名で、このアンケートのサーバーに保存されます（途中の回答も、自動で保存されます）。最後に「完了」を押すと、提出になります。'
+      : '回答はこの端末のブラウザにだけ保存され、どこにも自動送信されません。';
   return (
     <div className="intro">
       <h1 className="intro-title" tabIndex={-1} data-focus="">
@@ -35,13 +41,20 @@ export function IntroScreen() {
             全 {progress.total} 問{conditional ? '（答えによって変わります）' : ''}
           </span>
         </li>
+        {deadline ? (
+          <li>
+            <span className="f-k">締め切り</span>
+            <span>{deadline}</span>
+          </li>
+        ) : null}
         {survey.questions.some((q) => q.required) ? (
           <li className="f-k">
             <span aria-hidden="true">*</span> は、必須の質問です
           </li>
         ) : null}
       </ul>
-      {resumable ? (
+      {submitted ? <p className="resume">提出済みです。締め切りまでは、直して、もう一度出せます。</p> : null}
+      {resumable && !submitted ? (
         <p className="resume">
           途中まで答えています（{progress.answered} / {progress.total} 問）
         </p>

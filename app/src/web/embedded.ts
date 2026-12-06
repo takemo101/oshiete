@@ -20,7 +20,7 @@ export interface Embedded {
   readonly hash: SurveyHash;
   /** 回答を最初から入れておく（HTML を作るときの --prefill） */
   readonly prefill: AnswerSheet | null;
-  /** AI モードのときだけ */
+  /** AI モード・ホスト型のときだけ */
   readonly live: LiveEndpoint | null;
 }
 
@@ -31,7 +31,29 @@ export interface BootFailure {
 }
 
 const meta = z.object({ hash: z.optional(z.string()), prefill: z.optional(z.unknown()) });
-const live = z.nullable(z.object({ session: z.string(), api: z.string() }));
+const aiLive = z.object({ session: z.string(), api: z.string(), mode: z.optional(z.literal('ai')) });
+const hostLive = z.object({
+  session: z.string(),
+  api: z.string(),
+  mode: z.literal('host'),
+  share: z.enum(['distribute', 'collaborate']),
+  deadline: z.nullable(z.string()),
+});
+const declaresHost = z.object({ mode: z.literal('host') });
+
+/** `#oshiete-live`：なければ（null）オフライン。ホスト型と宣言していて読めないものは、AI モードやオフラインにせず、失敗にする */
+function parseLive(raw: unknown): Result<LiveEndpoint | null, BootFailure> {
+  if (raw === null) return ok(null);
+  const host = hostLive.safeParse(raw);
+  if (host.success) return ok(host.data);
+  if (declaresHost.safeParse(raw).success)
+    return fail({
+      title: 'サーバーの設定を読めません',
+      lines: ['アンケートの配信の設定（ホスト型）に誤りがあります', ...host.error.issues.map((i) => i.message)],
+    });
+  const ai = aiLive.safeParse(raw);
+  return ok(ai.success ? { mode: 'ai', session: ai.data.session, api: ai.data.api } : null);
+}
 
 function readJson(doc: Document, id: string): Result<unknown, string> {
   const el = doc.getElementById(id);
@@ -57,7 +79,8 @@ export function readEmbedded(doc: Document): Result<Embedded, BootFailure> {
   const rawMeta = readJson(doc, 'oshiete-meta');
   const metaValue = rawMeta.ok ? meta.safeParse(rawMeta.value) : null;
   const rawLive = readJson(doc, 'oshiete-live');
-  const liveValue = rawLive.ok ? live.safeParse(rawLive.value) : null;
+  const liveValue = rawLive.ok ? parseLive(rawLive.value) : ok(null);
+  if (!liveValue.ok) return fail(...liveValue.errors);
 
   const hash =
     metaValue?.success && metaValue.data.hash ? asSurveyHash(metaValue.data.hash) : hashSurvey(rawSurvey.value);
@@ -67,6 +90,6 @@ export function readEmbedded(doc: Document): Result<Embedded, BootFailure> {
     survey: parsed.value.survey,
     hash,
     prefill: prefillValue?.success ? prefillValue.data : null,
-    live: liveValue?.success ? liveValue.data : null,
+    live: liveValue.value,
   });
 }

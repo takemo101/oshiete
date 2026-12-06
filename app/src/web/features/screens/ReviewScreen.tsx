@@ -1,11 +1,11 @@
 // 回答の確認：質問ごとに、回答・状態・補足を一覧にして、「この回答を直す」で戻れる。必須が未回答なら、先に知らせる。
-// AI が終えたあと（`editable` でない）は、見るだけ：直すボタンも、必須の案内も出さない。
+// AI が終えたあと・ホスト型の参照のみ（`editable` でない）は、見るだけ：直すボタンも、必須の案内も出さない。
 import { useMemo } from 'react';
 import { type AnswerEntry, buildAnswersDoc, invalidOf, isAnswerable, problemOf, type Question } from '../../../shared';
 import { Md } from '../../markdown/Md';
 import { plainText } from '../../markdown/render';
 import { useApp, useAppStore } from '../../store/context';
-import { editable } from '../../store/derive';
+import { editable, isAi, isHost } from '../../store/derive';
 import { STATUS_LABEL, StatusIcon } from '../chrome/icons';
 import { cardIdOf } from '../question/anchors';
 
@@ -91,8 +91,10 @@ export function ReviewScreen() {
   const link = useApp((s) => s.link);
   const unsent = useApp((s) => s.unsent.length);
   const canEdit = useApp(editable);
+  const ai = useApp(isAi);
+  const host = useApp(isHost);
   const waiting = link?.waiting === true;
-  const finishLabel = link ? '「AI に送る」' : '「完了」';
+  const finishLabel = ai ? '「AI に送る」' : '「完了」';
 
   const entries = useMemo(
     () => new Map(buildAnswersDoc(survey, sheet, { hash }).answers.map((e) => [e.id, e])),
@@ -108,19 +110,21 @@ export function ReviewScreen() {
       </h1>
       <p className="lead">
         {!canEdit
-          ? 'このアンケートは終了しました。回答は、見るだけです（書き出しは、右上のメニューからできます）。'
+          ? host
+            ? 'このアンケートは、参照のみです。あなたの回答は、見るだけです（書き出しは、右上のメニューからできます）。'
+            : 'このアンケートは終了しました。回答は、見るだけです（書き出しは、右上のメニューからできます）。'
           : waiting
             ? 'AI に送った回答です。直したいところがあれば、直せます（直した回答は、次に送るときに含まれます）。'
-            : `内容を確かめてから、${finishLabel}を押してください。${link ? '途中までの回答も、AI に送れます。' : ''}`}
+            : `内容を確かめてから、${finishLabel}を押してください。${ai ? '途中までの回答も、AI に送れます。' : ''}`}
       </p>
-      {canEdit && link && !waiting && unsent === 0 ? (
+      {canEdit && ai && !waiting && unsent === 0 ? (
         <p className="hint">送っていない回答は、ありません（回答を足したり直したりすると、また送れます）。</p>
       ) : null}
       {canEdit && missing.length > 0 ? (
         <div className="missing" role="alert">
           <div className="missing-h">
             必須の質問に、まだ答えていないものが {missing.length} 問あります
-            {link ? '（このまま、途中までの回答を AI に送ることもできます）' : `（答えると${finishLabel}を押せます）`}
+            {ai ? '（このまま、途中までの回答を AI に送ることもできます）' : `（答えると${finishLabel}を押せます）`}
           </div>
           <ul>
             {missing.map((q) => (
@@ -138,7 +142,7 @@ export function ReviewScreen() {
         <div className="missing" role="alert">
           <div className="missing-h">
             入力の形が正しくないものが {invalid.length} 問あります
-            {link ? '（このまま、途中の回答として AI に送ることもできます）' : `（直すと${finishLabel}を押せます）`}
+            {ai ? '（このまま、途中の回答として AI に送ることもできます）' : `（直すと${finishLabel}を押せます）`}
           </div>
           <ul>
             {invalid.map((q) => (

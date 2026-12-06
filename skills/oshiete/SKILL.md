@@ -1,6 +1,6 @@
 ---
 name: oshiete
-description: 顧客・利用者に聞きたいことを、選択式を中心にした UX の良いアンケート（単体 HTML、または AI と対話する画面）にして渡し、回答（Markdown／JSON）を読んで考える。ユーザーが /oshiete と打ったとき、「顧客に聞きたい」「ヒアリングしたい」「アンケートを作って」「回答を読んで」「この回答ファイルを分析して」と言ったとき、または、オンラインのフォームが使えない相手に質問を渡したいときに使う。
+description: 顧客・利用者に聞きたいことを、選択式を中心にした UX の良いアンケート（単体 HTML、AI と対話する画面、または Cloudflare にデプロイして大勢がオンラインで答えるホスト型）にして渡し、回答（Markdown／JSON）を読んで考える。ユーザーが /oshiete と打ったとき、「顧客に聞きたい」「ヒアリングしたい」「アンケートを作って」「大勢に答えてもらいたい」「回答を読んで」「この回答ファイルを分析して」と言ったとき、または、オンラインのフォームが使えない相手に質問を渡したいときに使う。
 ---
 
 # oshiete
@@ -9,8 +9,9 @@ description: 顧客・利用者に聞きたいことを、選択式を中心に�
 
 - **オフラインモード**：アンケートを**単体 HTML 1 つ**にする。相手はファイルを開いて答え（途中でやめても、ブラウザに残る）、**回答ファイル（.md）**を書き出して返す。サーバーもネットも要らない。Google フォームや Excel が使えない顧客向け。
 - **AI モード**：`oshiete open` で、127.0.0.1 の小さなサーバーと画面を起動する。同席の相手が答えて「AI に送る」を押すと、あなたが受け取り（待ち方は、環境で違う：手順 3-B）、**答えに応じた次の質問を `apply` で足す**。対面・画面共有のヒアリング向け。
+- **ホスト型**：ユーザー自身の Cloudflare に、Worker を 1 回デプロイし（`oshiete host deploy`）、アンケートごとの URL とパスワードを、回答者に伝える。**多人数・外部の回答者・集計が要るとき**向け。回答者は、匿名で、各自が答える。管理画面（`/admin`）で集計を見て、`oshiete host pull` で回答を取り出し、`collect` で読む。質問を足す往復（`apply`）は、ない。手順は `references/host.md`。**実際の Cloudflare へのデプロイは、確かめていない（未確認）。**
 
-画面は、どちらも同じ。質問には、Markdown（表・画像・Mermaid の図・draw.io の図）を書ける。**デザイン・案の比較（`compare`）**では、画像・UI のモック・図のプレビューを並べて選んでもらい、気になる位置へのピン付きコメントも受け取れる。
+画面は、どれも同じ。質問には、Markdown（表・画像・Mermaid の図・draw.io の図）を書ける。**デザイン・案の比較（`compare`）**では、画像・UI のモック・図のプレビューを並べて選んでもらい、気になる位置へのピン付きコメントも受け取れる。
 
 ## 補助ファイル（いつ読むか）
 
@@ -21,6 +22,7 @@ description: 顧客・利用者に聞きたいことを、選択式を中心に�
 - 何を聞くか・どの type にするか・質問を足す／減らす判断・**デザイン案の見せ方** → `references/design-guide.md`
 - 回答を読む・分析する・聞き直す → `references/analysis.md`（読み方の手順と、聞き直しの指示文）
 - AI モードで、待つ（`poll`・`watch`・`pull`）・`apply` で返す → `references/live.md`（待ち方の違いと、入出力の完全な例）
+- ホスト型（多人数・外部の回答者・オンライン）で、デプロイする・公開する・状態を変える・回答を取り出す → `references/host.md`（コマンドと出力・状態・トラブルの対処・AI の守ること）
 
 ## 守ること
 
@@ -30,6 +32,8 @@ description: 顧客・利用者に聞きたいことを、選択式を中心に�
 - **確かめていないことを、書かない。** 回答に無いことを、答えたことにしない（「わからない」「未回答」は、そのまま扱う）。
 - **質問を増やしすぎない。** 目安は、オフラインで 15 問・約 10 分まで。長くなるなら、回に分ける（`followup`）。
 - `.oshiete/`（AI モードの保存先）のファイルを、直接書き換えない。足すときは `apply`。
+- **ホスト型では、パスワードを、表示しない・ファイルに書かない・記録に残さない。** 管理者のパスワードは、環境変数 `OSHIETE_HOST_PASSWORD` だけで渡す（コマンドの引数にも、`host.json` にも、会話にも書かない）。`publish` が出した回答者のパスワードは、ユーザーに 1 度伝えるだけ（ファイル・Issue・ログに残さない）。`admins.txt` は、リポジトリに入れない。
+- **`npx wrangler login` は、ユーザーが自分で実行する**（ブラウザでの Cloudflare へのログイン）。あなたは、ログインを代わりにしない・トークンを作らない・聞き出さない。
 - **ホームディレクトリ全体を検索して、`oshiete.js` の場所を決めない。**
 
 ## コマンド
@@ -53,6 +57,7 @@ Bash の呼び出しごとに関数が残らないことがある。`oshiete: co
 | `oshiete followup survey.json answers.md -o next.json` | 未回答・わからない・途中だけの、次回用の定義を作る |
 | `oshiete open survey.json` | AI モードを始める（URL を出す） |
 | `oshiete poll <session>` / `watch` / `pull` / `apply` / `status` / `stop` | AI モードのループ（`references/live.md`）。待ち方は、環境で違う（手順 3-B） |
+| `oshiete host <init\|deploy\|dev\|publish\|status\|pull\|close\|hide\|open\|password>` | ホスト型（Cloudflare）。`references/host.md` |
 
 出力は、どれも JSON 1 つ。`ok: false` のときは `errors` を読んで直す。
 
@@ -64,7 +69,7 @@ Bash の呼び出しごとに関数が残らないことがある。`oshiete: co
 
 1. **何を決めたいか**（回答を、どの判断に使うか）。
 2. **相手は誰か**（人数・ITに慣れているか・所要時間の許容）。
-3. **渡し方**：遠隔でファイルを送る → オフライン／同席・画面共有で聞く → AI モード。
+3. **渡し方**：遠隔でファイルを送る → オフライン／同席・画面共有で聞く → AI モード／**多人数・外部の回答者・集計が要る** → ホスト型（ユーザーの Cloudflare のアカウントが要る。選ぶ前に、確かめる）。
 
 迷ったら、`references/design-guide.md` を読んで、質問を組み立てる。
 
@@ -113,6 +118,10 @@ oshiete open survey.json            # {url} が出る。ユーザーに URL を�
 
 ユーザーに、**「『AI に送る』を押したら、『送りました』と教えてください」**と伝えて、ターンを終える。**「送りました」と言われたら、`oshiete pull <session>`** で読みに行く（`status: "feedback"` なら、手順 4 へ。`"none"` なら「まだ届いていません」と伝える）。
 
+### 3-C. ホスト型：大勢に、オンラインで答えてもらう
+
+**`references/host.md` を読み**、その手順で進める。流れ：`oshiete host init` → ユーザーが `npx wrangler login` → `oshiete host deploy --admins-file …` → `oshiete host publish survey.json --share distribute` → 出た **URL とパスワードを、ユーザーに伝える**（ユーザーが、回答者へ渡す）→ 管理画面（`<URL>/admin`）で集計 → `oshiete host pull <id> --out answers/` → 手順 4。`--share collaborate`（共同回答）は、まだ使えない。
+
 ### 4. 回答を読んで考える
 
 ```bash
@@ -125,6 +134,7 @@ oshiete read answers.md --survey survey.json     # digest（Markdown）を読む
 - **相手が目の前にいる**（ユーザー本人が相手）なら、`AskUserQuestion` などの、選択式で聞くツールが使えるときは、それで直接聞いてもよい。
 - **デザイン比較の回答**（`compare`）は、選んだ案だけでなく、**案ごとの意見とピン（位置つき）**を読む（選ばなくても残っている）。
 - **複数人の回答** → `oshiete collect` で集計してから考える。
+- **ホスト型の回答** → `oshiete host pull <id> --out answers/ --csv all.csv` で回答ファイルにして、`oshiete collect answers/ --survey survey.json` で集計する（`references/host.md`）。回答者は匿名（`rid` は、回答者を区別するだけの符号）。聞き足したいときは、新しい `id` の定義を作って、別のアンケートとして `host publish` する（同じ `id` の定義を直すと、回答があるときは、既定で断られる。`references/host.md`）。
 
 ### 5. 終わるとき
 

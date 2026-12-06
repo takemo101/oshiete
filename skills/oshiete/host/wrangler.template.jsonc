@@ -1,0 +1,22 @@
+// oshiete ホスト型の Wrangler 設定の雛形。`oshiete host init` が、__WORKER_NAME__ を置き換えて wrangler.jsonc にする。
+// パスワード・秘密（OSHIETE_ADMINS・OSHIETE_SESSION_SECRET）は、ここに書かない（Worker のシークレット）。
+{
+  "name": "__WORKER_NAME__",
+  "main": "worker.js",
+  "compatibility_date": "2025-06-01",
+  // 画面・管理画面・mermaid は、静的アセット。すべての要求を、先に Worker が受ける（管理画面は、Basic 認証の後ろ）
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "__WORKER_NAME__-db",
+      "database_id": ""
+    }
+  ]
+}

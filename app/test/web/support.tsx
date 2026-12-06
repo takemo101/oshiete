@@ -109,6 +109,7 @@ export function createHarness(survey: Survey, options: Partial<Parameters<typeof
     storageWritable: true,
     preferences: createMemoryPreferenceStore(),
     api: null,
+    host: null,
     ...options,
   });
   return { store, progress };

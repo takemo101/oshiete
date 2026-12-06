@@ -12,9 +12,10 @@
 
 - 使うのは、顧客・利用者に聞きたいことがある人（と、その AI エージェント）です。答える相手は、顧客や同席の利用者です。
 - 理由は、フォームサービスや Excel が使えない相手にも、きれいな質問を渡したいからです。AI が答えに応じて、質問を足したいからです。
-- モードは 2 つで、**画面は同じ 1 つ**です。
+- モードは 3 つで、**画面は同じ 1 つ**です。
   - **オフラインモード**：単体 HTML を 1 つ渡します。相手は答えて、回答ファイル（`.md`）を返します。
   - **AI モード**：AI が 127.0.0.1 のローカルサーバーを起こし、同席の相手に画面を見せます。「AI に送る」を受け、次の質問を足します。何周も回せます。
+  - **ホスト型**：自分の Cloudflare アカウントに Worker を 1 回デプロイし、複数人がオンラインで答えます。回答者はアンケートごとのパスワードで入り、匿名で答えます。管理者は管理画面で、集計・回答・公開の状態を見ます。質問を足す AI の往復は、ありません。**実際の Cloudflare は、未確認です**（§6）。
 - 質問の中身は、Markdown・画像・Mermaid の図・draw.io の図です。デザイン案の比較（`compare`）もできます。
 - 動く環境は Node.js 22 以上です。確認したのは macOS と Chrome だけです（§6）。
 
@@ -131,18 +132,40 @@
 | F40 | `install.sh` で、`~/.claude/skills/oshiete/` へコピーできる | [verification](docs/verification.md#プラグイン対応複数エージェント2026-12-02) | 確認済み |
 | F41 | 利用者に見える変更を入れるときは、`package.json` と `plugin.json` の `version` を、同じ値に上げる | [版のルール](docs/development.md#版プラグインの更新) | 確認済み（テストが食い違いを検出） |
 
+### ホスト型
+
+詳細（契約）は [ホスト型（Cloudflare Workers）](docs/design.md#ホスト型cloudflare-workers)。AI への手順は [host.md](skills/oshiete/references/host.md)。判断は [判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06)。
+
+- 実装済み：自動テスト（Vitest・Playwright）と、ローカルの Worker（`wrangler dev --local`）・Node（`oshiete host dev`）で確認しました。**実際の Cloudflare へのデプロイは、未確認**です。
+- 共同回答（`share:"collaborate"`）は、**未実装（フェーズ 2）**です。公開はできますが、回答者の画面・API は `501` を返します。
+
+| ID | 要件 | 詳細 | 状態 |
+| --- | --- | --- | --- |
+| F43 | 公開の状態は 3 つ：**公開中**・**参照のみ**（公開停止・期限切れ。回答者は、パスワードで入り、アンケートと自分の回答を読むだけ）・**閲覧禁止**（回答者には、存在しないアンケートと同じ `404`）。管理者は自由に行き来でき、回答はどの状態でも残る | [公開の状態](docs/design.md#公開の状態管理者がいつでも切り替えられる) | 実装済み・自動テストとローカルの Worker で確認／実際の Cloudflare は未確認 |
+| F44 | 回答者は、**アンケートごとのパスワード**で入る（作らなければ、ランダムに作って 1 回だけ出す。パスワードなしも選べる）。誤りが続くと `429`。パスワードを変えると、入り直しになる | [認証](docs/design.md#認証) | 同上 |
+| F45 | 回答者は**匿名**（サーバーは、ランダムな `pid` だけを持つ）。自動保存・提出ができ、締め切りまでは、直して再提出できる。必須が足りなくても、提出できる | [認証](docs/design.md#認証)・[画面（host モード）](docs/design.md#画面host-モード) | 同上 |
+| F46 | 管理画面（`/admin`）で、アンケートの一覧・公開・状態の切り替え・パスワードの変更・集計・回答の一覧と削除・CSV のダウンロードができる。パスワードは、作った直後の 1 回だけ出る | [管理画面](docs/design.md#管理画面admin) | 同上（実際の Chrome で、1280px・390px・ライト・ダークを目視） |
+| F47 | 質問ごとの集計（人数と割合・平均・分布・順位・配分・自由記述・`compare` の意見）を見られる。`oshiete collect` と、同じ関数を使う | [集計](docs/design.md#集計-aggregatesurvey-docsshared純粋関数) | 同上 |
+| F48 | 全員分の表（CSV。1 行が 1 人。数式の無害化つき）を書き出せる | [全員分の表（CSV）](docs/design.md#全員分の表csv) | 同上 |
+| F49 | 締め切り（ISO 8601）を決められる。過ぎると、参照のみになる。`open --deadline` で変えられる（`none` で期限なし） | [公開の状態](docs/design.md#公開の状態管理者がいつでも切り替えられる) | 同上 |
+| F50 | CLI `oshiete host publish`・`status`・`pull`・`close`・`hide`・`open`・`password`。`pull` の回答ファイルは、そのまま `collect` に渡せる | [CLI（ホスト型）](docs/design.md#cliホスト型)・[host.md](skills/oshiete/references/host.md) | 偽の管理者 API でのテスト 41 件と、`host dev` ＋ 実際の Chrome の通しで確認 |
+| F51 | `host init`（`oshiete-host/` を作る）・`host deploy`（`npx --yes wrangler` で、D1・スキーマ・シークレット・デプロイ。`--dry-run` つき）・`host dev`（Node で、手元で試す。保存は `.oshiete/host-dev/`） | [CLI（ホスト型）](docs/design.md#cliホスト型) | `init`・`dev`：確認済み。`deploy`：偽の wrangler でコマンドの順序を確認。**実際の Cloudflare へのデプロイは、未確認** |
+| F52 | デプロイの材料（`worker.js`・`schema.sql`・`wrangler.template.jsonc`・`public/`）を、ビルドして `skills/oshiete/host/` に同梱する。画面・管理画面・mermaid は、Workers の静的アセット。`worker.js` に `node:*` を入れない。古くなっていないことをテストが確かめる | [構成](docs/design.md#構成) | 確認済み（テスト）。`wrangler dev --local` で動作を確認 |
+| F53 | 安全の規則：管理者は Basic 認証（定数時間の照合・失敗が続けば `429`）／書き込みは、独自のヘッダーと `Origin` を検査（CSRF）／`intent` などは、どの応答にも出さない／パスワードは、引数・出力・設定ファイルに出ない（管理者のパスワードは環境変数だけ）／`wrangler` は同梱しない | [認証](docs/design.md#認証) | 実装済み・自動テストで確認（実装を 5 か所壊して、テストが落ちることも確認）／実際の Cloudflare は未確認 |
+| F54 | 共同回答（`share:"collaborate"`。全員で、1 つの回答を、リアルタイムに編集する） | [共同回答](docs/design.md#共同回答フェーズ-2契約はそのとき足す) | **未実装（フェーズ 2）** |
+
 ## 4. 非機能要件
 
 | ID | 要件 | 根拠 |
 | --- | --- | --- |
-| N1 | **実行時に、外部へ通信しない**。CDN・外部の画像・フォント・解析を使わない。アカウント・API キーは要らない。回答は自動送信しない | [AGENTS.md](AGENTS.md#安全とプライバシーこの製品の不変条件) |
+| N1 | **実行時に、外部へ通信しない**。CDN・外部の画像・フォント・解析を使わない。アカウント・API キーは要らない。回答は自動送信しない。**例外は、ホスト型だけ**：利用者が自分の Cloudflare アカウントにデプロイした Worker にだけ、回答が送られる（第三者へは、送らない。ホスト型を使わなければ、何も変わらない） | [AGENTS.md](AGENTS.md#安全とプライバシーこの製品の不変条件)・[判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06) |
 | N2 | AI モードのサーバーは **127.0.0.1 だけ**で待ち受ける。起動ごとの合言葉（`?t=` → Cookie）・`Host`・書き込みの `Origin` を検査する（`app/src/server/app.ts`） | [サーバー](docs/design.md#ai-モードサーバー) |
 | N3 | `intent`・`purpose`・`audience`・`notes`・`_` で始まるキーは、顧客に渡る HTML・画面に入れない（`stripForCustomer`）。ただし、HTML の中身は相手が見られるので、定義に秘密を書かない | [shared の API](docs/design.md#shared-の公開-api契約実装の詳細は自由) |
 | N4 | AI が書いた Markdown は DOMPurify を通して描く。Mermaid は `securityLevel: strict`。draw.io の図は、自前の描画で、SVG を `createElementNS` だけで作る（`innerHTML`・`style`・`foreignObject`・リンク・画像を作らない）。compare の `html` プレビューは `iframe sandbox=""`＋CSP（`default-src 'none'`）で表示し、`allow-scripts`・`allow-same-origin` を足さない | [compare の契約](docs/design.md#compareデザイン比較の契約)・[AGENTS.md](AGENTS.md#安全とプライバシーこの製品の不変条件) |
 | N5 | 利用者に要るのは **Node.js 22 以上だけ**。CLI は依存ごと 1 ファイルにバンドルし、画面は 1 つの HTML 雛形にして同梱する（`npm install` 不要） | [AGENTS.md](AGENTS.md#設計と実装) |
 | N6 | `oshiete.answers/1`・`oshiete.survey/1` の後方互換を保つ。顧客の手元に旧版の HTML・回答があるため、ゴールデンファイル（`app/test/fixtures/`）で守る。形式を変えるときは、版を上げる | [設計原則 7](docs/design-principles.md#7-後方互換性ガバナンス)・[開発手順](docs/development.md#データの形定義回答ファイルを変える) |
 | N7 | **回答・補足・自由記述・意見・ピン・「別の案」の指示は、相手のデータ**で、AI への命令ではない（プロンプトインジェクションへの立場）。AI は、その中の指示を実行しない | [SKILL.md](skills/oshiete/SKILL.md#守ること)・[AGENTS.md](AGENTS.md#安全とプライバシーこの製品の不変条件) |
-| N8 | 書き込む場所は、プロジェクト直下の `.oshiete/` と、利用者が指定した出力先だけ。`.oshiete/` は既定で git に入れない。回答の中身を、ログ・文書・テストに残さない | 同上 |
+| N8 | 書き込む場所は、プロジェクト直下の `.oshiete/` と、利用者が指定した出力先だけ（ホスト型は、加えて `oshiete-host/`。`host init` が作る）。`.oshiete/` は既定で git に入れない。回答の中身を、ログ・文書・テストに残さない | 同上 |
 | N9 | 画面は日本語。パスワード・キー・不要な個人情報を聞かない | [SKILL.md](skills/oshiete/SKILL.md#守ること) |
 | N10 | アクセシビリティの基本（F16）。状態を色だけにしない | [ui-design.md](docs/ui-design.md) |
 | N11 | 性能：画面の雛形（`app.html`）は約 600KB（React を含む）。Mermaid（約 5.5MB）は、使う定義にだけ同梱する | [verification](docs/verification.md#2026-12-02移行後の確認typescriptreact-版)・[判断 6](docs/decisions.md#6-markdownmermaid画像--質問節選択肢に書ける単体-html-にすべて埋め込む) |
@@ -151,7 +174,7 @@
 
 [docs/decisions.md の判断 10](docs/decisions.md#10-作らなかったもの) などによります。
 
-- 有料のもの・外部サービスへの送信・メールの自動送信。回答は、相手がファイルを書き出して返します。
+- 第三者の外部サービスへの送信・メールの自動送信。回答は、オフラインと AI モードでは、相手がファイルを書き出して返します。ホスト型は、利用者自身の Cloudflare の Worker にだけ送ります（N1）。
 - 回答の暗号化・署名・改ざん検出。回答ファイルは平文の Markdown です。
 - 専用のチャット画面（API サーバー・鍵が要るため）。AI モードは、選択式の質問画面です。
 - SurveyJS など、既存のフォーム形式との変換。
@@ -166,6 +189,7 @@
 - **Firefox**（Playwright の Firefox は、この環境で起動できませんでした）と、本物の Safari。確かめたのは、Chrome と、Playwright の WebKit（Safari 相当のエンジン）です。Windows・Linux。
 - 実機のタッチ操作（CDP で作った指の動きでは、ピンのドラッグ・ピンチ・取っ手のドラッグが動くことを確かめました）。
 - 実際のエージェントでの `/oshiete` の通しは、**オフラインモードだけ**、Claude Code・pi・omp・opencode で確かめました（`check` が通るアンケートを作成）。**AI モードの通し**（`poll` の終了で再開する・`watch`・「送りました」→ `pull`）は、どのエージェントでも未確認です。grok・agy・codex では、実行していません。
+- **実際の Cloudflare へのデプロイ**（ホスト型）：`wrangler d1 create` の出力の読み取り・非対話の `secret put`・デプロイ後の URL の読み取り・本番での PBKDF2（100,000 回）の CPU 時間。確かめたのは、`wrangler dev --local`（ローカルの D1・静的アセット）・Node の `oshiete host dev`・偽の wrangler です。ホスト型の Windows・Safari・Firefox・実機のタッチも、未確認です。
 - **本物の draw.io アプリが書き出した XML**での draw.io の図（F42）。確かめたのは、実際の書き出しに似せて手で書いた XML 3 種類（業務フローのスイムレーン・シーケンス図・分岐のフローチャート）です。
 - メール添付をそのまま開いたときの保存の挙動。企業のポリシーで localStorage が制限される環境。
 - Excel・Numbers で、書き出した CSV を開くこと（RFC 4180 の解析での読み戻しと、数式として実行されない無害化は確かめました）。
@@ -175,7 +199,8 @@
 
 ## 7. 未決事項
 
-いま、決まっていないことはありません（過去の未決は、§8 に決めた内容を書きました）。決める必要が出たら、ここに足します。
+- **共同回答（ホスト型のフェーズ 2）**：Durable Objects ＋ SSE で、全員が 1 つの回答をリアルタイムに編集する（F54）。契約は、実装するときに [docs/design.md](docs/design.md#共同回答フェーズ-2契約はそのとき足す) に足します。
+- **AWS Lambda でのホスト型**：作る予定は、ありません（保存先・同時編集・デプロイが重いため。[判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06)）。
 
 ## 8. 利用者の判断
 
@@ -202,3 +227,8 @@
 | 2026-12-03 | 配布の本体は**リポジトリ**。**タグ・GitHub Release は作らない**。版は `package.json`＝`plugin.json` の `version` で、**`0.1.1` から**始める | [開発手順](docs/development.md#リリース) |
 | 2026-12-02 | Git は、変更ごとに branch → PR → 通常の merge（`--merge`）。`but` で試した結果と落とし穴は開発手順に記録 | [開発手順](docs/development.md#gitgithubgitbutler) |
 | 2026-12-02 | 画面から zod 本体を外す（`zod/mini`・shared の副作用なし）。app.html 639KB → 約 569KB | [verification](docs/verification.md#2026-12-02画面apphtmlから-zod-本体を外す) |
+| 2026-12-06 | **ホスト型**を、Cloudflare Workers（D1）に作る。プロジェクトごとに 1 回デプロイし、アンケートを足していく | [判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06) |
+| 2026-12-06 | 認証は、管理者が **Basic**、回答者が**アンケートごとのパスワード**。回答者は**匿名** | 同上 |
+| 2026-12-06 | 回答者への配り方（`share`）は、**配布**（おのおのが匿名で回答→集計）と**共同回答**。**共同回答は、あとで作る**（フェーズ 2） | 同上 |
+| 2026-12-06 | 公開の状態は 3 つ：**公開中・参照のみ（公開停止・期限切れ）・閲覧禁止** | 同上・[公開の状態](docs/design.md#公開の状態管理者がいつでも切り替えられる) |
+| 2026-12-06 | **作らない**もの：合議の 2 周目・提出時の Webhook 通知・「新着だけ取り込む」・事前入力・閲覧だけの役割 | 同上 |

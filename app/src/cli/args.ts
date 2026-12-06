@@ -9,8 +9,22 @@ export interface Flags {
   readonly csv?: string;
   readonly format?: string;
   readonly timeout?: string;
+  // ホスト型（`host <サブコマンド>`）
+  readonly dir?: string;
+  readonly name?: string;
+  readonly adminsFile?: string;
+  readonly port?: string;
+  readonly url?: string;
+  readonly user?: string;
+  readonly share?: string;
+  readonly password?: string;
+  readonly deadline?: string;
+  readonly message?: string;
   readonly noOpen: boolean;
   readonly reset: boolean;
+  readonly force: boolean;
+  readonly dryRun: boolean;
+  readonly noPassword: boolean;
   readonly help: boolean;
   readonly version: boolean;
 }
@@ -20,13 +34,33 @@ export interface Args {
   readonly flags: Flags;
 }
 
-type ValueFlag = 'root' | 'out' | 'prefill' | 'survey' | 'csv' | 'format' | 'timeout';
-type BooleanFlag = 'noOpen' | 'reset' | 'help' | 'version';
+type ValueFlag =
+  | 'root'
+  | 'out'
+  | 'prefill'
+  | 'survey'
+  | 'csv'
+  | 'format'
+  | 'timeout'
+  | 'dir'
+  | 'name'
+  | 'adminsFile'
+  | 'port'
+  | 'url'
+  | 'user'
+  | 'share'
+  | 'password'
+  | 'deadline'
+  | 'message';
+type BooleanFlag = 'noOpen' | 'reset' | 'force' | 'dryRun' | 'noPassword' | 'help' | 'version';
 
 /** 値を取らないオプション（`--名前`） */
 const BOOLEAN_FLAGS: Readonly<Record<string, BooleanFlag>> = {
   'no-open': 'noOpen',
   reset: 'reset',
+  force: 'force',
+  'dry-run': 'dryRun',
+  'no-password': 'noPassword',
   help: 'help',
   version: 'version',
 };
@@ -39,13 +73,31 @@ const VALUE_FLAGS: Readonly<Record<string, ValueFlag>> = {
   csv: 'csv',
   format: 'format',
   timeout: 'timeout',
+  dir: 'dir',
+  name: 'name',
+  'admins-file': 'adminsFile',
+  port: 'port',
+  url: 'url',
+  user: 'user',
+  share: 'share',
+  password: 'password',
+  deadline: 'deadline',
+  message: 'message',
 };
 /** 短い形：`-h` ＝ `--help`、`-v` ＝ `--version`、`-o 値` ＝ `--out 値` */
 const SHORT_FLAGS: Readonly<Record<string, string>> = { '-h': 'help', '-v': 'version', '-o': 'out' };
 
 export function parseArgs(argv: readonly string[]): Result<Args, string> {
   const pos: string[] = [];
-  const booleans: Record<BooleanFlag, boolean> = { noOpen: false, reset: false, help: false, version: false };
+  const booleans: Record<BooleanFlag, boolean> = {
+    noOpen: false,
+    reset: false,
+    force: false,
+    dryRun: false,
+    noPassword: false,
+    help: false,
+    version: false,
+  };
   const values: Partial<Record<ValueFlag, string>> = {};
   for (let i = 0; i < argv.length; i++) {
     const given = argv[i] ?? '';

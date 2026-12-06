@@ -15,6 +15,7 @@ const meta = (over: Partial<ServerMeta> = {}): ServerMeta => ({
   pendingMore: null,
   notice: null,
   messages: [],
+  host: null,
   ...over,
 });
 const sample = () => surveyOf(SAMPLE);

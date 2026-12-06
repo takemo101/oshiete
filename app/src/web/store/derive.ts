@@ -16,6 +16,7 @@ import {
   type Survey,
 } from '../../shared';
 import type { AiMessage, SheetBody } from '../features/session/api';
+import { formatTime } from '../features/session/format-time';
 import { outlineGroups } from './navigation';
 import type { AppState, Derived } from './state';
 import { unsentQuestions } from './unsent';
@@ -51,9 +52,39 @@ export function otherStillChosen(q: Question, value: AnswerValue | undefined): b
 export const canFinish = (s: Pick<AppState, 'missing' | 'invalid'>): boolean =>
   s.missing.length === 0 && s.invalid.length === 0;
 
+/** ホスト型（オンラインで、おおぜいが答える）。AI の往復（AI に送る・ベル・待機・追加の質問）は、使わない */
+export const isHost = (s: Pick<AppState, 'link'>): boolean => s.link?.host != null;
+
+/** AI モード（ローカルのサーバーと、AI の往復をする） */
+export const isAi = (s: Pick<AppState, 'link'>): boolean => s.link !== null && s.link.host === null;
+
 /** 「AI に送る」を押せる：AI モードで、送っている最中でなく、送る内容（未送信の質問）がある（必須が残っていても送れる） */
-export const canSubmit = (s: Pick<AppState, 'link' | 'unsent'>): boolean =>
-  s.link !== null && !s.link.submitting && s.unsent.length > 0;
+export const canSendToAi = (s: Pick<AppState, 'link' | 'unsent'>): boolean =>
+  isAi(s) && s.link !== null && !s.link.submitting && s.unsent.length > 0;
+
+/** ホスト型の「完了」（提出）を押せる：直せる状態で、送っている最中でなく、必須が満たされていて、入力の形も正しい */
+export const canSubmit = (s: Pick<AppState, 'link' | 'missing' | 'invalid'>): boolean =>
+  isHost(s) && s.link !== null && !s.link.closed && !s.link.submitting && canFinish(s);
+
+/** 締め切りを過ぎた（読めない日時は、過ぎていない） */
+export function deadlinePassed(deadline: string | null, at: Date): boolean {
+  if (deadline === null) return false;
+  const ms = Date.parse(deadline);
+  return !Number.isNaN(ms) && ms <= at.getTime();
+}
+
+/** 締め切りの日時：「12/20 17:00」（この端末の時刻）。なければ（読めなければ）null */
+export function deadlineAt(s: Pick<AppState, 'link'>): string | null {
+  const deadline = s.link?.host?.deadline;
+  const at = deadline ? formatTime(deadline) : '';
+  return at === '' ? null : at;
+}
+
+/** 締め切りの表示：「12/20 17:00 まで」 */
+export function deadlineLabel(s: Pick<AppState, 'link'>): string | null {
+  const at = deadlineAt(s);
+  return at === null ? null : `${at} まで`;
+}
 
 /** 回答を、直せる（AI が終えたあとは、見るだけ。「直せるか」の規則は、ここだけに置く） */
 export const editable = (s: Pick<AppState, 'link'>): boolean => s.link?.closed !== true;

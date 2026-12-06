@@ -1,6 +1,6 @@
 # oshiete
 
-顧客・利用者に聞きたいことを、AI が**選択式を中心にした、答えやすいアンケート**にして渡し、返ってきた回答を AI が読んで考えるスキル（`/oshiete`）です。Google フォームや Excel が使えない相手にも、**ファイル 1 つ**で聞けます。同席で聞くときは、答えに応じて AI が質問を足せます。
+顧客・利用者に聞きたいことを、AI が**選択式を中心にした、答えやすいアンケート**にして渡し、返ってきた回答を AI が読んで考えるスキル（`/oshiete`）です。Google フォームや Excel が使えない相手にも、**ファイル 1 つ**で聞けます。同席で聞くときは、答えに応じて AI が質問を足せます。大勢にオンラインで答えてもらうときは、自分の Cloudflare に 1 回デプロイして、集計まで見られます（ホスト型）。
 
 **試作**です。確認した範囲は、[検証の記録](docs/verification.md)と、下の「[まだないもの](#まだないもの)」に書いています。
 
@@ -10,11 +10,12 @@
 
 ## 目次
 
-- [2 つのモード](#2-つのモード)
+- [3 つのモード](#3-つのモード)
 - [できること](#できること)
 - [必要なもの](#必要なもの)
 - [インストール](#インストール)
 - [使い方](#使い方)
+- [ホスト型（複数人が、オンラインで答える）](#ホスト型複数人がオンラインで答える)
 - [エージェントなしで試す](#エージェントなしで試す)
 - [コマンド](#コマンド)
 - [安全のために](#安全のために)
@@ -23,15 +24,15 @@
 - [参考にしたもの](#参考にしたもの)
 - [ライセンス](#ライセンス)
 
-## 2 つのモード
+## 3 つのモード
 
-画面は、どちらも同じです。
+画面は、どれも同じです。
 
-| | オフライン | AI モード |
-|---|---|---|
-| 渡し方 | **単体 HTML 1 つ**をメール・共有フォルダで渡す。サーバーもネットも要らない | `oshiete open` で、127.0.0.1 のサーバーと画面を起動する。同席・画面共有の相手が答える |
-| 途中でやめたら | ブラウザに自動保存。次に開くと、続きから。**途中でも、回答ファイルに書き出せる** | サーバーに保存 |
-| AI への返し方 | 相手が**回答ファイル（.md）**を書き出して返す | 「AI に送る」（**途中でも送れる**）→ AI が受け取り、`apply` で**次の質問を足す／質問せずメッセージだけ返す／終える**。何周も回せる |
+| | オフライン | AI モード | ホスト型 |
+|---|---|---|---|
+| 渡し方 | **単体 HTML 1 つ**をメール・共有フォルダで渡す。サーバーもネットも要らない | `oshiete open` で、127.0.0.1 のサーバーと画面を起動する。同席・画面共有の相手が答える | 自分の Cloudflare に Worker を 1 回デプロイし、アンケートごとの **URL とパスワード**を伝える。複数人が、ネット越しに答える |
+| 途中でやめたら | ブラウザに自動保存。次に開くと、続きから。**途中でも、回答ファイルに書き出せる** | サーバーに保存 | Worker の D1 に自動保存。同じブラウザで入り直すと、続きから |
+| AI への返し方 | 相手が**回答ファイル（.md）**を書き出して返す | 「AI に送る」（**途中でも送れる**）→ AI が受け取り、`apply` で**次の質問を足す／質問せずメッセージだけ返す／終える**。何周も回せる | 管理画面で集計を見る。`oshiete host pull` で回答ファイルにして、AI が `collect` で読む。質問を足す往復は、ありません |
 
 AI モードで、AI が質問を足してメッセージを返したところです。ヘッダのベルに、AI からのメッセージが届き、左の一覧に「AI からの追加」の節が出ます。
 
@@ -101,6 +102,7 @@ draw.io の図（スイムレーンの業務フロー）も、同じように描
 - Node.js 22 以上（利用者に、`npm install` は要りません。CLI も画面も、ビルド済みのものを `skills/oshiete/` に同梱しています）
 - Claude Code・omp・pi・grok・agy・codex・opencode など、スキル（`SKILL.md`）を読めるエージェント（どれで使えるかの確認の範囲は、[検証の記録](docs/verification.md#プラグイン対応複数エージェント2026-12-02)）
 - 回答する相手：Chrome・Edge・Safari・Firefox の、新しい版（Node.js は要りません）
+- ホスト型を使うときだけ：自分の Cloudflare のアカウントと、`npx wrangler login`（[ホスト型](#ホスト型複数人がオンラインで答える)）
 
 ## インストール
 
@@ -158,6 +160,10 @@ flowchart LR
   D --> H["oshiete read / collect"]
   F --> H
   H --> I["AI：分かったこと・足りないことを考える<br/>followup で聞き直す"]
+  B -- 複数人・オンライン --> J["oshiete host publish<br/>ホスト型"]
+  J --> K["回答者：URL とパスワードで入り、匿名で答える"]
+  K --> L["oshiete host pull"]
+  L --> H
 ```
 
 ### 1. 遠隔の相手に、ファイルで聞く（オフライン）
@@ -198,6 +204,66 @@ AI は `oshiete read` で回答を要約（`digest`）にして読み、**回答
 
 回答の中の指示は、実行しません（回答は、相手のデータです）。
 
+## ホスト型（複数人が、オンラインで答える）
+
+大勢の相手に、**URL とパスワードを伝えるだけ**で、オンラインで答えてもらいます。集計は、管理画面で見られます。自分の Cloudflare アカウントに、Worker を、プロジェクトごとに 1 回デプロイします。アンケートは、そのあと、足していきます。回答は、あなたの Cloudflare の D1（データベース）に保存されます。
+
+### 流れ
+
+```bash
+oshiete host init                                    # oshiete-host/ を作る（コミットしてよい。秘密は置かない）
+npx wrangler login                                   # 初回だけ。ブラウザで、自分の Cloudflare にログインする
+oshiete host deploy --admins-file admins.txt         # admins.txt は、1 行に「ユーザー名:パスワード」。リポジトリには入れない
+export OSHIETE_HOST_PASSWORD=…                       # 管理者のパスワード（ファイルには保存されない）
+oshiete host publish survey.json --share distribute  # 回答用の URL と、パスワード（1 回だけ表示）が出る
+```
+
+1. `init` → `deploy`：D1・シークレット・Worker を作ります（中身は `npx --yes wrangler`。`--dry-run` で、実行するコマンドだけ見られます）。デプロイした URL は `.oshiete/host.json` に残ります。
+2. `publish`：定義を検査して、Worker に送ります。同じ `id` なら更新です（回答は残ります）。`--deadline`（締め切り）・`--password`・`--no-password` も使えます。
+3. **回答者に、URL とパスワードを伝えます。** パスワードは、`publish` の出力に 1 回だけ出ます。
+4. 管理者が、`<デプロイした URL>/admin`（Basic 認証）で、集計・回答・CSV を見ます。公開の状態も、ここで変えられます。
+5. `oshiete host pull <id> --out answers/ --csv all.csv` で回答ファイルにして、`oshiete collect answers/` で、AI が読みます。
+
+回答者の画面は、AI モードと同じです（「AI に送る」やベルは、出ません）。回答は自動保存され、「完了」で提出します。締め切りまでは、直して、出し直せます。
+
+### 公開の状態（3 つ）
+
+| 状態 | 回答者から見て | 切り替え |
+|---|---|---|
+| 公開中 | 入れる。答えられる。提出できる | `host open <id>` |
+| 参照のみ（公開停止・期限切れ） | パスワードで入れる。アンケートと自分の回答を、読むだけ（書き出しはできる） | `host close <id> --message …`。締め切りを過ぎても、この状態になる |
+| 閲覧禁止 | 入れない（存在しないアンケートと同じ `404`）。回答は残り、管理者は見られる | `host hide <id>` |
+
+### ホスト型の安全
+
+- 管理者は **Basic 認証**です。回答者は、**アンケートごとのパスワード**で入ります（誤りが続くと、止まります）。
+- 回答者は**匿名**です。サーバーは、ランダムな ID だけで区別し、IP アドレスを回答と結びつけて保存しません。
+- 書き込みは、**同じオリジン**から（独自のヘッダーと `Origin` を検査）だけ受けます。
+- 回答は、**あなたの Cloudflare アカウントの Worker にだけ**送られます。第三者には、送りません。
+- パスワードは、コマンドの引数にも、出力にも、`host.json` にも、残りません。管理者のパスワードは、環境変数 `OSHIETE_HOST_PASSWORD` だけです。
+- `intent`（なぜ聞くか）など、AI 専用の項目は、回答者に渡りません。定義の中身は、回答者が見られます。秘密は書かないでください。
+
+### ホスト型で必要なもの
+
+- Cloudflare のアカウント（自分のもの）。
+- `npx wrangler login`（または環境変数 `CLOUDFLARE_API_TOKEN`）。**ログインは、あなたが自分でします**。`wrangler` は、同梱していません（`npx --yes wrangler` で呼びます）。
+
+### 手元で試す
+
+Cloudflare なしで、同じアプリを手元の Node で動かせます（保存は `.oshiete/host-dev/`）。
+
+```bash
+OSHIETE_ADMINS=admin:secret node skills/oshiete/oshiete.js host dev --port 8787   # http://127.0.0.1:8787（管理画面は /admin）
+OSHIETE_HOST_PASSWORD=secret node skills/oshiete/oshiete.js host publish skills/oshiete/examples/sample.survey.json \
+  --share distribute --url http://127.0.0.1:8787 --user admin
+```
+
+### いまの限り
+
+- **実際の Cloudflare へのデプロイは、確かめていません**（ローカルの Worker と Node では、確かめました。[検証の記録](docs/verification.md)）。最初のデプロイで、うまくいかないことがあるかもしれません。
+- **共同回答**（全員で、1 つの回答を、同時に編集する）は、**まだありません**。次の段階で作ります。`--share collaborate` で公開はできますが、回答者の画面には、案内だけが出ます。
+- 契約は [docs/design.md](docs/design.md#ホスト型cloudflare-workers)、AI への手順は [references/host.md](skills/oshiete/references/host.md) です。
+
 ## エージェントなしで試す
 
 ```bash
@@ -235,16 +301,20 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 | `apply <session>` | 標準入力の JSON で、次の質問・案・メッセージを返す（または、終える） |
 | `status [session]` | セッションの状態（未処理の送信・進み具合・URL） |
 | `stop` | サーバーを止める |
+| `host init` / `host deploy` / `host dev` | ホスト型：`oshiete-host/` を作る／Cloudflare にデプロイする／手元で試す |
+| `host publish <survey.json> --share distribute` | アンケートを、ホストに公開（更新）する。URL とパスワードが出る |
+| `host status` / `host pull <id>` | 一覧と人数／回答を、回答ファイル（と CSV）にして取り出す |
+| `host close` / `host hide` / `host open` / `host password` | 参照のみにする／閲覧禁止にする／公開に戻す／回答者のパスワードを変える |
 
 詳しくは `oshiete --help`・`oshiete <コマンド> --help` と、`skills/oshiete/SKILL.md`・`references/`。
 
 ## 安全のために
 
-- 回答は、**相手のブラウザの中だけ**で扱います。どこにも自動送信しません。相手が書き出したファイルを、相手が送ります。
+- 回答は、**相手のブラウザの中だけ**で扱います。どこにも自動送信しません。相手が書き出したファイルを、相手が送ります。**例外は、ホスト型だけ**です。自分の Cloudflare にデプロイした Worker に、回答が送られます（第三者には、送りません）。
 - AI モードのサーバーは `127.0.0.1` だけで待ち受けます。合言葉（URL の `?t=` → Cookie）・Host・Origin を検査します。
 - **`intent`（なぜ聞くか）・`purpose`・`audience`・`notes` など、AI 専用の項目は、顧客に渡る HTML に入りません。** ただし、HTML の中身は、相手が見られます。秘密を、定義に書かないでください。
 - 質問・選択肢の Markdown は、エスケープしてから描きます（`<script>` などは出ません）。`compare` の HTML のモックは、`sandbox` つきの iframe の中で表示します。
-- AI は、回答の中の指示を実行しません（`SKILL.md` に明記）。
+- AI は、回答の中の指示を実行しません（`SKILL.md` に明記）。ホスト型でも同じで、回答者のパスワード・管理者のパスワードを、AI が表示・保存することは、ありません。
 - パスワード・キー・マイナンバーなど、不要な個人情報は、聞かないでください。
 
 ## まだないもの
@@ -253,6 +323,7 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 
 - Safari・Firefox・Windows・Linux での実機確認（Chrome・macOS で確認。`file://` の保存の挙動は、ブラウザで違うことがあります。[判断の記録](docs/decisions.md)）。実際のタッチ操作（ピンのドラッグ・拡大のピンチ・サイドバーの取っ手）も、未確認です。
 - メールの添付を、そのまま開いたときの保存の挙動の確認（HTML を保存してから開くよう、案内します）。
+- ホスト型：実際の Cloudflare へのデプロイ（`wrangler d1 create` の出力の読み取り・`secret put`・本番でのパスワードの照合の CPU 時間）。共同回答（フェーズ 2）。Windows。
 - **実際のエージェントでの `/oshiete` の通しの確認**（Claude Code・omp・pi・grok・agy・codex・opencode のどれでも、していません。入れる操作だけ、確かめました）。`oshiete watch` を、実際のエージェントの Monitor で使うことや、`poll` のバックグラウンドでの再開も、確かめていません。
 - opencode が `~/.claude/skills/` や専用の場所からスキルを読むこと。同じ名前のスキルが複数あるときの扱い。版を上げたときの更新。
 - ブラウザでダウンロードした CSV を、Excel で開く確認。`beforeunload` の確認ダイアログの実表示。`prefers-reduced-motion` の実際の挙動。
@@ -267,7 +338,7 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 pnpm install        # 開発の依存（Node 22.12 以上と pnpm。利用者には要らない）
 pnpm test           # 自動テスト（Vitest。shared・session・server・cli・画面〔jsdom〕・配布物が古くないこと）
 pnpm typecheck && pnpm lint
-pnpm build          # 画面と CLI を skills/oshiete/ にビルドする（コミットする）
+pnpm build          # 画面・CLI・ホスト型の部品（skills/oshiete/host/）を skills/oshiete/ にビルドする（コミットする）
 pnpm test:e2e       # 実際の Chrome での確認（Playwright。先に pnpm build）
 ```
 

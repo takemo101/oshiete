@@ -1,11 +1,11 @@
 // ヘッダの「AI に送る（未送信 n 問）」：AI モードでは、どの画面でも押せる。途中まででも、必須が残っていても送れる。送る内容がなければ押せない。
 import { useApp, useAppStore } from '../../store/context';
-import { canSubmit } from '../../store/derive';
+import { canSendToAi } from '../../store/derive';
 
 export function SendToAiButton() {
   const store = useAppStore();
   const unsent = useApp((s) => s.unsent.length);
-  const submittable = useApp(canSubmit);
+  const submittable = useApp(canSendToAi);
   const submitting = useApp((s) => s.link?.submitting === true);
   return (
     <button

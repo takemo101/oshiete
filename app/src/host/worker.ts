@@ -1,0 +1,44 @@
+// Cloudflare Workers の入口。バインディング：`DB`（D1）・`ASSETS`（静的アセット）、シークレット：`OSHIETE_ADMINS`・`OSHIETE_SESSION_SECRET`。
+// アプリは、isolate ごとに 1 回だけ作る（バインディングは、isolate の間、変わらない）。
+import { webRandom } from '../shared';
+import { createHostApp } from './app';
+import { D1HostRepository, type D1Like } from './d1-repository';
+import type { HostAssets } from './deps';
+
+interface Env {
+  readonly DB: D1Like;
+  readonly ASSETS: { fetch(request: Request): Promise<Response> };
+  readonly OSHIETE_ADMINS?: string;
+  readonly OSHIETE_SESSION_SECRET?: string;
+}
+
+/** ASSETS の中のファイル（`html_handling: none`・`run_worker_first` なので、名前のとおりに取れる） */
+const assetsOf = (binding: Env['ASSETS']): HostAssets => ({
+  async get(name) {
+    const res = await binding.fetch(new Request(`https://assets.invalid/${name}`));
+    return res.ok ? res : undefined;
+  },
+});
+
+let app: ReturnType<typeof createHostApp> | undefined;
+
+const notConfigured = (what: string): Response =>
+  new Response(`oshiete: ${what} が設定されていません。oshiete host deploy で設定してください。\n`, {
+    status: 503,
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+  });
+
+export default {
+  fetch(request: Request, env: Env): Promise<Response> | Response {
+    const sessionSecret = env.OSHIETE_SESSION_SECRET;
+    if (sessionSecret === undefined || sessionSecret.length < 16) return notConfigured('OSHIETE_SESSION_SECRET');
+    app ??= createHostApp({
+      repo: new D1HostRepository(env.DB),
+      clock: { now: () => new Date().toISOString() },
+      random: webRandom,
+      assets: assetsOf(env.ASSETS),
+      secrets: { admins: env.OSHIETE_ADMINS ?? '', sessionSecret },
+    });
+    return app.fetch(request, env);
+  },
+};

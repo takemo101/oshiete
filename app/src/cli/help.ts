@@ -1,6 +1,7 @@
 // `oshiete --help`・`oshiete <コマンド> --help`・`oshiete --version` の文章と、振り分け。
 // 副作用がない（何も書かない。出す文字と終了コードを返すだけ）。コマンドの挙動を変えたら、ここも直す。
 import type { Args } from './args';
+import { HOST_SUBS, type HostSub, isHostSub } from './commands/host/subs';
 import { VERSION } from './version';
 
 interface Opt {
@@ -35,6 +36,56 @@ const RESET_OPT: Opt = {
   flag: '--reset',
   text: '同じ id のセッションがあっても、定義を差し替えて作り直す（回答・送信の記録も消える）',
 };
+const DIR_OPT: Opt = { flag: '--dir <dir>', text: 'ホスト型のプロジェクトの置き場（既定: oshiete-host）' };
+const NAME_OPT: Opt = {
+  flag: '--name <名前>',
+  text: 'Worker の名前（小文字・数字・ハイフン。既定: プロジェクトのディレクトリ名）',
+};
+const INIT_FORCE_OPT: Opt = {
+  flag: '--force',
+  text: 'worker.js・schema.sql・public/ を、新しい版に更新する（wrangler.jsonc・.gitignore は、残す）',
+};
+const ADMINS_FILE_OPT: Opt = {
+  flag: '--admins-file <path>',
+  text: '管理者の一覧（1 行に 1 人：ユーザー名:パスワード、または ユーザー名:sha256=<16 進>）。省くと、環境変数 OSHIETE_ADMINS',
+};
+const DRY_RUN_OPT: Opt = { flag: '--dry-run', text: '実行するコマンドだけを出す（秘密は、伏せる。何も実行しない）' };
+const PORT_OPT: Opt = { flag: '--port <N>', text: '待ち受けるポート（既定: 8787）' };
+const URL_OPT: Opt = {
+  flag: '--url <URL>',
+  text: 'ホストの URL（既定: .oshiete/host.json の url。http:// は、手元の 127.0.0.1・localhost だけ）',
+};
+const USER_OPT: Opt = {
+  flag: '--user <名前>',
+  text: '管理者のユーザー名（既定: .oshiete/host.json の user）。パスワードは、環境変数 OSHIETE_HOST_PASSWORD（保存しない）',
+};
+const SHARE_OPT: Opt = {
+  flag: '--share <distribute|collaborate>',
+  text: 'distribute＝おのおのが匿名で回答（集計する）。collaborate＝全員で 1 つの回答を編集（まだ使えない）。作ったあと、変えられない',
+};
+const PASSWORD_OPT: Opt = {
+  flag: '--password <文字>',
+  text: '回答者のパスワード（省くと、ランダムに作って、1 回だけ出す）',
+};
+const NO_PASSWORD_OPT: Opt = { flag: '--no-password', text: 'パスワードなし（URL を知っていれば入れる）' };
+const DEADLINE_OPT: Opt = {
+  flag: '--deadline <ISO>',
+  text: '締め切り。時刻とタイムゾーンつきの ISO 8601（例: 2026-12-31T23:59:00+09:00）。過ぎると、参照のみになる',
+};
+const OPEN_DEADLINE_OPT: Opt = {
+  flag: '--deadline <ISO|none>',
+  text: '締め切りを変える（none で、期限なし。省くと、変えない）。時刻とタイムゾーンつきの ISO 8601',
+};
+const MESSAGE_OPT: Opt = { flag: '--message <文>', text: '回答者に出す一言（参照のみの画面に出る）' };
+const PULL_OUT_OPT: Opt = {
+  flag: '-o, --out <dir>',
+  text: '回答ファイルを書くディレクトリ（既定: .oshiete/host-answers/<id>/。コミットされない）',
+};
+const PULL_CSV_OPT: Opt = { flag: '--csv <file>', text: '全員分の表（1 行が 1 人）も、CSV で書く' };
+const PUBLISH_FORCE_OPT: Opt = {
+  flag: '--force',
+  text: '回答のあるアンケートの定義が変わるときも、上書きする（既定は、409 で断る）',
+};
 const HELP_OPT: Opt = { flag: '-h, --help', text: 'ヘルプを出す（help でも同じ）' };
 const VERSION_OPT: Opt = { flag: '-v, --version', text: 'バージョンを出す（version でも同じ）' };
 
@@ -46,8 +97,9 @@ interface Example {
 }
 
 interface CommandDoc {
-  readonly name: CommandName;
-  readonly group: 'offline' | 'ai' | 'internal';
+  /** 呼び名（`host init` のように、サブコマンドは、空白を含む） */
+  readonly name: string;
+  readonly group: 'offline' | 'ai' | 'host' | 'internal';
   readonly synopsis: string;
   readonly summary: string;
   readonly usage: string;
@@ -73,11 +125,182 @@ export const COMMAND_NAMES = [
   'apply',
   'status',
   'stop',
+  'host',
   'serve',
 ] as const;
 export type CommandName = (typeof COMMAND_NAMES)[number];
 
 export const isCommandName = (s: string): s is CommandName => COMMAND_NAMES.some((n) => n === s);
+
+/** `host <サブコマンド>` の説明（HOST_SUBS と、同じ名前が、型で揃う） */
+const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
+  init: {
+    synopsis: 'host init',
+    summary: 'oshiete-host/ を作る（Worker・スキーマ・画面・wrangler.jsonc）',
+    usage: 'host init [--dir oshiete-host] [--name <Worker 名>] [--force]',
+    detail: [
+      'skills の host/ から、<root>/oshiete-host/ を作る（worker.js・schema.sql・public/・wrangler.jsonc・.gitignore）。リポジトリに、コミットしてよい（パスワード・秘密は、置かない）。',
+      'すでにファイルがあるときは、上書きしない。--force は、worker.js・schema.sql・public/ を、新しい版に更新する（wrangler.jsonc の名前・database_id は、残す）。',
+    ],
+    options: [DIR_OPT, NAME_OPT, INIT_FORCE_OPT, ROOT_OPT],
+    output: ['{"ok", "dir", "name", "files": [], "kept": [], "next": [次の手順…]}', FAIL],
+    examples: [
+      { note: '作る', cmd: ['oshiete host init', 'oshiete host init --name my-survey --dir infra/oshiete-host'] },
+    ],
+    see: 'host deploy',
+  },
+  deploy: {
+    synopsis: 'host deploy',
+    summary: 'wrangler で、D1 の作成 → スキーマ → シークレット → デプロイ',
+    usage: 'host deploy [--dir oshiete-host] [--admins-file <path>] [--dry-run]',
+    detail: [
+      '順に実行する（npx --yes wrangler。Cloudflare に、ログイン済みであること：npx wrangler login、または CLOUDFLARE_API_TOKEN）: d1 create（database_id を wrangler.jsonc に書く。済みなら省く）→ d1 execute --remote（schema.sql）→ secret put OSHIETE_ADMINS → secret put OSHIETE_SESSION_SECRET（初回だけ。ランダムに作る）→ deploy。',
+      'シークレットの値は、標準入力で渡す（引数・出力に出さない）。管理者の一覧は、--admins-file か、環境変数 OSHIETE_ADMINS。設定済みなら、再デプロイでは、省ける。',
+      'デプロイした URL は、.oshiete/host.json に保存する。--dry-run は、実行するコマンドだけを出す。',
+    ],
+    options: [DIR_OPT, ADMINS_FILE_OPT, DRY_RUN_OPT, ROOT_OPT],
+    output: [
+      '{"ok", "dir", "url", "databaseId", "done": [済んだ手順], "warnings": []}   --dry-run は {"ok", "dryRun": true, "commands": []}',
+      FAIL,
+    ],
+    examples: [
+      {
+        note: '確かめてから、デプロイ',
+        cmd: ['oshiete host deploy --admins-file admins.txt --dry-run', 'oshiete host deploy --admins-file admins.txt'],
+      },
+    ],
+    see: 'host init',
+  },
+  dev: {
+    synopsis: 'host dev',
+    summary: '手元（Node）で、同じアプリを動かして試す',
+    usage: 'host dev [--port N]',
+    detail: [
+      '127.0.0.1 で、ホスト型のアプリを動かす（保存は、.oshiete/host-dev/ のファイル）。Cloudflare は、使わない。Ctrl-C で、止まる。',
+      '管理者は、環境変数 OSHIETE_ADMINS（1 行に 1 人：ユーザー名:パスワード）。公開は、--url <出た URL> を付けた host publish で、試せる。',
+    ],
+    options: [PORT_OPT, ROOT_OPT],
+    output: [
+      '起動したら、1 行の JSON：{"ok", "url", "adminUrl", "user", "note", "next"}。止まるまで、動き続ける',
+      FAIL,
+    ],
+    examples: [{ note: '手元で試す', cmd: ['OSHIETE_ADMINS=admin:secret oshiete host dev --port 8787'] }],
+    see: 'host publish',
+  },
+  publish: {
+    synopsis: 'host publish <survey.json>',
+    summary: '定義を検査して、ホストに公開（更新）する',
+    usage:
+      'host publish <survey.json> --share distribute|collaborate [--password … | --no-password] [--deadline <ISO>] [--force]',
+    detail: [
+      '定義を検査し（check と同じ）、画像を埋め込んで、ホストへ送る。同じ id なら、更新（回答は残る）。回答用の URL を出す。',
+      'パスワードを省くと、ランダムに作り、この出力に 1 回だけ出す（--no-password で、パスワードなし）。回答者に、URL とパスワードを伝える。',
+      '回答のあるアンケートの定義が変わると、409 で断る（--force で上書き）。share は、作ったあと変えられない。',
+    ],
+    options: [SHARE_OPT, PASSWORD_OPT, NO_PASSWORD_OPT, DEADLINE_OPT, PUBLISH_FORCE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    output: [
+      '{"ok", "id", "share", "created", "url", "hash", "password"?, "questions", "images", "warnings": []}',
+      FAIL,
+    ],
+    examples: [
+      {
+        note: '配布する（パスワードは、自動で作る）',
+        cmd: ['oshiete host publish survey.json --share distribute --deadline 2026-12-31T23:59:00+09:00'],
+      },
+    ],
+    see: 'host pull・host password',
+  },
+  status: {
+    synopsis: 'host status [<id>]',
+    summary: 'アンケートの一覧（状態・回答の人数）',
+    usage: 'host status [<id>] [--url <URL>] [--user <名前>]',
+    detail: [
+      '状態：公開中・参照のみ・期限切れ・閲覧禁止（state）。effectiveStatus は、期限を含めた、回答者から見た状態。respondents は、人数（提出済み・途中）。',
+    ],
+    options: [URL_OPT, USER_OPT, ROOT_OPT],
+    output: [
+      '{"ok", "surveys": [{id, title, share, status, effectiveStatus, state, expired, deadline, hasPassword, respondents, url, …}]}',
+      FAIL,
+    ],
+    examples: [
+      { note: '一覧', cmd: ['oshiete host status'] },
+      { note: '1 つ', cmd: ['oshiete host status hearing'] },
+    ],
+  },
+  pull: {
+    synopsis: 'host pull <id>',
+    summary: '回答を、回答ファイル（<rid>.md）で書き出す',
+    usage: 'host pull <id> [--out <dir>] [--csv <file>]',
+    detail: [
+      '回答者ごとに、<out>/<rid>.md（回答ファイル）を書く。そのまま oshiete collect <out> に渡せる。--csv で、全員分の表（1 行が 1 人）も書く。',
+      '以前に書いたファイルは、消さない（回答が削除されたときは、手で消す）。',
+    ],
+    options: [PULL_OUT_OPT, PULL_CSV_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    output: ['{"ok", "id", "out", "count", "submitted", "partial", "files": [], "csv"?}', FAIL],
+    examples: [
+      {
+        note: '集計まで',
+        cmd: [
+          'oshiete host pull hearing --out answers/ --csv all.csv',
+          'oshiete collect answers/ --survey survey.json',
+        ],
+      },
+    ],
+    see: 'collect',
+  },
+  close: {
+    synopsis: 'host close <id>',
+    summary: '参照のみにする（公開停止）。回答者は、読むだけ',
+    usage: 'host close <id> [--message <文>]',
+    detail: [
+      '回答者は、パスワードで入り、アンケートと自分の回答を、読み取り専用で見られる（書き出しも可）。回答・提出は、できなくなる。回答は残る。',
+    ],
+    options: [MESSAGE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    output: ['{"ok", "id", "status", "effectiveStatus", "state", "deadline"}', FAIL],
+    examples: [{ note: '締め切る', cmd: ['oshiete host close hearing --message "ご協力、ありがとうございました"'] }],
+    see: 'host open・host hide',
+  },
+  hide: {
+    synopsis: 'host hide <id>',
+    summary: '閲覧禁止にする（回答者は入れない。回答は残る）',
+    usage: 'host hide <id>',
+    detail: [
+      '回答者からは、存在しないアンケートと同じ（404。パスワードの画面も出ない）。管理者は、集計・回答・CSV を、これまでどおり見られる。',
+    ],
+    options: [URL_OPT, USER_OPT, ROOT_OPT],
+    output: ['{"ok", "id", "status", "effectiveStatus", "state", "deadline"}', FAIL],
+    examples: [{ note: '隠す', cmd: ['oshiete host hide hearing'] }],
+    see: 'host open',
+  },
+  open: {
+    synopsis: 'host open <id>',
+    summary: '公開に戻す（締め切りも変えられる）',
+    usage: 'host open <id> [--deadline <ISO>|none]',
+    detail: [
+      '参照のみ・閲覧禁止から、公開中に戻す。--deadline で、締め切りを変える（none で、期限なし。省くと、変えない）。期限が過ぎたままだと、参照のみのまま。',
+    ],
+    options: [OPEN_DEADLINE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    output: ['{"ok", "id", "status", "effectiveStatus", "state", "deadline"}', FAIL],
+    examples: [{ note: '再開して、期限をなくす', cmd: ['oshiete host open hearing --deadline none'] }],
+  },
+  password: {
+    synopsis: 'host password <id>',
+    summary: '回答者のパスワードを変える',
+    usage: 'host password <id> [--password <文字> | --no-password]',
+    detail: [
+      'パスワードを変えると、以前のパスワードで入った回答者は、入り直しになる。どちらも省くと、ランダムに作って、この出力に 1 回だけ出す。',
+    ],
+    options: [PASSWORD_OPT, NO_PASSWORD_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    output: ['{"ok", "id", "noPassword", "password"?, "note"}', FAIL],
+    examples: [{ note: '作り直す', cmd: ['oshiete host password hearing'] }],
+  },
+};
+
+const HOST_COMMANDS: readonly CommandDoc[] = HOST_SUBS.map((sub) => ({
+  name: `host ${sub}`,
+  group: 'host',
+  ...HOST_DOCS[sub],
+}));
 
 const DOCS: Record<CommandName, Omit<CommandDoc, 'name'>> = {
   check: {
@@ -338,6 +561,34 @@ const DOCS: Record<CommandName, Omit<CommandDoc, 'name'>> = {
     examples: [{ note: 'サーバーを止める', cmd: ['oshiete stop'] }],
     see: 'open',
   },
+  host: {
+    group: 'host',
+    synopsis: 'host <サブコマンド>',
+    summary: 'ホスト型：Cloudflare に 1 回デプロイして、大勢が、オンラインで答える',
+    usage: `host <${HOST_SUBS.join('|')}> …`,
+    detail: [
+      'プロジェクトごとに、Cloudflare Workers（D1 に保存）を 1 回デプロイし、アンケートを足していく。回答者は、アンケートごとのパスワードで入り、匿名で答える。管理者は、/admin（Basic 認証）で、集計・回答・状態を見る。',
+      '自分の Cloudflare アカウントに、デプロイしたときだけ、回答が、その Worker に送られる（第三者には、送らない）。wrangler は、同梱しない（npx --yes wrangler で呼ぶ）。',
+      '接続先：.oshiete/host.json（{url, user}。コミットされない）。管理者のパスワードは、環境変数 OSHIETE_HOST_PASSWORD（保存しない）。--url・--user で上書きできる。',
+      '',
+      'サブコマンド（詳しくは oshiete host <サブコマンド> --help）:',
+      ...HOST_SUBS.map((n) => `  ${HOST_DOCS[n].usage}  — ${HOST_DOCS[n].summary}`),
+    ],
+    options: [URL_OPT, USER_OPT, ROOT_OPT],
+    output: ['サブコマンドごとの JSON 1 つ。', FAIL],
+    examples: [
+      {
+        note: '作る → デプロイ → 公開 → 回収',
+        cmd: [
+          'oshiete host init',
+          'oshiete host deploy --admins-file admins.txt',
+          'OSHIETE_HOST_PASSWORD=… oshiete host publish survey.json --share distribute',
+          'OSHIETE_HOST_PASSWORD=… oshiete host pull <id> --out answers/ && oshiete collect answers/',
+        ],
+      },
+    ],
+    see: 'collect・check',
+  },
   serve: {
     group: 'internal',
     synopsis: 'serve',
@@ -352,9 +603,13 @@ const DOCS: Record<CommandName, Omit<CommandDoc, 'name'>> = {
 
 const COMMANDS: readonly CommandDoc[] = COMMAND_NAMES.map((name) => ({ name, ...DOCS[name] }));
 
+/** 一覧に出すコマンド（`host` は、サブコマンドごとに出す） */
+const LISTED: readonly CommandDoc[] = [...COMMANDS.filter((c) => c.name !== 'host'), ...HOST_COMMANDS];
+
 const GROUPS = [
   { id: 'offline', title: 'オフライン（単体 HTML を渡して、回答ファイルを受け取る）' },
   { id: 'ai', title: 'AI モード（同席で、画面を見せながら、何周も回す）' },
+  { id: 'host', title: 'ホスト型（Cloudflare にデプロイして、大勢が、オンラインで答える）' },
 ] as const;
 
 const TAGLINE = 'oshiete — AI が聞きたいことを、選択式のアンケートにして、答えを受け取るツール';
@@ -387,12 +642,12 @@ const plain = (s: string): string => s;
 export function topHelp(color: boolean): string {
   const p = painter(color);
   const lines = [TAGLINE, '', `${p.bold('使い方:')} oshiete <コマンド> [オプション]`, ''];
-  const nameW = Math.max(...COMMANDS.map((c) => width(c.synopsis)));
+  const nameW = Math.max(...LISTED.map((c) => width(c.synopsis)));
   for (const g of GROUPS) {
     lines.push(p.bold(g.title));
     lines.push(
       ...table(
-        COMMANDS.filter((c) => c.group === g.id).map((c) => [c.synopsis, c.summary] as const),
+        LISTED.filter((c) => c.group === g.id).map((c) => [c.synopsis, c.summary] as const),
         p.cmd,
         nameW,
       ),
@@ -418,6 +673,9 @@ export function topHelp(color: boolean): string {
       plain,
     ),
   );
+  lines.push(
+    'ホスト型のオプション（--url・--user・--share など）: oshiete host --help、oshiete host <サブコマンド> --help',
+  );
   lines.push('', p.bold('例'));
   lines.push(
     ...table(
@@ -429,6 +687,8 @@ export function topHelp(color: boolean): string {
         ['oshiete poll hearing', '# 「AI に送る」が押されるまで待つ'],
         ['oshiete watch hearing', '# 押されるたびに、1 行ずつ出す'],
         ['oshiete apply hearing < next.json', '# 次の質問・メッセージを返す'],
+        ['oshiete host deploy --admins-file admins.txt', '# ホスト型：Cloudflare にデプロイする'],
+        ['oshiete host publish survey.json --share distribute', '# ホスト型：アンケートを公開する'],
       ],
       plain,
     ),
@@ -496,10 +756,13 @@ export function infoReply({ pos, flags }: Args, style: Style): Reply | undefined
   const wantsHelp = flags.help || cmd === 'help' || (cmd === undefined && !flags.version);
   const wantsVersion = flags.version || cmd === 'version';
   if (!wantsHelp && !wantsVersion) return cmd !== undefined && !isCommandName(cmd) ? unknown(cmd, style) : undefined;
-  const target = cmd === 'help' ? pos[1] : cmd;
+  const words = cmd === 'help' ? pos.slice(1) : pos;
+  const target = words[0];
   if (target !== undefined && target !== 'help' && target !== 'version' && !isCommandName(target))
     return unknown(target, style);
   if (!wantsHelp) return { stdout: `oshiete ${VERSION}\n`, code: 0 };
-  const doc = COMMANDS.find((c) => c.name === target);
+  // `host <サブコマンド> --help` は、そのサブコマンドの説明
+  const sub = target === 'host' && isHostSub(words[1]) ? words[1] : undefined;
+  const doc = sub ? HOST_COMMANDS.find((c) => c.name === `host ${sub}`) : COMMANDS.find((c) => c.name === target);
   return { stdout: doc ? commandHelp(doc, style.stdout) : topHelp(style.stdout), code: 0 };
 }

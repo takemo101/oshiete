@@ -12,6 +12,8 @@ AI が、顧客・利用者に聞きたいことを**選択式を中心とした
 | AI への返し方 | 回答ファイル（.md）を AI に渡す | 「AI に送る」→ AI が `poll` で受け取り、`apply` で**次の質問を足す**（何周も回す） |
 | 用途 | 遠隔の顧客・社内ネットが限られる相手 | 対面・画面共有・同席のヒアリング。AI が答えに応じて深掘りする |
 
+第 3 のモードの**ホスト型**（Cloudflare Workers に、1 回デプロイして、複数人がオンラインで答える）は、[ホスト型](#ホスト型cloudflare-workers)の節。
+
 ## 回答ファイル（保存データ）— md が主、JSON は同じ中身
 
 - **正は `.md`**：質問文・選択肢（選ばなかったものも `- [ ]` で）・回答・補足が、そのまま読める Markdown。
@@ -33,14 +35,19 @@ app/                                   開発用ワークスペース（配布�
       survey/                          Survey・Question（種類ごとのファイル）・条件・parseSurvey・hash・ページ割り
       answers/                         AnswerSheet・状態判定・書き出し（md/csv/json）・読み込み
       session/                         Session（集約）・Round・digest・HTTP/CLI の入出力スキーマ（zod）・ポート
+      host/                            ホスト型のユースケース・ポート `HostRepository`・集計の呼び出し・インメモリ実装（node も DOM も使わない）
     server/                            Hono のルート・FileSessionRepository・SSE・合言葉・起動（serverctl）・`.server.json`（server-info）
+    host/                              ホスト型の Hono アプリ（`createHostApp`）・D1 のアダプタ・Workers の入口・`schema.sql`・wrangler の雛形
+    host-admin/                        管理画面（`/admin`。フレームワークなし）
     cli/                               コマンド・引数・ヘルプ・標準入出力
     web/                               React の画面（app.html が入口）
       features/question/ features/compare/ features/session/ store/ markdown/
   scripts/  build-web.ts build-cli.ts  配布物のビルド
+                                       build-host.ts（ホスト型のデプロイの材料）
   test/ e2e/                           vitest ／ Playwright
 skills/oshiete/                        配布物（ビルドして、コミットする）
   SKILL.md references/ examples/
+  host/                                ホスト型のデプロイの材料（`worker.js`・`schema.sql`・`wrangler.template.jsonc`・`public/`＝画面・管理画面・mermaid）。`oshiete host init` が、ここからプロジェクトへ写す
   oshiete.js                           CLI の入口（esbuild で、依存を含めて 1 ファイルにバンドル。`node oshiete.js`）
   public/app.html                      画面（JS・CSS を全部埋め込んだ、1 つの HTML の「雛形」。プレースホルダ入り）
   public/mermaid.min.js                mermaid（使う定義にだけ同梱／AI モードでは、サーバーが配る）＋ライセンス
@@ -241,3 +248,111 @@ rikai のように、**AI が質問を大量に投げ、答えを見て、次の
 - 画面（回答者）は、**読むだけ**で見返せる：完了画面の「回答を見る」→ 読み取り専用の確認画面（「直す」・完了・送信なし）。左の一覧から、その質問の行へ飛べる。ベル（AI からのメッセージ）と書き出しも使える。ページを読み込み直しても、同じ。
 - 「直せるか」の規則は、ストアの `editable`（`link?.closed !== true`）だけに置く。
 - 待機画面には「AI が気づかないときは、AI に『送りました』と伝えてください」を出す（自動で起こされないエージェント用）。
+
+## ホスト型（Cloudflare Workers）
+
+**目的**：プロジェクトに 1 回デプロイした Worker に、アンケートを足していき、**複数人が、オンラインで答える**。モードは、アンケートごとに、次の 2 つ（公開のときに決める。あとから変えない）。
+
+| モード | `share` | 内容 |
+| --- | --- | --- |
+| **配布** | `"distribute"` | おのおのが、**匿名**で回答する（回答者ごとに 1 つの回答）。管理者が、集計と回答一覧を見る |
+| **共同回答** | `"collaborate"` | 1 つのアンケートの**回答を 1 つだけ**持ち、集まった全員で、同時に編集する（フェーズ 2） |
+
+管理者は **Basic 認証**、回答者は **アンケートごとの秘密のパスワード**で入る。AI の往復（質問を足す）は、このモードでは使わない（静的なアンケート）。ローカルの AI モード・オフラインモードは、変えない。**フェーズ 1**＝土台・配布・管理画面・集計・CLI。**フェーズ 2**＝共同回答。
+
+### 構成
+- **同じ Hono のアプリ**：`app/src/host/app.ts` の `createHostApp(deps)`（`node:*` を使わない。Workers・Node の両方で動く）。`deps`＝`{ repo: HostRepository, rooms: RoomPort（フェーズ 2）, clock, random, assets: { html(): Promise<string>, ... }, secrets: { admins, sessionSecret } }`。
+- **ドメイン**（`app/src/shared/host/`）：ポート `HostRepository`（下）・ユースケース（公開・パスワードの検査・回答の保存・提出・締め切り・全員分の取り出し）・パスワードのハッシュと照合（WebCrypto。PBKDF2-SHA256・100,000 回・16 バイトの塩。`crypto.subtle` だけ。Node 22 と Workers の両方で動く）・署名つきクッキー（HMAC-SHA256）・管理者の Basic 認証の解釈・**集計 `aggregate`**・全員分の表（CSV）。想定内の失敗は `Result`、想定外は `invariant`。インメモリの `HostRepository`（テスト・`host dev` 用）も shared に置く。
+- **アダプタ**：D1（`app/src/host/d1-repository.ts`）。Node で動かす開発用（`oshiete host dev`）は、ファイルに JSON で保存する `HostRepository`（`app/src/server/host-dev.ts`）。
+- **ビルド**：`app/scripts/build-host.ts` が、`skills/oshiete/host/` に出す：`worker.js`（Hono のアプリ＋D1 のアダプタを esbuild で 1 つに。`node:*` なし）・`schema.sql`・`wrangler.template.jsonc`。画面（`app.html`）・管理画面（`admin.html`・`admin.js`）・`mermaid.min.js` は、**Workers の静的アセット**（`assets` ＋ `ASSETS` バインディング）で配り、スクリプトの大きさに数えない。
+- **プロジェクトの置き場**：`<root>/oshiete-host/`（コミットする。`oshiete host init` が、`skills/oshiete/host/` から作る）：`wrangler.jsonc`・`worker.js`・`schema.sql`・`public/`。**パスワード・秘密は、置かない**（Worker のシークレット）。
+
+### 認証
+- **管理者**（`/admin`・`/admin.js`・`/admin.css`・`/api/admin/*`）：**Basic 認証**。シークレット `OSHIETE_ADMINS`（1 行 1 人：`ユーザー名:パスワード`、または `ユーザー名:sha256=<パスワードの SHA-256 の 16 進>`）。失敗は `401` ＋ `WWW-Authenticate: Basic realm="oshiete", charset="UTF-8"`（理由は本文に出さない）。照合は定数時間。失敗が続くと（IP ごとに、10 分で 20 回）`429`。
+- **回答者**（`/s/:id`・`/api/s/:id/*`）：アンケートの**パスワード**（公開のときに、管理者が決める。省略すると、ランダムに作って、**公開の応答に 1 回だけ**出す。`--no-password` で、パスワードなし＝URL を知っていれば入れる）。`GET /s/:id` は、パスワードの入力画面（HTML の簡素なフォーム）を出し、`POST /s/:id/unlock`（フォーム、または `{password}` の JSON）が合っていれば、署名つきクッキー `oshiete_s_<id>`（HttpOnly・Secure・SameSite=Lax・Path=`/`・有効 30 日）を付ける（フォームは `/s/:id` へ `303`。誤りは `401` で、入力画面をもう一度出す）。パスワードなしのアンケートは、`GET /s/:id` がクッキーを付ける。クッキーの中身：`{sid, pid（ランダムな 16 バイトの 16 進＝匿名の回答者 ID）, pv（パスワードの版）, iat}` ＋ HMAC（シークレット `OSHIETE_SESSION_SECRET`）。パスワードを変えると `pv` が上がり、既存のクッキーは無効になる（入り直すとき、以前のクッキーの `pid` は引き継ぐので、自分の回答に戻れる）。**総当たり対策**：`(sid, IP)` ごとに、10 分で 5 回まで（超えたら `429`）。
+- **回答者は、匿名**：サーバーは、`pid` だけを持つ（名前・IP を、回答と結びつけて保存しない）。
+- **CSRF**：`/api/` の `POST`・`PUT`・`DELETE` は、ヘッダー `X-Requested-With: oshiete` を必須にし、`Origin` があれば `Host` と同じオリジンだけを通す。
+- 応答に、`Cache-Control: no-store`（静的な部品を除く）・`X-Content-Type-Options: nosniff`・`Referrer-Policy: same-origin`・CSP（既存の画面と同じ。`connect-src 'self'`）。顧客向けの定義は、`stripForCustomer` で `intent`・`purpose`・`audience`・`notes`・`_` 始まりのキーを除く（サーバー側で）。
+
+### `HostRepository`（ポート。shared）
+```ts
+interface HostRepository {
+  getSurvey(id: SurveyId): Promise<StoredSurvey | undefined>;
+  listSurveys(): Promise<readonly StoredSurvey[]>;
+  putSurvey(s: StoredSurvey): Promise<void>;              // 公開・更新・状態の変更
+  deleteSurvey(id: SurveyId): Promise<void>;              // 回答も消す
+  getResponse(id: SurveyId, pid: Pid): Promise<StoredResponse | undefined>;
+  putResponse(r: StoredResponse): Promise<void>;
+  listResponses(id: SurveyId): Promise<readonly StoredResponse[]>;
+  deleteResponse(id: SurveyId, pid: Pid): Promise<void>;
+  attempts: { count(key: string, sinceMs: number): Promise<number>; record(key: string, atMs: number): Promise<void> };  // 総当たり対策
+}
+interface StoredSurvey {
+  id: SurveyId; title: string; share: 'distribute' | 'collaborate';
+  definition: unknown;            // 管理者の定義（intent を含む。parseSurvey 済みの raw JSON）
+  hash: SurveyHash; status: 'open' | 'closed' | 'hidden'; closeMessage: string; deadline: string | null;  // ISO。過ぎたら、`open` は closed 扱い（有効な状態＝`effectiveStatus`）
+  passwordHash: string | null;    // `pbkdf2$100000$<塩 hex>$<hash hex>`。null＝パスワードなし
+  passwordVersion: number; createdAt: string; updatedAt: string;
+}
+interface StoredResponse {
+  surveyId: SurveyId; pid: Pid; sheet: AnswerSheet;  // {answers, respondent, startedAt, finished}
+  startedAt: string; updatedAt: string; submittedAt: string | null;  // null＝途中
+}
+```
+D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`responses`（`PRIMARY KEY (survey_id, pid)`。`sheet` は JSON 文字列）・`attempts(key TEXT, at_ms INTEGER)`。
+
+### 経路
+| メソッド・パス | 権限 | 内容 |
+| --- | --- | --- |
+| `GET /` | 公開 | 説明の 1 行だけの、簡素な HTML（一覧は出さない。アンケートの存在を、知らせない） |
+| `GET /s/:id` | パスワード | 入っていれば、単体 HTML（`#oshiete-live` に `{"session":id,"api":"/api/s/<id>","mode":"host","share":"distribute"\|"collaborate","deadline":<ISO\|null>}`。`stripForCustomer` 済みの定義）。入っていなければ、入力画面。なければ（閲覧禁止を含む）`404`（パスワードの有無を、区別しない）。`share:"collaborate"` は、入ったあと `501`（「共同回答は、まだ使えません」の案内だけ） |
+| `POST /s/:id/unlock` | 公開 | フォーム、または `{password}`（JSON）→ クッキーを付けて、フォームは `303`・JSON は `{ok:true}`／`401`／`429` |
+| `GET /api/s/:id/state` | パスワード | `{survey, hash, state: {answers, respondent, startedAt, updatedAt, finished} \| null, meta: {closed, closeMessage, mode:"host", share, deadline, submitted, submittedAt}}` |
+| `PUT /api/s/:id/state` | パスワード | 自動保存。body は AI モードと同じ `{answers, respondent, startedAt, finished}`。締め切り後は `409 closed`。→ `{ok, updatedAt}` |
+| `POST /api/s/:id/submit` | パスワード | 提出（body は PUT と同じ）。必須が足りなくても受け付け、`buildAnswersDoc` の状態を、そのまま記録する。何度でも（締め切りまで）上書きできる。→ `{ok, submittedAt}` |
+| `GET /admin`・`/admin.js`・`/admin.css` | Basic | 管理画面（静的な `admin.html`・`admin.js`・`admin.css`） |
+| `GET /api/admin/surveys` | Basic | `[{id, title, share, status, effectiveStatus, expired, deadline, hash, hasPassword, createdAt, updatedAt, respondents: {total, submitted, partial}}]` |
+| `PUT /api/admin/surveys/:id` | Basic | 公開・更新。body `{survey: <定義の JSON（intent を含む。画像は埋め込み済み）>, share, password?, noPassword?, deadline?}`。回答のある survey の定義が変わる（hash が違う）ときは `409`（`?force=1` で上書き）。`share` は、作ったあと変えられない（違えば `409`）。定義の `id` は、URL の `:id` と同じ。→ `{ok, url, hash, created, status, effectiveStatus, deadline, password?}`（`password` は、ランダムに作ったときだけ） |
+| `POST /api/admin/surveys/:id/password` | Basic | body `{password?, noPassword?}`。変える（`passwordVersion` を上げる）。→ `{ok, password?}` |
+| `POST /api/admin/surveys/:id/close`・`/hide`・`/open` | Basic | 公開の状態を変える（下の「公開の状態」）。`close` の body `{message?}`（参照だけの状態にする。回答者に出す一言）。`hide`＝閲覧禁止。`open` の body `{deadline?}`（公開に戻す。`deadline` を変えられる。`null` で期限なし）。→ `{ok, status, effectiveStatus, deadline}` |
+| `DELETE /api/admin/surveys/:id` | Basic | `?confirm=<id>` が必須。回答も消える |
+| `GET /api/admin/surveys/:id/responses` | Basic | `{survey, hash, share, responses: [{rid, status:"submitted"\|"partial", updatedAt, submittedAt, doc: AnswersDoc}]}`（`rid`＝`pid` の先頭 8 文字。`doc` は `buildAnswersDoc` の結果） |
+| `GET /api/admin/surveys/:id/aggregate` | Basic | `{respondents: {total, submitted, partial}, questions: [Aggregate]}`（`aggregate` の結果。下） |
+| `GET /api/admin/surveys/:id/table.csv` | Basic | 全員分の表（CSV。1 行が 1 人） |
+| `DELETE /api/admin/surveys/:id/responses/:rid` | Basic | その回答を消す |
+| `GET /vendor/mermaid.min.js`・`GET /assets/*` | 公開（中身は秘密でない） | 静的アセット |
+
+### 公開の状態（管理者が、いつでも切り替えられる）
+| 状態 | `status` | 回答者から見て |
+| --- | --- | --- |
+| **公開中** | `open`（期限内） | 入れる・答えられる・提出できる |
+| **参照のみ**（公開停止） | `closed`、または `open` で期限が過ぎた（`effectiveStatus:"closed"`） | パスワードで入れる。アンケートと**自分の回答**を、**読み取り専用**で見られる（書き出しも可）。`PUT state`・`POST submit` は `409 closed`。管理者の一言（`closeMessage`）か、「期限が過ぎました」を画面に出す |
+| **閲覧禁止** | `hidden` | **入れない**。`GET /s/:id`・`/api/s/:id/*`・`unlock` は、存在しないアンケートと同じ `404`（パスワードの入力画面も出さない。存在を知らせない）。回答は、消えずに残る |
+管理者は、3 つの状態を、自由に行き来できる（`open` ⇄ `closed` ⇄ `hidden`。回答は、どの状態でも残る）。`effectiveStatus`＝`hidden`なら `hidden`、`closed` か期限切れなら `closed`、それ以外は `open`。管理画面・`host status` は、`effectiveStatus` と「期限切れ」を、区別して出す。集計・回答一覧・CSV は、`hidden` でも、管理者には見える。
+
+### 集計 `aggregate(survey, docs)`（shared。純粋関数）
+質問ごとに `{id, type, question, n（答えた人数）, ...}`：`single`・`yesno`＝選択肢ごとの人数と割合（「その他」は別枠で、書かれた文は一覧）。`multi`＝同じ（人数。1 人が複数）。`scale`・`number`＝分布・平均・中央値・最小・最大。`rank`＝選択肢ごとの平均順位と 1 位の人数。`allocate`＝選択肢ごとの平均配分。`matrix`＝行 × 列の人数。`text`・`list`・`date`＝回答の一覧（匿名のまま）。`compare`＝案ごとの選ばれた人数と、意見・ピンの一覧。`info`＝含めない。わからない・答えたくない・未回答の人数も、質問ごとに持つ。`oshiete collect`（CLI）の集計と、**同じ関数**（`app/src/shared/answers/aggregate.ts` の `tallyQuestions`・`aggregate`）を使う。
+
+### 全員分の表（CSV）
+1 行が 1 人（`rid`・`status`・`submittedAt`・質問ごとの列）。列の見出しは、質問の `id`（2 行目に、質問の文を出さず、別の `questions.csv` も作らない：1 行目だけ）。セルは、回答の文字（`answers[].text`）。`encodeCsv`（数式の無害化つき）を使う。
+
+### 画面（host モード）
+`live.mode === "host"` のとき：「AI に送る」・ベル・待機画面・AI の追加の質問は、**出さない**。ヘッダーに「匿名で回答中」と、締め切り（あれば）を出す。自動保存は AI モードと同じ（`PUT state`）。最後の画面の「完了」で `POST submit`。提出後も、締め切りまでは「回答を直す」で戻れて、再提出できる。参照のみ（`meta.closed`・`409 closed`・期限切れ）は、読み取り専用の見返し（AI が終えたあとと同じ。管理者の一言か、期限切れの案内を出す）。閲覧禁止は、サーバーが `404` を返す（画面は、何も出せない）。書き出しは、自分の回答のぶん。パスワードの入力画面は、サーバーが出す簡素な HTML（画面のバンドルを読まない）。
+
+### 管理画面（`/admin`）
+静的な `admin.html`＋`admin.js`（フレームワークなし。`app/src/host-admin/`。日本語・キーボードで操作できる）。**アンケートの一覧**（`effectiveStatus`：公開中・参照のみ・期限切れ・閲覧禁止。人数・締め切り）・**公開**（定義の JSON のファイルを選ぶ。モード・パスワード・締め切り）・**状態の切り替え**（公開中／公開停止＝参照のみ［一言つき］／閲覧禁止。期限の変更）・**パスワードの変更**・**集計**（質問ごとの棒グラフ・平均・自由記述の一覧）・**回答の一覧と削除**・**CSV のダウンロード**。パスワードを出すのは、作った直後の 1 回だけ（コピーのボタン）。
+
+### CLI（ホスト型）
+設定：`<root>/.oshiete/host.json`（`{url, user}`。コミットしない）。**管理者のパスワードは、環境変数 `OSHIETE_HOST_PASSWORD`**（保存しない）。`--url`・`--user` で上書きできる。
+| コマンド | 内容 |
+| --- | --- |
+| `oshiete host init [--dir oshiete-host] [--name <worker 名>]` | `<root>/oshiete-host/` を作る（上の構成）。次の手順を出す |
+| `oshiete host deploy [--dir …] [--admins-file <path>] [--dry-run]` | `npx --yes wrangler` で、D1 の作成（`database_id` を `wrangler.jsonc` に書く）→ `schema.sql` の適用 → シークレットの設定（`OSHIETE_ADMINS`＝`--admins-file` か環境変数 `OSHIETE_ADMINS`。`OSHIETE_SESSION_SECRET`＝なければ、ランダムに作る）→ `wrangler deploy`。URL を `.oshiete/host.json` に保存。`--dry-run` は、実行するコマンドだけを出す（秘密は伏せる）。wrangler は同梱しない |
+| `oshiete host dev [--port N]` | Node で、同じアプリをローカルで動かす（保存はファイル `.oshiete/host-dev/`。管理者は環境変数 `OSHIETE_ADMINS`）。試す・テストする用 |
+| `oshiete host publish <survey.json> --share distribute\|collaborate [--password … \| --no-password] [--deadline <ISO>] [--force]` | 定義を検査し（`check` と同じ）、画像を埋め込んで、管理者 API に送る。回答用の URL と、パスワード（作ったとき）を出す |
+| `oshiete host status [<id>]` | 一覧、または 1 つの人数・状態 |
+| `oshiete host pull <id> [--out <dir>] [--csv <file>]` | 回答を `<out>/<rid>.md`（回答ファイル）で書き出す（**そのまま `oshiete collect <out>` に渡せる**）。`--csv` で、全員分の表も書く。出力は JSON（人数・ファイル） |
+| `oshiete host close <id> [--message …]` / `host hide <id>` / `host open <id> [--deadline <ISO>\|none]` / `host password <id> [--password … \| --no-password]` | 参照のみにする（公開停止）／閲覧禁止にする／公開に戻す／パスワードを変える |
+
+### 共同回答（フェーズ 2。契約は、そのとき足す）
+`share:"collaborate"` のアンケートは、**回答を 1 つだけ**持つ。Durable Objects（1 アンケート 1 つ。SQLite バックエンド）が、その回答と「いま誰がどの質問を触っているか」を持ち、SSE（`GET /api/s/:id/room/events`）で全員に配る。書き込みは、質問ごとの**後勝ち**（`POST /api/s/:id/room/ops`）。参加するとき、表示用の名前（任意・識別ではない）を入れる。「いま n 人」と「◯◯さんが編集中」を出す。Node では、同じ契約のインメモリ実装（`RoomPort`）で動かす。**いまは未実装**：`share:"collaborate"` でも公開はできる（CLI は警告を出す）が、回答者の `GET /s/:id` と `/api/s/:id/*` は `501` を返す。

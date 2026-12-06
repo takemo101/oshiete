@@ -1,0 +1,79 @@
+// `host close|hide|open|password <id>`：公開の状態（公開中／参照のみ／閲覧禁止）と、パスワードを変える。
+import type { Args } from '../../args';
+import { type CliContext, failure, type Output, sessionArg } from '../../context';
+import { connect } from './connect';
+import { parseDeadline } from './deadline';
+import type { StatusChange } from './schemas';
+
+const LABEL: Record<StatusChange['effectiveStatus'], string> = {
+  open: '公開中',
+  closed: '参照のみ',
+  hidden: '閲覧禁止',
+};
+
+const changed = (id: string, r: StatusChange): Output => ({
+  ok: true,
+  id,
+  status: r.status,
+  effectiveStatus: r.effectiveStatus,
+  state: LABEL[r.effectiveStatus],
+  deadline: r.deadline,
+});
+
+/** `close <id> [--message …]`：参照のみ（公開停止）にする。回答者は、アンケートと自分の回答を読めるだけ */
+export async function close(args: Args, ctx: CliContext): Promise<Output> {
+  const id = sessionArg(args.pos[0], 'host close <id> [--message …]');
+  if (!id.ok) return failure(id.errors);
+  const conn = connect(args, ctx);
+  if (!conn.ok) return failure(conn.errors);
+  const r = await conn.value.client.close(id.value, args.flags.message);
+  return r.ok ? changed(id.value, r.value) : failure(r.errors);
+}
+
+/** `hide <id>`：閲覧禁止（回答者は入れない。回答は残る） */
+export async function hide(args: Args, ctx: CliContext): Promise<Output> {
+  const id = sessionArg(args.pos[0], 'host hide <id>');
+  if (!id.ok) return failure(id.errors);
+  const conn = connect(args, ctx);
+  if (!conn.ok) return failure(conn.errors);
+  const r = await conn.value.client.hide(id.value);
+  return r.ok ? changed(id.value, r.value) : failure(r.errors);
+}
+
+/** `open <id> [--deadline <ISO>|none]`：公開に戻す。`none` で、期限をなくす */
+export async function open(args: Args, ctx: CliContext): Promise<Output> {
+  const id = sessionArg(args.pos[0], 'host open <id> [--deadline <ISO>|none]');
+  if (!id.ok) return failure(id.errors);
+  const given = args.flags.deadline;
+  const deadline = given === undefined || given === 'none' ? undefined : parseDeadline(given);
+  if (deadline && !deadline.ok) return failure(deadline.errors);
+  const conn = connect(args, ctx);
+  if (!conn.ok) return failure(conn.errors);
+  const r = await conn.value.client.open(id.value, given === 'none' ? null : deadline?.value);
+  return r.ok ? changed(id.value, r.value) : failure(r.errors);
+}
+
+/** `password <id> [--password … | --no-password]`：パスワードを変える（どちらも省くと、ランダムに作って、1 回だけ出す） */
+export async function password(args: Args, ctx: CliContext): Promise<Output> {
+  const id = sessionArg(args.pos[0], 'host password <id> [--password … | --no-password]');
+  if (!id.ok) return failure(id.errors);
+  const { password: given, noPassword } = args.flags;
+  if (given !== undefined && noPassword) return failure(['--password と --no-password は、同時に使えません']);
+  if (given === '') return failure(['--password が、空です']);
+  const conn = connect(args, ctx);
+  if (!conn.ok) return failure(conn.errors);
+  const r = await conn.value.client.setPassword(id.value, {
+    ...(given === undefined ? {} : { password: given }),
+    ...(noPassword ? { noPassword: true } : {}),
+  });
+  if (!r.ok) return failure(r.errors);
+  return {
+    ok: true,
+    id: id.value,
+    noPassword,
+    ...(r.value.password === undefined
+      ? {}
+      : { password: r.value.password, passwordNote: 'このパスワードは、今回だけ表示します。回答者に伝えてください' }),
+    note: '以前のパスワードで入った回答者は、入り直しが必要です',
+  };
+}

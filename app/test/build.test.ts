@@ -1,4 +1,4 @@
-// 配布物（skills/oshiete/oshiete.js・public/app.html）が、ソースからビルドし直した結果と、一致すること。
+// 配布物（skills/oshiete/oshiete.js・public/app.html・host/）が、ソースからビルドし直した結果と、一致すること。
 // 古い成果物をコミットしたまま、ソースだけを変えた事故を、検出する（docs/development.md）。
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,6 +10,19 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const skillDir = path.resolve(appDir, '..', 'skills', 'oshiete');
 let out = '';
+
+/** ホスト型（Cloudflare Workers）のデプロイの材料：skills/oshiete/host/ の中 */
+const HOST_FILES = [
+  'worker.js',
+  'schema.sql',
+  'wrangler.template.jsonc',
+  'THIRD-PARTY-LICENSES.txt',
+  'public/app.html',
+  'public/admin.html',
+  'public/admin.css',
+  'public/admin.js',
+  'public/mermaid.min.js',
+];
 
 function build(script: string, outdir: string): void {
   execFileSync('pnpm', ['exec', 'tsx', `scripts/${script}`, '--outdir', outdir], {
@@ -24,6 +37,7 @@ describe('配布物が古くない', () => {
     out = fs.mkdtempSync(path.join(os.tmpdir(), 'oshiete-build-'));
     build('build-web.ts', path.join(out, 'web'));
     build('build-cli.ts', path.join(out, 'cli'));
+    build('build-host.ts', path.join(out, 'host'));
   }, 180_000);
   afterAll(() => fs.rmSync(out, { recursive: true, force: true }));
 
@@ -33,6 +47,7 @@ describe('配布物が古くない', () => {
     ['web', 'THIRD-PARTY-LICENSES.txt', 'public/THIRD-PARTY-LICENSES.txt'],
     ['cli', 'oshiete.js', 'oshiete.js'],
     ['cli', 'THIRD-PARTY-LICENSES.txt', 'THIRD-PARTY-LICENSES.txt'],
+    ...HOST_FILES.map((f): [string, string, string] => ['host', f, `host/${f}`]),
   ];
   for (const [dir, built, file] of targets) {
     it(`${file} が、ビルドし直した結果と同じ`, () => {
@@ -41,4 +56,30 @@ describe('配布物が古くない', () => {
       expect(rebuilt.equals(committed), `${file} が古いです。pnpm build をして、コミットしてください`).toBe(true);
     });
   }
+});
+
+describe('ホスト型の配布物', () => {
+  const hostDir = path.join(skillDir, 'host');
+
+  for (const file of HOST_FILES) {
+    it(`host/${file} がある`, () => {
+      expect(
+        fs.existsSync(path.join(hostDir, file)),
+        `host/${file} がありません。pnpm build をして、コミットしてください`,
+      ).toBe(true);
+    });
+  }
+
+  it('host/worker.js に node:* の import がない（Workers では動かない）', () => {
+    const code = fs.readFileSync(path.join(hostDir, 'worker.js'), 'utf8');
+    expect(code.match(/["']node:[a-z_/]+["']/g) ?? []).toEqual([]);
+  });
+
+  it('wrangler.template.jsonc は、秘密を持たず、静的アセットを Worker の後ろに置く', () => {
+    const text = fs.readFileSync(path.join(hostDir, 'wrangler.template.jsonc'), 'utf8');
+    expect(text).toContain('__WORKER_NAME__');
+    expect(text).toContain('"run_worker_first": true');
+    const withoutComments = text.replace(/^\s*\/\/.*$/gm, '');
+    expect(withoutComments).not.toMatch(/OSHIETE_ADMINS|OSHIETE_SESSION_SECRET/);
+  });
 });

@@ -21,10 +21,14 @@ import { advancesOnPick } from './auto-advance';
 import {
   bodyOf,
   canFinish,
+  canSendToAi,
   canSubmit,
+  deadlinePassed,
   derive,
   editable,
+  isAi,
   isCommentOpen,
+  isHost,
   otherStillChosen,
   unreadMessageIds,
 } from './derive';
@@ -32,7 +36,17 @@ import { addedQuestions, arrivalOf, mergeSnapshot } from './live-merge';
 import { currentPage, currentPageIndex, locatePage, type Screen } from './navigation';
 import { checkPage } from './page-check';
 import { restore } from './restore';
-import type { AppDeps, AppState, AppStore, AppStoreState, FocusRequest, FocusTarget, LinkState, Toast } from './state';
+import type {
+  AppDeps,
+  AppState,
+  AppStore,
+  AppStoreState,
+  FocusRequest,
+  FocusTarget,
+  HostLink,
+  LinkState,
+  Toast,
+} from './state';
 
 const AUTO_ADVANCE_MS = 350;
 const DEFAULT_TOAST_MS = 3600;
@@ -56,6 +70,7 @@ export function createAppStore(deps: AppDeps): AppStore {
         submitting: false,
         submitError: '',
         pendingMore: null,
+        host: deps.host ? { deadline: deps.host.deadline, submitted: false, expired: false } : null,
       }
     : null;
 
@@ -155,6 +170,12 @@ export function createAppStore(deps: AppDeps): AppStore {
     const withLink = (patch: Partial<LinkState>): Partial<AppState> => {
       const link = get().link;
       return link ? { link: { ...link, ...patch } } : {};
+    };
+
+    /** ホスト型の状態の一部を直したもの（AI モードは null のまま）。`withLink({ host: … })` に渡す */
+    const hostWith = (patch: Partial<HostLink>): HostLink | null => {
+      const host = get().link?.host;
+      return host ? { ...host, ...patch } : null;
     };
 
     return {
@@ -326,7 +347,7 @@ export function createAppStore(deps: AppDeps): AppStore {
         const s = get();
         const api = deps.api;
         // 途中までも送れる（必須の未回答があっても）。送る内容（未送信の質問）がなければ、送らない
-        if (!api || !canSubmit(s)) return;
+        if (!api || !isAi(s) || !canSendToAi(s)) return;
         const sheet = withFinished(s.sheet, canFinish(s));
         commit({ sheet, ...withLink({ submitting: true, submitError: '' }) });
         const sent = await api.submit(bodyOf(sheet));
@@ -344,9 +365,39 @@ export function createAppStore(deps: AppDeps): AppStore {
           }),
         });
       },
+      async submitAnswers() {
+        const s = get();
+        const api = deps.api;
+        if (!api || !isHost(s) || !canSubmit(s)) return;
+        const sheet = withFinished(s.sheet, true);
+        commit({ sheet, ...withLink({ submitting: true, submitError: '' }) });
+        const sent = await api.submit(bodyOf(sheet));
+        if (sent.ok) {
+          commit(withLink({ reachable: true, submitting: false, host: hostWith({ submitted: true }) }));
+          show('done');
+          return;
+        }
+        commit({ sheet: withFinished(get().sheet, false), ...withLink({ submitting: false }) });
+        if (sent.errors.some((e) => e.kind === 'http' && e.status === 409)) {
+          await get().learnClosed();
+          return;
+        }
+        commit(
+          withLink({
+            reachable: false,
+            submitError: '送れませんでした。ネットワークを確かめて、もう一度「完了」を押してください。',
+          }),
+        );
+      },
+      async learnClosed() {
+        const api = deps.api;
+        invariant(api && isHost(get()), 'ホスト型でないのに、締め切りの知らせが来ました');
+        const got = await api.fetchState();
+        get().receiveClosed(got.ok ? got.value.meta.closeMessage : '');
+      },
       async requestMore(question, count, prompt) {
         const api = deps.api;
-        invariant(api && get().link, 'AI モードでないのに、「別の案を見たい」の依頼が来ました');
+        invariant(api && isAi(get()), 'AI モードでないのに、「別の案を見たい」の依頼が来ました');
         commit(withLink({ pendingMore: { question, count } }));
         const sent = await api.requestMore({ question, count, prompt, state: bodyOf(get().sheet) });
         if (!sent.ok) commit(withLink({ reachable: false, pendingMore: null }));
@@ -356,6 +407,10 @@ export function createAppStore(deps: AppDeps): AppStore {
         const s = get();
         const { meta } = snapshot;
         const merged = mergeSnapshot(s, snapshot, deps.saved?.sent !== undefined);
+        // ホスト型：管理者が閉じた（`meta.closed`）か、締め切りを過ぎたら、読み取り専用
+        const host = meta.host;
+        const passed = host !== null && deadlinePassed(host.deadline, now());
+        const closed = meta.closed || passed || host?.expired === true;
         commit({
           survey: snapshot.survey,
           hash: snapshot.hash ?? s.hash,
@@ -365,10 +420,17 @@ export function createAppStore(deps: AppDeps): AppStore {
           started: s.started || snapshot.sheet.startedAt !== null,
           ...withLink({
             reachable: true,
-            closed: meta.closed,
+            closed,
             closeMessage: meta.closeMessage,
             waiting: meta.waiting,
             pendingMore: meta.pendingMore,
+            host: host
+              ? {
+                  deadline: host.deadline,
+                  submitted: host.submitted,
+                  expired: host.expired || (passed && meta.closeMessage === ''),
+                }
+              : null,
           }),
           toast: meta.notice ? toast(meta.notice, 6000) : s.toast,
         });
@@ -433,7 +495,12 @@ export function createAppStore(deps: AppDeps): AppStore {
         markSeen();
       },
       receiveClosed(message) {
-        commit(withLink({ closed: true, closeMessage: message || get().link?.closeMessage || '', waiting: false }));
+        const link = get().link;
+        if (link?.closed && !message) return;
+        const closeMessage = message || link?.closeMessage || '';
+        // 管理者の一言がなく、締め切りを過ぎていれば、期限切れ
+        const expired = closeMessage === '' && deadlinePassed(link?.host?.deadline ?? null, now());
+        commit(withLink({ closed: true, closeMessage, waiting: false, host: hostWith({ expired }) }));
         show('done');
       },
       setReachable(reachable) {

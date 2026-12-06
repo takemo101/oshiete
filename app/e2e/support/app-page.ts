@@ -20,8 +20,14 @@ export function buildApp(outDir: string): void {
 const json = (v: unknown): string => JSON.stringify(v).replaceAll('<', '\\u003c');
 
 export interface PageOptions {
-  /** AI モード：`{session, api}` */
-  readonly live?: { readonly session: string; readonly api: string };
+  /** サーバーのとき：AI モード `{session, api}`・ホスト型 `{session, api, mode: 'host', share, deadline}` */
+  readonly live?: {
+    readonly session: string;
+    readonly api: string;
+    readonly mode?: 'ai' | 'host';
+    readonly share?: 'distribute' | 'collaborate';
+    readonly deadline?: string | null;
+  };
   readonly prefill?: unknown;
   /** mermaid を読み込む URL（既定：同じ場所の mermaid.min.js。AI モードでは、画面がサーバーから読む） */
   readonly mermaidSrc?: string;

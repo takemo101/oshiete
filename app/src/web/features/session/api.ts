@@ -15,10 +15,35 @@ import {
 } from '../../../shared';
 import { sheetSchema } from '../../persistence/sheet-schema';
 
-export interface LiveEndpoint {
-  readonly session: string;
-  /** `/api/s/<session>`（末尾の / なし） */
-  readonly api: string;
+/** ホスト型の、共有のしかた。`distribute`＝おのおのが匿名で回答する・`collaborate`＝1 つの回答を全員で編集する（まだ使えない） */
+export type Share = 'distribute' | 'collaborate';
+
+/** サーバー（`#oshiete-live`）：AI モードと、ホスト型 */
+export type LiveEndpoint =
+  | {
+      readonly mode: 'ai';
+      readonly session: string;
+      /** `/api/s/<session>`（末尾の / なし） */
+      readonly api: string;
+    }
+  | {
+      readonly mode: 'host';
+      readonly session: string;
+      readonly api: string;
+      readonly share: Share;
+      /** 締め切り（ISO 8601）。なければ null */
+      readonly deadline: string | null;
+    };
+
+/** ホスト型のときだけ持つ、サーバーの状態（`meta`） */
+export interface ServerHostMeta {
+  /** 締め切り（ISO 8601）。なければ null */
+  readonly deadline: string | null;
+  /** 提出済み（締め切りまでは、直して、出し直せる） */
+  readonly submitted: boolean;
+  readonly submittedAt: string | null;
+  /** 締め切りを過ぎて、受け付けが終わった（管理者の一言はない） */
+  readonly expired: boolean;
 }
 
 /** AI からのメッセージ（Markdown）。`message` だけの返事も、これで届く */
@@ -49,6 +74,8 @@ export interface ServerMeta {
   readonly notice: string | null;
   /** AI からのメッセージの履歴（新しい順） */
   readonly messages: readonly AiMessage[];
+  /** ホスト型のときだけ（AI モードは null） */
+  readonly host: ServerHostMeta | null;
 }
 
 export interface ServerSnapshot {
@@ -115,7 +142,7 @@ const questionId = z.pipe(
   }),
 );
 
-const meta = z.object({
+const rawMeta = z.object({
   closed: z.catch(z.boolean(), false),
   closeMessage: z.catch(z.string(), ''),
   round: z.catch(z.number(), 1),
@@ -136,7 +163,23 @@ const meta = z.object({
     ),
     [],
   ),
+  mode: z.catch(z.string(), 'ai'),
+  deadline: z.catch(z.nullable(z.string()), null),
+  submitted: z.catch(z.boolean(), false),
+  submittedAt: z.catch(z.nullable(z.string()), null),
+  expired: z.catch(z.boolean(), false),
 });
+
+/** 平らな応答を、AI の往復（そのまま）と、ホスト型の状態（`host`）に分ける */
+const meta = z.pipe(
+  rawMeta,
+  z.transform(
+    ({ mode, deadline, submitted, submittedAt, expired, ...rest }): ServerMeta => ({
+      ...rest,
+      host: mode === 'host' ? { deadline, submitted, submittedAt, expired } : null,
+    }),
+  ),
+);
 
 const NO_META = meta.parse({});
 
@@ -156,6 +199,8 @@ const surveyEvent = z.object({
 const closedEvent = z.object({ message: z.catch(z.string(), '') });
 
 const JSON_HEADERS = { 'content-type': 'application/json' } as const;
+/** ホスト型のサーバーは、`/api/` の書き込みに、このヘッダーを求める（CSRF 対策） */
+const HOST_HEADERS = { ...JSON_HEADERS, 'x-requested-with': 'oshiete' } as const;
 const RECONNECT_MS = 3000;
 const EVENT_SOURCE_CLOSED = 2;
 
@@ -195,7 +240,12 @@ export function createHttpSessionApi(endpoint: LiveEndpoint): SessionApi {
     body: unknown,
     keepalive = false,
   ): Promise<Result<true, ApiFailure>> => {
-    const sent = await request(path, { method, headers: JSON_HEADERS, body: JSON.stringify(body), keepalive });
+    const sent = await request(path, {
+      method,
+      headers: endpoint.mode === 'host' ? HOST_HEADERS : JSON_HEADERS,
+      body: JSON.stringify(body),
+      keepalive,
+    });
     return sent.ok ? ok(true) : sent;
   };
 
@@ -226,7 +276,8 @@ export function createHttpSessionApi(endpoint: LiveEndpoint): SessionApi {
     submit: (body) => post('/submit', 'POST', body),
     requestMore: (req) => post('/more', 'POST', req),
     connect(events) {
-      if (typeof EventSource === 'undefined') return { close() {} };
+      // ホスト型は、サーバーからの push（SSE）を持たない：状態は、`GET state` と、書き込みの応答で知る
+      if (endpoint.mode === 'host' || typeof EventSource === 'undefined') return { close() {} };
       let source: EventSource | null = null;
       let reconnecting = false;
       let stopped = false;

@@ -49,7 +49,17 @@ export type Overlay =
   /** AI からのメッセージ（ベルから開く。履歴つき）。`unread`：開く前に、読んでいなかったメッセージの id */
   | { readonly kind: 'conversation'; readonly unread: readonly string[] };
 
-/** AI モードのときだけ持つ、サーバーとの関係 */
+/** ホスト型のときだけ持つ、サーバーとの関係 */
+export interface HostLink {
+  /** 締め切り（ISO 8601）。なければ null */
+  readonly deadline: string | null;
+  /** 提出した（締め切りまでは、直して、出し直せる） */
+  readonly submitted: boolean;
+  /** 締め切りを過ぎて、受け付けが終わった（管理者の一言がなく、期限で終わった） */
+  readonly expired: boolean;
+}
+
+/** サーバーとの関係（AI モード・ホスト型）。オフラインでは持たない */
 export interface LinkState {
   /** サーバーに届いている（直近の通信が成功した） */
   readonly reachable: boolean;
@@ -63,6 +73,8 @@ export interface LinkState {
   readonly submitError: string;
   /** compare の「別の案を見たい」の返事待ち */
   readonly pendingMore: PendingMore | null;
+  /** ホスト型のときだけ（AI モードは null） */
+  readonly host: HostLink | null;
 }
 
 /** どこへ、スクロール・フォーカスするか */
@@ -170,8 +182,12 @@ export interface AppActions {
   /* 保存・通信の結果（autosave・live-sync が知らせる） */
   recordSaved(at: Date): void;
   recordStorageFault(): void;
-  /** AI モード */
+  /** AI モード：「AI に送る」 */
   submit(): Promise<void>;
+  /** ホスト型：「完了」。提出して、完了の画面へ（締め切りまでは、直して、出し直せる） */
+  submitAnswers(): Promise<void>;
+  /** サーバーが、書き込みを `409 closed` で断った：状態を取り直して（管理者の一言を知る）、読み取り専用にする */
+  learnClosed(): Promise<void>;
   /** compare の「別の案を見たい」：依頼を送る。送れなければ、返事待ちを外して、失敗を返す（知らせるのは、呼び出し側） */
   requestMore(question: QuestionId, count: number, prompt: string): Promise<Result<true, ApiFailure>>;
   /** サーバーの状態を、取り込む。`keptLocal`：サーバーが空で、この画面の回答を残した（サーバーへ送り直す必要がある） */
@@ -209,7 +225,9 @@ export interface AppDeps {
   readonly prefill: AnswerSheet | null;
   readonly storageWritable: boolean;
   readonly preferences: PreferenceStore;
-  /** AI モードのときだけ */
+  /** サーバーとつなぐとき（AI モード・ホスト型）だけ */
   readonly api: SessionApi | null;
+  /** ホスト型のとき（`api` と一緒に）：`#oshiete-live` の締め切り */
+  readonly host: { readonly deadline: string | null } | null;
   readonly now?: () => Date;
 }

@@ -1,7 +1,7 @@
 // ヘッダの「メニュー」：書き出し・読み込み・回答の確認・最初からやり直す。外側のクリック・Esc で閉じる。
 import { useEffect, useRef, useState } from 'react';
 import { useApp, useAppStore } from '../../store/context';
-import { editable } from '../../store/derive';
+import { editable, isAi } from '../../store/derive';
 import { usePickAnswersFile } from '../export/import-file';
 import { confirmReset } from '../screens/confirm-reset';
 import { MoreIcon } from './icons';
@@ -9,7 +9,7 @@ import { MoreIcon } from './icons';
 export function Menu() {
   const store = useAppStore();
   const screen = useApp((s) => s.screen);
-  const live = useApp((s) => s.link !== null);
+  const ai = useApp(isAi);
   const canEdit = useApp(editable);
   const pickFile = usePickAnswersFile();
   const [open, setOpen] = useState(false);
@@ -73,7 +73,7 @@ export function Menu() {
       <div className="menu" role="menu" hidden={!open} ref={menu}>
         {item('途中保存して書き出す', () => store.getState().openExport())}
         {canEdit ? item('ファイルから読み込む', pickFile) : null}
-        {live ? item('AI からのメッセージ', () => store.getState().openConversation()) : null}
+        {ai ? item('AI からのメッセージ', () => store.getState().openConversation()) : null}
         {item('回答の確認', () => {
           if (screen !== 'review') store.getState().goToReview();
         })}

@@ -1,7 +1,7 @@
 // `build <survey.json> [-o out.html] [--prefill answers.md]`：単体 HTML を作る（オフライン）。
 import path from 'node:path';
-import { loadMermaidTag, loadTemplate, renderHtml } from '../../server/html';
-import { hashSurvey, importAnswers } from '../../shared';
+import { loadMermaidTag, loadTemplate } from '../../server/html';
+import { hashSurvey, importAnswers, renderHtml } from '../../shared';
 import type { Args } from '../args';
 import { type CliContext, failure, type Output } from '../context';
 import { loadAnswersFile, loadSurveyFile, prepareSurvey, writeOutputFile } from '../prepare';

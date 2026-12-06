@@ -1,0 +1,15 @@
+// 管理画面の入口（esbuild で `admin.js` にする。`admin.html` が読む）。
+import { mountAdmin } from './app';
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false; // 許可がない・使えない環境：画面が「手でコピーしてください」と案内する
+  }
+}
+
+const root = document.getElementById('admin');
+if (root === null) throw new Error('#admin がありません');
+mountAdmin(root, { fetch: (input, init) => window.fetch(input, init), copyText, window });
