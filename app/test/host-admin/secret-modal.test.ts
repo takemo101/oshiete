@@ -26,15 +26,17 @@ function noSecrets(): void {
   }
 }
 
-async function createKey(user: ReturnType<typeof userEvent.setup>) {
+async function createKey(user: ReturnType<typeof userEvent.setup>, copyOk = true) {
   const { fetch } = fakeFetch(
     route('POST', '/api/admin/keys', json(CREATED, 201)),
     route('GET', '/api/admin/keys', json({ keys: [] })),
   );
-  const mounted = await mount(fetch, '#/keys');
-  await user.type(within(mounted.root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
+  const mounted = await mount(fetch, '#/keys', copyOk);
   const create = within(mounted.root).getByRole('button', { name: 'API キーを作る' });
   await user.click(create);
+  const form = within(await within(mounted.root).findByRole('dialog', { name: 'API キーを作る' }));
+  await user.type(form.getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
+  await user.click(form.getByRole('button', { name: '作る' }));
   const dialog = await within(mounted.root).findByRole('dialog', { name: /を作りました/ });
   return { ...mounted, dialog, create };
 }
@@ -46,10 +48,12 @@ async function addInvites(user: ReturnType<typeof userEvent.setup>) {
     route('GET', '/api/admin/surveys/voice/invites', json({ invites: INVITEES })),
   );
   const mounted = await mount(fetch, '#/s/voice/invites');
-  await user.click(within(mounted.root).getByRole('textbox', { name: /招待する人の名前/ }));
-  await user.paste('田中 次郎\n伊藤 恵');
-  const add = within(mounted.root).getByRole('button', { name: '招待者を追加（2 人）' });
+  const add = within(mounted.root).getByRole('button', { name: '招待者を追加' });
   await user.click(add);
+  const form = within(await within(mounted.root).findByRole('dialog', { name: '招待者を追加' }));
+  await user.click(form.getByRole('textbox', { name: /招待する人の名前/ }));
+  await user.paste('田中 次郎\n伊藤 恵');
+  await user.click(form.getByRole('button', { name: '招待者を追加（2 人）' }));
   const dialog = await within(mounted.root).findByRole('dialog', { name: /招待 URL/ });
   return { ...mounted, dialog, add };
 }
@@ -67,8 +71,8 @@ describe('API キーのモーダル', () => {
     expect(d.getByRole('note')).toHaveTextContent('二度と表示されません');
     expect(d.getByRole('group', { name: '接続するエージェント' })).toBeInTheDocument();
     expect(d.getByRole('button', { name: '閉じる' })).toHaveFocus();
-    // 一覧・フォームは、ページに残る
-    expect(within(root).getByRole('form', { name: 'API キーを作る' })).toBeInTheDocument();
+    // 一覧・作成のボタンは、ページに残る
+    expect(within(root).getByRole('button', { name: 'API キーを作る' })).toBeInTheDocument();
   });
 
   test('[閉じる] → 確認（フォーカスは「戻る」）→ 戻るで残る → 閉じる（二度と…）で閉じる。DOM に秘密が残らない。フォーカスは作成ボタンへ', async () => {
@@ -130,14 +134,8 @@ describe('API キーのモーダル', () => {
     await user.click(within(saved.dialog).getByRole('button', { name: 'ファイルとして保存' }));
     expect(await within(saved.dialog).findByText('コピー・保存済み')).toBeInTheDocument();
 
-    const failing = fakeFetch(
-      route('POST', '/api/admin/keys', json(CREATED, 201)),
-      route('GET', '/api/admin/keys', json({ keys: [] })),
-    );
-    const m = await mount(failing.fetch, '#/keys', false);
-    await user.type(within(m.root).getByRole('textbox', { name: /キーの名前/ }), 'x');
-    await user.click(within(m.root).getByRole('button', { name: 'API キーを作る' }));
-    const dialog = await within(m.root).findByRole('dialog', { name: /を作りました/ });
+    const failed = await createKey(user, false);
+    const dialog = failed.dialog;
     await user.click(within(dialog).getByRole('button', { name: 'キーをコピー' }));
     expect(await within(dialog).findByText(/コピーできませんでした/)).toBeInTheDocument();
     expect(within(dialog).queryByText('コピー・保存済み')).toBeNull();
@@ -158,9 +156,9 @@ describe('招待 URL のモーダル', () => {
     expect(d.getByRole('button', { name: '閉じる' })).toHaveFocus();
   });
 
-  test('[閉じる]・Esc・背景は確認になる。戻るで残り、閉じると DOM に URL が残らず、フォーカスは名前の欄へ', async () => {
+  test('[閉じる]・Esc・背景は確認になる。戻るで残り、閉じると DOM に URL が残らず、フォーカスは追加ボタンへ', async () => {
     const user = userEvent.setup();
-    const { dialog, root } = await addInvites(user);
+    const { dialog, add } = await addInvites(user);
     const d = within(dialog);
     await user.click(d.getByRole('button', { name: '閉じる' }));
     expect(d.getByRole('button', { name: '戻る' })).toHaveFocus();
@@ -174,8 +172,7 @@ describe('招待 URL のモーダル', () => {
     await user.click(d.getByRole('button', { name: '閉じる（二度と表示されません）' }));
     expect(document.querySelector('dialog')).toBeNull();
     noSecrets();
-    // 追加ボタンは、名前の欄が空になって無効：フォーカスは、名前の欄に戻る
-    expect(within(root).getByRole('textbox', { name: /招待する人の名前/ })).toHaveFocus();
+    expect(add).toHaveFocus();
   });
 
   test('1 つコピーしたら、確認なしで閉じられる', async () => {

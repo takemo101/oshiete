@@ -1,18 +1,20 @@
 // API キー：AI（MCP）が、この Worker に接続するための鍵。作成・一覧・削除。
 // 秘密（`secret`）は、作成の応答にだけ出る。画面は、それを 1 回だけ見せて（parts/issued-key.ts）、閉じたら捨てる。
-import type { ApiKey, CreatedKey, KeyScope } from '../api';
+import type { ApiKey, KeyScope } from '../api';
 import type { AdminContext } from '../context';
 import { agoLabel, formatDateTime, untilLabel } from '../datetime';
 import { el, on } from '../element';
 import { icon } from '../icons';
 import { KEY_SCOPE_LABEL } from '../labels';
-import { confirmPanel } from '../parts/confirm-panel';
+import { openConfirm } from '../parts/confirm-modal';
 import { connectionExamples } from '../parts/connection-examples';
 import { emptyState } from '../parts/empty-state';
-import { failureBanner, failurePanel, firstFailure } from '../parts/failure-banner';
+import { failurePanel, firstFailure } from '../parts/failure-banner';
+import { openFormModal } from '../parts/form-modal';
 import { nameProblem } from '../parts/invite-names';
-import { openIssuedKey } from '../parts/issued-key';
+import { issuedKeySecret } from '../parts/issued-key';
 import { skeleton } from '../parts/loading';
+import { showSecret } from '../parts/secret-modal';
 import { segmented } from '../parts/segmented';
 
 /** 期限の選び：日数（`null`＝無期限） */
@@ -55,112 +57,78 @@ export async function mountKeys(host: HTMLElement, ctx: AdminContext): Promise<v
   if (!keys.ok) return host.replaceChildren(failurePanel(firstFailure(keys.errors), retry));
 
   let rows: readonly ApiKey[] = keys.value;
-  let deleting: string | undefined;
 
   const listHost = el('div', { class: 'stack' });
 
-  // ---------- 作成 ----------
-  const name = el('input', {
-    type: 'text',
-    class: 'input',
-    maxlength: '120',
-    autocomplete: 'off',
-    placeholder: '例：Claude Code（自分の PC）',
-  });
-  const scope = segmented<KeyScope>({
-    name: 'key-scope',
-    legend: '権限',
-    value: 'full',
-    options: [
-      {
-        value: 'full',
-        title: '全部',
-        note: 'アンケートの追加・編集・削除・結果の読み取りが、できます。',
-        icon: 'open',
+  // ---------- 作成（モーダルのフォーム → そのまま、1 回だけ表示する画面に切り替わる） ----------
+  const createButton = el('button', { type: 'button', class: 'btn primary' }, icon('plus', 18), 'API キーを作る');
+  function openCreate(): void {
+    const name = el('input', {
+      type: 'text',
+      class: 'input',
+      maxlength: '120',
+      autocomplete: 'off',
+      placeholder: '例：Claude Code（自分の PC）',
+    });
+    const scope = segmented<KeyScope>({
+      name: 'key-scope',
+      legend: '権限',
+      value: 'full',
+      options: [
+        {
+          value: 'full',
+          title: '全部',
+          note: 'アンケートの追加・編集・削除・結果の読み取りが、できます。',
+          icon: 'open',
+        },
+        {
+          value: 'read',
+          title: '読み取りのみ',
+          note: '一覧・定義・集計・回答を、読むだけです。書き込みは、できません。',
+          icon: 'closed',
+        },
+      ],
+    });
+    const expiry = segmented<string>({
+      name: 'key-expiry',
+      legend: '期限',
+      value: '90',
+      options: EXPIRIES.map((e) => ({
+        value: e.value,
+        title: e.title,
+        note:
+          e.days === null
+            ? '期限がありません。使わなくなったら、削除してください。'
+            : `${e.title}たつと、使えなくなります。`,
+      })),
+    });
+    openFormModal({
+      heading: 'API キーを作る',
+      size: 'md',
+      host,
+      opener: () => createButton,
+      fields: [
+        el('p', { class: 'muted' }, '作ると、キーを 1 回だけ表示します。'),
+        el('label', { class: 'field-label-block' }, 'キーの名前（用途のメモ）', name),
+        scope.node,
+        expiry.node,
+      ],
+      submit: el('button', { type: 'submit', class: 'btn primary' }, '作る'),
+      dirty: () => name.value !== '' || scope.value() !== 'full' || expiry.value() !== '90',
+      validate: () => {
+        const problem = nameProblem(name.value.trim());
+        return problem === undefined ? undefined : `キーの名前：${problem}。`;
       },
-      {
-        value: 'read',
-        title: '読み取りのみ',
-        note: '一覧・定義・集計・回答を、読むだけです。書き込みは、できません。',
-        icon: 'closed',
-      },
-    ],
-  });
-  const expiry = segmented<string>({
-    name: 'key-expiry',
-    legend: '期限',
-    value: '90',
-    options: EXPIRIES.map((e) => ({
-      value: e.value,
-      title: e.title,
-      note:
-        e.days === null
-          ? '期限がありません。使わなくなったら、削除してください。'
-          : `${e.title}たつと、使えなくなります。`,
-    })),
-  });
-  const message = el('div', { class: 'panel-message' });
-  const submit = el('button', { type: 'submit', class: 'btn primary' }, 'API キーを作る');
-  const form = el(
-    'form',
-    { class: 'card setting', 'aria-label': 'API キーを作る', novalidate: true },
-    el(
-      'div',
-      { class: 'setting-head' },
-      el('h3', { class: 'setting-title' }, 'API キーを作る'),
-      el('p', { class: 'setting-lead' }, '作ると、キーを 1 回だけ表示します。'),
-    ),
-    el(
-      'div',
-      { class: 'setting-body' },
-      el('label', { class: 'field-label-block' }, 'キーの名前（用途のメモ）', name),
-      scope.node,
-      expiry.node,
-      message,
-      el('div', { class: 'actions' }, submit),
-    ),
-  );
-  on(form, 'submit', (event) => {
-    event.preventDefault();
-    const trimmed = name.value.trim();
-    const problem = nameProblem(trimmed);
-    if (problem !== undefined) {
-      message.replaceChildren(
-        failureBanner({ kind: 'shape', status: undefined, messages: [`キーの名前：${problem}。`] }),
-      );
-      name.focus();
-      return;
-    }
-    submit.disabled = true;
-    submit.setAttribute('aria-busy', 'true');
-    message.replaceChildren();
-    void ctx.client
-      .createKey({ name: trimmed, scope: scope.value(), expiresAt: expiryOf(expiry.value()) })
-      .then((result) => {
-        submit.removeAttribute('aria-busy');
-        submit.disabled = false;
-        if (!result.ok) {
-          message.replaceChildren(failureBanner(firstFailure(result.errors)));
-          return;
-        }
-        name.value = '';
-        showIssued(result.value);
+      run: () =>
+        ctx.client.createKey({ name: name.value.trim(), scope: scope.value(), expiresAt: expiryOf(expiry.value()) }),
+      onSuccess: (created, modal) => {
+        showSecret(modal, issuedKeySecret({ key: created.key, secret: created.secret }, ctx));
         void reload();
-      });
-  });
-
-  // ---------- 作った直後の 1 回（モーダル） ----------
-  function showIssued(result: CreatedKey): void {
-    openIssuedKey(
-      {
-        key: result.key,
-        secret: result.secret,
-        host,
-        opener: () => submit,
       },
-      ctx,
-    );
+      firstField: () => name,
+    });
   }
+  on(createButton, 'click', openCreate);
 
   // ---------- 一覧 ----------
   async function reload(): Promise<void> {
@@ -209,32 +177,24 @@ export async function mountKeys(host: HTMLElement, ctx: AdminContext): Promise<v
               '削除…',
             ),
             'click',
-            () => {
-              deleting = key.id;
-              drawList();
-              listHost.querySelector<HTMLElement>('.panel button')?.focus();
-            },
+            () =>
+              openConfirm({
+                heading: `API キー「${key.name}」を削除する`,
+                warning:
+                  '削除すると、このキーは、すぐ使えなくなります。このキーで接続している AI は、接続できなくなります。元に戻せません。',
+                expected: undefined,
+                actionLabel: '削除する',
+                run: () => ctx.client.deleteKey(key.id),
+                done: () => {
+                  ctx.toast(`API キー「${key.name}」を削除しました。`);
+                  void reload();
+                },
+                host,
+                opener: () => listHost.querySelector<HTMLElement>(`[data-key="${key.id}"] .danger-text`),
+              }),
           ),
         ),
       ),
-      deleting === key.id &&
-        confirmPanel({
-          heading: `API キー「${key.name}」を削除する`,
-          warning:
-            '削除すると、このキーは、すぐ使えなくなります。このキーで接続している AI は、接続できなくなります。元に戻せません。',
-          expected: undefined,
-          actionLabel: '削除する',
-          run: () => ctx.client.deleteKey(key.id),
-          done: () => {
-            deleting = undefined;
-            ctx.toast(`API キー「${key.name}」を削除しました。`);
-            void reload();
-          },
-          cancel: () => {
-            deleting = undefined;
-            drawList();
-          },
-        }),
     );
   }
 
@@ -251,7 +211,7 @@ export async function mountKeys(host: HTMLElement, ctx: AdminContext): Promise<v
 
   drawList();
   host.replaceChildren(
-    el('div', { class: 'page-head' }, el('h2', { class: 'page-title', tabindex: '-1' }, 'API キー')),
+    el('div', { class: 'page-head' }, el('h2', { class: 'page-title', tabindex: '-1' }, 'API キー'), createButton),
     el(
       'p',
       { class: 'muted' },
@@ -271,7 +231,6 @@ export async function mountKeys(host: HTMLElement, ctx: AdminContext): Promise<v
           ),
         ]
       : []),
-    form,
     listHost,
     el(
       'section',

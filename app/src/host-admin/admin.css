@@ -1289,19 +1289,6 @@ h2:focus {
 }
 
 /* ---------- フォーム部品 ---------- */
-.panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-4);
-  background: var(--surface);
-  border: 1px solid var(--accent);
-  border-radius: var(--r);
-}
-.panel-danger {
-  border-color: var(--danger);
-  background: var(--danger-soft);
-}
 .panel-message:empty {
   display: none;
 }
@@ -1823,8 +1810,8 @@ h2:focus {
   font-size: var(--fs-ui);
 }
 
-/* ---------- 1 回だけ表示する秘密のモーダル ---------- */
-dialog.secret-modal {
+/* ---------- モーダル（確認・フォーム・1 回だけ表示する秘密）：大きさは sm（480）・md（560）・lg（720） ---------- */
+dialog.modal {
   width: min(720px, calc(100vw - 32px));
   max-height: 90vh;
   margin: auto;
@@ -1837,13 +1824,22 @@ dialog.secret-modal {
   box-shadow: var(--shadow-pop);
   animation: rise var(--t-slow) var(--ease) both;
 }
-dialog.secret-modal[open] {
+dialog.modal[open] {
   display: flex;
   flex-direction: column;
 }
-dialog.secret-modal::backdrop {
+dialog.modal::backdrop {
   background: var(--scrim);
   animation: fade var(--t-slow) ease both;
+}
+dialog.modal-sm {
+  width: min(480px, calc(100vw - 32px));
+}
+dialog.modal-md {
+  width: min(560px, calc(100vw - 32px));
+}
+dialog.modal-lg {
+  width: min(720px, calc(100vw - 32px));
 }
 .sm-head {
   display: flex;
@@ -1853,6 +1849,17 @@ dialog.secret-modal::backdrop {
   padding: var(--sp-4) var(--sp-5);
   border-bottom: 1px solid var(--line);
   color: var(--ok-ink);
+}
+.sm-head-danger {
+  color: var(--danger-ink);
+}
+.sm-head-neutral {
+  color: var(--accent-ink);
+}
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
 }
 .sm-title {
   color: var(--ink);
@@ -1897,7 +1904,10 @@ dialog.secret-modal::backdrop {
   font-weight: 600;
 }
 @media (max-width: 639px) {
-  dialog.secret-modal {
+  dialog.modal,
+  dialog.modal-sm,
+  dialog.modal-md,
+  dialog.modal-lg {
     width: calc(100vw - 16px);
     max-height: calc(100dvh - 16px);
   }
@@ -1919,7 +1929,7 @@ dialog.secret-modal::backdrop {
   .page,
   .menu-list,
   .toast,
-  dialog.secret-modal {
+  dialog.modal {
     animation-name: fade;
   }
   .btn[aria-busy="true"]::before {

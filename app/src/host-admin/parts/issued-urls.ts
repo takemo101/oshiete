@@ -4,32 +4,23 @@ import type { IssuedInvite } from '../api';
 import type { AdminContext } from '../context';
 import { el, on } from '../element';
 import { icon } from '../icons';
-import { openSecretModal } from './secret-modal';
+import type { SecretSpec } from './secret-modal';
 
 /** 名前と URL を、タブ区切り・1 行に 1 人（名前に、タブ・改行は入らない） */
 export const tabSeparated = (items: readonly { readonly name: string; readonly url: string }[]): string =>
   `${items.map((i) => `${i.name}\t${i.url}`).join('\n')}\n`;
 
-export interface IssuedSpec {
+export interface IssuedUrlsInput {
   readonly heading: string;
   readonly items: readonly IssuedInvite[];
   /** 保存するファイルの名前 */
   readonly filename: string;
-  /** ダイアログを置く先 */
-  readonly host: HTMLElement;
-  /** 閉じたあとに、フォーカスを戻す先（追加・再発行のボタン） */
-  readonly opener: () => HTMLElement | null | undefined;
-  /** 閉じたあと（呼び出し側が、持っていた参照を捨てる） */
-  readonly onClose?: () => void;
 }
 
-export function openIssuedUrls(spec: IssuedSpec, ctx: AdminContext): void {
-  openSecretModal({
+export function issuedUrlsSecret(spec: IssuedUrlsInput, ctx: AdminContext): SecretSpec {
+  return {
     heading: spec.heading,
-    host: spec.host,
-    opener: spec.opener,
     confirmText: '閉じると、これらの URL は、二度と表示されません。コピーか保存は、お済みですか？',
-    onClose: spec.onClose,
     build: (handle) => {
       let urls: readonly { readonly name: string; readonly url: string }[] = spec.items.map((i) => ({
         name: i.name,
@@ -137,5 +128,5 @@ export function openIssuedUrls(spec: IssuedSpec, ctx: AdminContext): void {
         status,
       ];
     },
-  });
+  };
 }

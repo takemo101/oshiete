@@ -51,8 +51,9 @@ describe('公開', () => {
     await user.click(within(root).getByRole('button', { name: '公開する' }));
     const url = await within(root).findByLabelText('回答者の URL');
     expect(url).toHaveValue('https://x.example/s/cafe');
-    expect(within(root).getByLabelText('パスワード（この 1 回だけ表示）')).toHaveValue('Gen-4242-pass');
-    expect(within(root).getByRole('note')).toHaveTextContent('もう表示できません');
+    const dialog = within(await within(root).findByRole('dialog', { name: /パスワードを作りました/ }));
+    expect(dialog.getByLabelText('パスワード（この 1 回だけ表示）')).toHaveValue('Gen-4242-pass');
+    expect(dialog.getByRole('note')).toHaveTextContent('二度と表示されません');
     const put = putOf(calls);
     expect(put?.path).toBe('/api/admin/surveys/cafe');
     expect(put?.headers['X-Requested-With']).toBe('oshiete');
@@ -63,6 +64,13 @@ describe('公開', () => {
     });
     await user.click(within(root).getByRole('button', { name: 'URL をコピー' }));
     await waitFor(() => expect(copied).toEqual(['https://x.example/s/cafe']));
+    // パスワードをコピーしていないので、閉じるときは確認する（コピー済みなら、確認なし）
+    await user.click(dialog.getByRole('button', { name: '閉じる' }));
+    expect(dialog.getByRole('group', { name: '閉じる前の確認' })).toHaveTextContent('二度と表示されません');
+    await user.click(dialog.getByRole('button', { name: '戻る' }));
+    await user.click(dialog.getByRole('button', { name: 'パスワードをコピー' }));
+    await user.click(dialog.getByRole('button', { name: '閉じる' }));
+    expect(root.querySelector('dialog')).toBeNull();
 
     // 画面を離れると、パスワードは、どこにも残らない
     await goto(app, '#/');
