@@ -106,7 +106,7 @@ describe('作成（秘密は、1 回だけ）', () => {
     expect(form.getByRole('radio', { name: '90 日' })).toBeChecked();
     await user.type(form.getByRole('textbox'), '  手元の PC  ');
     await user.click(form.getByRole('button', { name: 'API キーを作る' }));
-    await within(root).findByRole('region', { name: /API キー「手元の PC」を作りました/ });
+    await within(root).findByRole('dialog', { name: /API キー「手元の PC」を作りました/ });
     expect(post(calls)?.body).toEqual({ name: '手元の PC', scope: 'full', expiresAt: '2027-03-07T00:00:00.000Z' });
     expect(post(calls)?.headers['X-Requested-With']).toBe('oshiete');
   });
@@ -155,7 +155,7 @@ describe('作成（秘密は、1 回だけ）', () => {
     const { root, copied, saved } = await mount(fetch, '#/keys');
     await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
     await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
-    const panel = within(await within(root).findByRole('region', { name: /を作りました/ }));
+    const panel = within(await within(root).findByRole('dialog', { name: /を作りました/ }));
     expect(panel.getByLabelText('API キー（この 1 回だけ表示）')).toHaveValue(SECRET);
     expect(panel.getByRole('note')).toHaveTextContent('二度と表示されません');
     await user.click(panel.getByRole('button', { name: 'キーをコピー' }));
@@ -170,14 +170,14 @@ describe('作成（秘密は、1 回だけ）', () => {
     const { root } = await mount(fetch, '#/keys');
     await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
     await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
-    const panel = within(await within(root).findByRole('region', { name: /を作りました/ }));
+    const panel = within(await within(root).findByRole('dialog', { name: /を作りました/ }));
     await user.click(panel.getByRole('button', { name: '閉じる' }));
     expect(panel.getByRole('group', { name: '閉じる前の確認' })).toHaveTextContent('二度と表示されません');
     await user.click(panel.getByRole('button', { name: '戻る' }));
     expect(panel.getByLabelText('API キー（この 1 回だけ表示）')).toHaveValue(SECRET);
     await user.click(panel.getByRole('button', { name: '閉じる' }));
     await user.click(panel.getByRole('button', { name: '閉じる（二度と表示されません）' }));
-    expect(within(root).queryByRole('region', { name: /を作りました/ })).toBeNull();
+    expect(within(root).queryByRole('dialog', { name: /を作りました/ })).toBeNull();
     expectNoSecrets();
   });
 
@@ -187,7 +187,7 @@ describe('作成（秘密は、1 回だけ）', () => {
     const { root, app } = await mount(fetch, '#/keys');
     await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
     await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
-    await within(root).findByRole('region', { name: /を作りました/ });
+    await within(root).findByRole('dialog', { name: /を作りました/ });
     window.location.hash = '#/';
     await new Promise((r) => setTimeout(r, 0));
     await app.ready();
@@ -209,7 +209,7 @@ describe('作成（秘密は、1 回だけ）', () => {
     const alert = await within(root).findByRole('alert');
     expect(alert).toHaveTextContent('API キーは、50 個までです');
     expect(alert).not.toHaveTextContent('key-limit');
-    expect(within(root).queryByRole('region', { name: /を作りました/ })).toBeNull();
+    expect(within(root).queryByRole('dialog', { name: /を作りました/ })).toBeNull();
   });
 });
 
@@ -338,7 +338,7 @@ describe('接続の設定の例（推奨のエージェント 7 つ）', () => {
     const { root } = await mount(fetch, '#/keys');
     await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
     await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
-    const panel = (await within(root).findByRole('region', { name: /を作りました/ })) as HTMLElement;
+    const panel = (await within(root).findByRole('dialog', { name: /を作りました/ })) as HTMLElement;
     expect(panel.textContent).toContain('そのファイルをコミットしないでください');
     for (const label of ['omp', 'Claude Code', 'pi', 'Codex', 'opencode', 'grok']) {
       await user.click(pickerOf(panel).getByRole('radio', { name: label }));
@@ -355,7 +355,7 @@ describe('接続の設定の例（推奨のエージェント 7 つ）', () => {
     const { root } = await mount(fetch, '#/keys');
     await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
     await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
-    const panel = (await within(root).findByRole('region', { name: /を作りました/ })) as HTMLElement;
+    const panel = (await within(root).findByRole('dialog', { name: /を作りました/ })) as HTMLElement;
     await user.click(pickerOf(panel).getByRole('radio', { name: 'agy' }));
     const blocks = codeBlocks(panel);
     expect(blocks.some((b) => b.startsWith('export '))).toBe(false);
@@ -370,7 +370,7 @@ describe('接続の設定の例（推奨のエージェント 7 つ）', () => {
     const { root, copied } = await mount(fetch, '#/keys');
     await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
     await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
-    const panel = (await within(root).findByRole('region', { name: /を作りました/ })) as HTMLElement;
+    const panel = (await within(root).findByRole('dialog', { name: /を作りました/ })) as HTMLElement;
     await user.click(pickerOf(panel).getByRole('radio', { name: 'Codex' }));
     await user.click(within(panel).getByRole('button', { name: '「キーを環境変数に入れる」をコピー' }));
     await user.click(within(panel).getByRole('button', { name: '「追加のコマンド」をコピー' }));
@@ -387,7 +387,7 @@ describe('接続の設定の例（推奨のエージェント 7 つ）', () => {
     const { root } = await mount(fetch, '#/keys');
     await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
     await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
-    const panel = (await within(root).findByRole('region', { name: /を作りました/ })) as HTMLElement;
+    const panel = (await within(root).findByRole('dialog', { name: /を作りました/ })) as HTMLElement;
     await user.click(pickerOf(panel).getByRole('radio', { name: 'agy' }));
     await user.click(within(panel).getByRole('button', { name: '閉じる' }));
     await user.click(within(panel).getByRole('button', { name: '閉じる（二度と表示されません）' }));

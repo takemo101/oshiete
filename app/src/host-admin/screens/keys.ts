@@ -11,7 +11,7 @@ import { connectionExamples } from '../parts/connection-examples';
 import { emptyState } from '../parts/empty-state';
 import { failureBanner, failurePanel, firstFailure } from '../parts/failure-banner';
 import { nameProblem } from '../parts/invite-names';
-import { issuedKey } from '../parts/issued-key';
+import { openIssuedKey } from '../parts/issued-key';
 import { skeleton } from '../parts/loading';
 import { segmented } from '../parts/segmented';
 
@@ -56,10 +56,7 @@ export async function mountKeys(host: HTMLElement, ctx: AdminContext): Promise<v
 
   let rows: readonly ApiKey[] = keys.value;
   let deleting: string | undefined;
-  /** 作った直後だけ持つキー（閉じたら、捨てる） */
-  let created: CreatedKey | undefined;
 
-  const issuedHost = el('div', {});
   const listHost = el('div', { class: 'stack' });
 
   // ---------- 作成 ----------
@@ -147,29 +144,21 @@ export async function mountKeys(host: HTMLElement, ctx: AdminContext): Promise<v
           return;
         }
         name.value = '';
-        created = result.value;
-        drawIssued();
+        showIssued(result.value);
         void reload();
       });
   });
 
-  // ---------- 作った直後の 1 回 ----------
-  function drawIssued(): void {
-    if (created === undefined) {
-      issuedHost.replaceChildren();
-      return;
-    }
-    issuedHost.replaceChildren(
-      issuedKey(
-        {
-          key: created.key,
-          secret: created.secret,
-          onClose: () => {
-            created = undefined;
-          },
-        },
-        ctx,
-      ),
+  // ---------- 作った直後の 1 回（モーダル） ----------
+  function showIssued(result: CreatedKey): void {
+    openIssuedKey(
+      {
+        key: result.key,
+        secret: result.secret,
+        host,
+        opener: () => submit,
+      },
+      ctx,
     );
   }
 
@@ -282,7 +271,6 @@ export async function mountKeys(host: HTMLElement, ctx: AdminContext): Promise<v
           ),
         ]
       : []),
-    issuedHost,
     form,
     listHost,
     el(

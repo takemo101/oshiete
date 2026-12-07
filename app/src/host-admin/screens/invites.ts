@@ -12,7 +12,7 @@ import { deadlineField } from '../parts/deadline-field';
 import { emptyState } from '../parts/empty-state';
 import { failureBanner, failurePanel, firstFailure } from '../parts/failure-banner';
 import { checkNames, MAX_NAME_LENGTH, nameProblem } from '../parts/invite-names';
-import { issuedUrls } from '../parts/issued-urls';
+import { openIssuedUrls } from '../parts/issued-urls';
 import { skeleton } from '../parts/loading';
 import { menuButton } from '../parts/menu';
 import { statusChip } from '../parts/status-chip';
@@ -87,11 +87,7 @@ export async function mountInvites(host: HTMLElement, ctx: AdminContext, id: str
   const invited: SurveySummary = survey;
   let rows: readonly Invitee[] = invitees.value;
   let panel: { readonly id: string; readonly kind: PanelKind } | undefined;
-  /** 追加・再発行の直後だけ持つ URL（閉じたら、捨てる） */
-  let issued: readonly IssuedInvite[] | undefined;
-  let issuedHeading = '';
 
-  const issuedHost = el('div', {});
   const listHost = el('div', { class: 'stack' });
 
   // ---------- 追加 ----------
@@ -170,36 +166,28 @@ export async function mountInvites(host: HTMLElement, ctx: AdminContext, id: str
           return;
         }
         names.value = '';
-        showIssued(`${added.value.length} 人の招待 URL を作りました`, added.value);
+        showIssued(`${added.value.length} 人の招待 URL を作りました`, added.value, () => names);
+        // 追加ボタンは、名前の欄が空になって無効：フォーカスは、名前の欄に戻す
         refreshCheck();
         void reload();
       });
   });
 
-  // ---------- URL の一覧（1 回だけ） ----------
-  function showIssued(heading: string, items: readonly IssuedInvite[]): void {
-    issued = items;
-    issuedHeading = heading;
-    drawIssued();
-  }
-  function drawIssued(): void {
-    if (issued === undefined) {
-      issuedHost.replaceChildren();
-      return;
-    }
-    issuedHost.replaceChildren(
-      issuedUrls(
-        {
-          heading: issuedHeading,
-          items: issued,
-          filename: `${id}-invites.tsv`,
-          onClose: () => {
-            issued = undefined;
-            issuedHeading = '';
-          },
-        },
-        ctx,
-      ),
+  // ---------- URL の一覧（1 回だけ・モーダル） ----------
+  function showIssued(
+    heading: string,
+    items: readonly IssuedInvite[],
+    opener: () => HTMLElement | null | undefined,
+  ): void {
+    openIssuedUrls(
+      {
+        heading,
+        items,
+        filename: `${id}-invites.tsv`,
+        host,
+        opener,
+      },
+      ctx,
     );
   }
 
@@ -352,7 +340,10 @@ export async function mountInvites(host: HTMLElement, ctx: AdminContext, id: str
         ctx.toast(firstFailure(result.errors).messages.join(' '));
         return;
       }
-      showIssued(`「${result.value.name}」の URL を作り直しました。古い URL は、もう使えません`, [result.value]);
+      showIssued(`「${result.value.name}」の URL を作り直しました。古い URL は、もう使えません`, [result.value], () =>
+        // 一覧は、再読み込みで描き直される：その人の「URL を再発行」に戻す
+        listHost.querySelector<HTMLElement>(`[data-invite="${invitee.id}"] button[aria-label$="再発行"]`),
+      );
       void reload();
     });
   }
@@ -418,5 +409,5 @@ export async function mountInvites(host: HTMLElement, ctx: AdminContext, id: str
 
   drawList();
   refreshCheck();
-  host.replaceChildren(header, issuedHost, addForm, listHost);
+  host.replaceChildren(header, addForm, listHost);
 }
