@@ -11,6 +11,7 @@ import {
   type HostRepository,
   InMemoryHostRepository,
   InMemoryRoomPort,
+  type RandomSource,
   type RoomPort,
   webRandom,
 } from '../../src/shared';
@@ -129,6 +130,21 @@ export function fakeRoomNamespace(
   };
 }
 
+/** 偽の乱数（決まった列。呼ぶたびに違う値）。同じ種なら、同じ列 */
+export function seededRandom(seed = 1): RandomSource {
+  let x = seed >>> 0;
+  return {
+    bytes(length) {
+      const out = new Uint8Array(length);
+      for (let i = 0; i < length; i++) {
+        x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
+        out[i] = x >>> 24;
+      }
+      return out;
+    },
+  };
+}
+
 export function makeHarness(
   opts: {
     repo?: HostRepository;
@@ -137,6 +153,7 @@ export function makeHarness(
     pingMs?: number;
     adminAuth?: AdminAuthSetting;
     accessKeys?: AccessKeys;
+    random?: RandomSource;
   } = {},
 ) {
   let nowMs = Date.parse('2026-12-06T00:00:00.000Z');
@@ -158,7 +175,7 @@ export function makeHarness(
     repo,
     rooms,
     clock,
-    random: webRandom,
+    random: opts.random ?? webRandom,
     assets,
     secrets: {
       admins: opts.admins ?? `${ADMIN_USER}:${ADMIN_PASSWORD}`,

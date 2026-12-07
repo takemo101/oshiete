@@ -4,7 +4,15 @@ import type { AdminContext } from '../context';
 import { formatDateTime, untilLabel } from '../datetime';
 import { el } from '../element';
 import { icon } from '../icons';
-import { isCollaborative, roomCountLabel, roomStateLabel, shareLabel, sortSurveys, statusLabel } from '../labels';
+import {
+  isCollaborative,
+  isInvite,
+  roomCountLabel,
+  roomStateLabel,
+  shareLabel,
+  sortSurveys,
+  statusLabel,
+} from '../labels';
 import { confirmPanel } from '../parts/confirm-panel';
 import { copyUrlButton } from '../parts/copy-url-button';
 import { emptyState } from '../parts/empty-state';
@@ -16,8 +24,18 @@ import { hrefOf } from '../route';
 
 /** 提出・途中の割合の細い棒（幅は CSSOM で。読み上げは、aria-label の 1 文） */
 function progress(survey: SurveySummary): HTMLElement {
-  const { total, submitted, partial } = survey.respondents;
-  if (total === 0) return el('p', { class: 'progress-text muted' }, 'まだ、回答がありません');
+  // 招待：招待した人に対する提出の割合（途中＝回答中）
+  const { total, submitted, partial } =
+    survey.invites !== undefined
+      ? { total: survey.invites.total, submitted: survey.invites.submitted, partial: survey.invites.answering }
+      : survey.respondents;
+  if (total === 0) {
+    return el(
+      'p',
+      { class: 'progress-text muted' },
+      survey.invites !== undefined ? 'まだ、招待した人がいません' : 'まだ、回答がありません',
+    );
+  }
   if (isCollaborative(survey))
     return el(
       'p',
@@ -58,7 +76,9 @@ function metaRow(survey: SurveySummary): HTMLElement {
     { class: 'meta' },
     statusChip(statusLabel(survey)),
     el('span', { class: 'meta-item' }, shareLabel(survey.share)),
-    el('span', { class: 'meta-item' }, icon('lock', 14), survey.hasPassword ? 'パスワードあり' : 'パスワードなし'),
+    isInvite(survey)
+      ? el('span', { class: 'chip chip-neutral' }, icon('mail', 14), '招待')
+      : el('span', { class: 'meta-item' }, icon('lock', 14), survey.hasPassword ? 'パスワードあり' : 'パスワードなし'),
     survey.deadline !== null &&
       el(
         'span',
@@ -97,8 +117,15 @@ export async function mountSurveyList(host: HTMLElement, ctx: AdminContext): Pro
 
   const cardOf = (survey: SurveySummary): HTMLElement => {
     const menu = menuButton(`「${survey.title}」のそのほかの操作`, [
+      ...(isInvite(survey)
+        ? [{ label: '招待者', icon: 'mail' as const, href: hrefOf({ kind: 'invites', id: survey.id }) }]
+        : []),
       { label: '回答一覧', icon: 'people', href: hrefOf({ kind: 'responses', id: survey.id }) },
-      { label: '設定（公開の状態・パスワード）', icon: 'closed', href: hrefOf({ kind: 'settings', id: survey.id }) },
+      {
+        label: isInvite(survey) ? '設定（公開の状態）' : '設定（公開の状態・パスワード）',
+        icon: 'closed',
+        href: hrefOf({ kind: 'settings', id: survey.id }),
+      },
       {
         label: '定義（JSON）をダウンロード',
         icon: 'download',
@@ -143,7 +170,7 @@ export async function mountSurveyList(host: HTMLElement, ctx: AdminContext): Pro
           'div',
           { class: 'survey-card-actions' },
           el('a', { class: 'btn outline sm', href: hrefOf({ kind: 'aggregate', id: survey.id }) }, '集計を見る'),
-          copyUrlButton(survey.id, ctx, 'btn ghost sm', 'URL をコピー'),
+          !isInvite(survey) && copyUrlButton(survey.id, ctx, 'btn ghost sm', 'URL をコピー'),
           menu,
         ),
       ),

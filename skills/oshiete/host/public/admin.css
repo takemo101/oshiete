@@ -342,24 +342,22 @@ h2:focus {
   font-size: var(--fs-meta);
   letter-spacing: 0.04em;
 }
-/* compact（スマホ）：ヘッダーは 1 行（ブランド・公開する）。ブランドが一覧へのリンクなので、「アンケート」のリンクは隠す。名前は、ボタンの下の行に出す（横に並べると、はみ出す） */
+/* compact（スマホ）：ヘッダーは 1 行（ブランド・公開する・外観）。ブランドが一覧へのリンクなので、「アンケート」のリンクは隠す。
+   名前は、見た目だけ隠す（読み上げ・title には残す）。横に並べても、折り返しても、1 行に収まらない */
 @media (max-width: 639px) {
-  .nav {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    row-gap: 0;
-  }
   .nav > .nav-link {
     display: none;
   }
   .who {
-    order: 1;
-    flex-basis: 100%;
-    justify-content: flex-end;
-    margin: 0 0 var(--sp-1);
-  }
-  .who-name {
-    max-width: 24ch;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 }
 .nav-link {
@@ -1669,6 +1667,70 @@ h2:focus {
   }
   .tab {
     padding: 0 var(--sp-3);
+  }
+}
+
+/* ---------- 招待 ---------- */
+.invite-row {
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+}
+.invite-name {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.meta-key {
+  color: var(--ink-soft);
+}
+.meta-key::after {
+  content: "：";
+}
+.names-input {
+  min-height: 9em;
+  padding: var(--sp-2) var(--sp-3);
+  font-family: var(--font);
+  line-height: 1.6;
+  resize: vertical;
+}
+.names-check:empty {
+  display: none;
+}
+.names-check {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-ui);
+}
+.check-problem {
+  color: var(--danger-ink);
+  overflow-wrap: anywhere;
+}
+.name-list {
+  margin: 0;
+  padding-left: var(--sp-4);
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+.issued-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  max-height: 24rem;
+  overflow-y: auto;
+}
+.issued-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.issued-name {
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 639px) {
+  .invite-row {
+    padding: var(--sp-4);
   }
 }
 

@@ -286,4 +286,30 @@ test.describe('管理画面（host dev）', () => {
     await page.setViewportSize({ width: 375, height: 700 });
     await expectFitsHeader(page);
   });
+
+  test('ヘッダーは、スマホ幅（360〜480px）で、1 行に収まる（名前の文字は、見た目だけ隠し、読み上げには残す）', async ({
+    browser,
+  }) => {
+    await open(browser, 'light');
+    for (const width of [360, 390, 480]) {
+      await page.setViewportSize({ width, height: 700 });
+      // 名前（whoami）が返ってから測る
+      await expect(page.locator('.who-name')).toHaveText('admin');
+      const header = await page.locator('header.hd').boundingBox();
+      expect(header?.height ?? 999).toBeLessThanOrEqual(60); // 1 行（52px ＋ 境界線）
+      const tops = await page.evaluate(() =>
+        [...document.querySelectorAll('header .brand, header .nav a.btn, header .theme-btn')].map((e) =>
+          Math.round(e.getBoundingClientRect().top),
+        ),
+      );
+      expect(tops.length).toBe(3);
+      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(8);
+      const who = await page.locator('.who').boundingBox();
+      expect((who?.width ?? 0) <= 2).toBe(true); // 見た目は隠れている
+      await expectFitsHeader(page);
+    }
+    // 広い画面では、名前が見える
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await expect(page.locator('.who-name')).toBeVisible();
+  });
 });

@@ -1,5 +1,5 @@
 // 画面に出す名前（状態・モード・回答の状態）。
-import type { Share, SurveySummary } from './api';
+import type { InviteStatus, Share, SurveySummary } from './api';
 import type { IconName } from './icons';
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'neutral';
@@ -63,3 +63,16 @@ export const answerStatusLabel = (status: string): string => ANSWER_STATUS[statu
 /** 提出した人の割合（0〜1）。回答者がいなければ 0 */
 export const submittedRatio = (c: { readonly total: number; readonly submitted: number }): number =>
   c.total === 0 ? 0 : c.submitted / c.total;
+
+/** 招待のアンケートか */
+export const isInvite = (survey: Pick<SurveySummary, 'access'>): boolean => survey.access === 'invite';
+
+/** 招待者の状態（取り消し・期限切れ・提出済み・回答中・開封済み・未開封） */
+export const INVITE_STATUS_LABEL: Readonly<Record<InviteStatus, Label>> = {
+  revoked: { text: '取り消し', tone: 'danger', icon: 'ban', meaning: 'URL は無効です（回答は残っています）' },
+  expired: { text: '期限切れ', tone: 'warn', icon: 'expired', meaning: '期限が過ぎました。読むだけです' },
+  submitted: { text: '提出済み', tone: 'ok', icon: 'check', meaning: '提出しました（期限まで、直せます）' },
+  answering: { text: '回答中', tone: 'warn', icon: 'edit', meaning: '開いて、書き始めています' },
+  opened: { text: '開封済み', tone: 'neutral', icon: 'open', meaning: '開きました。まだ書いていません' },
+  unopened: { text: '未開封', tone: 'neutral', icon: 'mail', meaning: 'まだ、開いていません' },
+};

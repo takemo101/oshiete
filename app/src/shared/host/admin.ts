@@ -4,7 +4,9 @@ import type { SurveyHash, SurveyId } from '../ids';
 import { fail, ok, type Result } from '../result';
 import type { Survey } from '../survey';
 import type { HostError } from './errors';
-import { type PublishStatus, parseRid, type Rid, ROOM_PID, ridOf, type Share } from './ids';
+import { type Access, type PublishStatus, parseRid, pidOfInvite, type Rid, ROOM_PID, ridOf, type Share } from './ids';
+import type { InviteTally } from './invite-status';
+import { inviteTallyOf } from './invites';
 import type { HostCore, RespondentCounts } from './ports';
 import type { RoomPort } from './room';
 import { surveyOf } from './stored-survey';
@@ -15,6 +17,8 @@ export interface AdminSurveyRow {
   readonly id: SurveyId;
   readonly title: string;
   readonly share: Share;
+  /** 入り方：`password`（匿名。パスワード）・`invite`（記名。招待者の URL） */
+  readonly access: Access;
   readonly status: PublishStatus;
   /** 回答者から見た状態（`hidden`＞`closed`／期限切れ＞`open`） */
   readonly effectiveStatus: PublishStatus;
@@ -27,34 +31,57 @@ export interface AdminSurveyRow {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly respondents: RespondentCounts;
+  /** 招待のアンケートだけ：招待者の人数の内訳 */
+  readonly invites?: InviteTally;
 }
 
-export function adminRow(s: StoredSurvey, respondents: RespondentCounts, now: string): AdminSurveyRow {
+export function adminRow(
+  s: StoredSurvey,
+  respondents: RespondentCounts,
+  now: string,
+  invites?: InviteTally,
+): AdminSurveyRow {
   return {
     id: s.id,
     title: s.title,
     share: s.share,
+    access: s.access,
     status: s.status,
     effectiveStatus: effectiveStatus(s, now),
     expired: isExpired(s, now),
     closeMessage: s.closeMessage,
     deadline: s.deadline,
     hash: s.hash,
-    hasPassword: s.passwordHash !== null,
+    // 招待のアンケートの passwordHash は、誰も知らない値（パスワードは、ない）
+    hasPassword: s.access === 'password' && s.passwordHash !== null,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
     respondents,
+    ...(invites === undefined ? {} : { invites }),
   };
+}
+
+async function rowOf(core: HostCore, s: StoredSurvey, now: string): Promise<AdminSurveyRow> {
+  const respondents = await core.repo.countResponses(s.id);
+  return adminRow(s, respondents, now, s.access === 'invite' ? await inviteTallyOf(core, s) : undefined);
 }
 
 export async function listAdminSurveys(core: HostCore): Promise<readonly AdminSurveyRow[]> {
   const now = core.clock.now();
   const surveys = await core.repo.listSurveys();
-  return Promise.all(surveys.map(async (s) => adminRow(s, await core.repo.countResponses(s.id), now)));
+  return Promise.all(surveys.map((s) => rowOf(core, s, now)));
+}
+
+/** アンケート 1 つの行（一覧の 1 行と同じ） */
+export async function getAdminSurvey(core: HostCore, id: SurveyId): Promise<Result<AdminSurveyRow, HostError>> {
+  const stored = await core.repo.getSurvey(id);
+  return stored === undefined ? fail({ kind: 'not-found' }) : ok(await rowOf(core, stored, core.clock.now()));
 }
 
 export interface AdminResponse {
   readonly rid: Rid;
+  /** 招待のアンケートだけ：招待者の名前（記名） */
+  readonly name?: string;
   readonly status: 'submitted' | 'partial';
   readonly updatedAt: string;
   readonly submittedAt: string | null;
@@ -63,12 +90,22 @@ export interface AdminResponse {
   readonly contributors?: readonly string[];
 }
 
-const adminResponseOf = (survey: Survey, stored: StoredSurvey, r: StoredResponse): AdminResponse => ({
+/** `name`：招待のアンケートの、招待者の名前（回答ファイルの回答者名も、これにする） */
+const adminResponseOf = (
+  survey: Survey,
+  stored: StoredSurvey,
+  r: StoredResponse,
+  name: string | undefined,
+): AdminResponse => ({
   rid: ridOf(r.pid),
+  ...(name === undefined ? {} : { name }),
   status: r.submittedAt === null ? 'partial' : 'submitted',
   updatedAt: r.updatedAt,
   submittedAt: r.submittedAt,
-  doc: buildAnswersDoc(survey, r.sheet, { hash: stored.hash, now: r.updatedAt }),
+  doc: buildAnswersDoc(survey, name === undefined ? r.sheet : { ...r.sheet, respondent: name }, {
+    hash: stored.hash,
+    now: r.updatedAt,
+  }),
 });
 
 /** 保存されたアンケートと、その回答（`hidden` でも、管理者には見える） */
@@ -79,7 +116,13 @@ async function loaded(
   const stored = await core.repo.getSurvey(id);
   if (stored === undefined) return fail({ kind: 'not-found' });
   const survey = surveyOf(stored);
-  const responses = (await core.repo.listResponses(id)).map((r) => adminResponseOf(survey, stored, r));
+  const names =
+    stored.access === 'invite'
+      ? new Map((await core.repo.listInvites(id)).map((i) => [pidOfInvite(i.id), i.name]))
+      : undefined;
+  const responses = (await core.repo.listResponses(id)).map((r) =>
+    adminResponseOf(survey, stored, r, names?.get(r.pid)),
+  );
   return ok({ stored, survey, responses });
 }
 
@@ -149,14 +192,16 @@ export async function adminAggregate(core: HostCore, id: SurveyId): Promise<Resu
     respondents: countsOf(responses),
     questions: aggregate(
       survey,
-      responses.map((r) => ({ who: r.rid, doc: r.doc })),
+      responses.map((r) => ({ who: r.name ?? r.rid, doc: r.doc })),
     ),
   });
 }
 
 export async function adminTable(core: HostCore, id: SurveyId): Promise<Result<string, HostError>> {
   const got = await loaded(core, id);
-  return got.ok ? ok(tableCsv(got.value.survey, got.value.responses)) : got;
+  return got.ok
+    ? ok(tableCsv(got.value.survey, got.value.responses, { named: got.value.stored.access === 'invite' }))
+    : got;
 }
 
 /** 回答 1 件の削除。`rid`（`pid` の先頭 8 文字）で指す */

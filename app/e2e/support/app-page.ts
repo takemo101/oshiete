@@ -27,6 +27,7 @@ export interface PageOptions {
     readonly mode?: 'ai' | 'host';
     readonly share?: 'distribute' | 'collaborate';
     readonly deadline?: string | null;
+    readonly respondent?: { readonly kind: 'invite'; readonly name: string } | { readonly kind: 'anonymous' };
   };
   readonly prefill?: unknown;
   /** mermaid を読み込む URL（既定：同じ場所の mermaid.min.js。AI モードでは、画面がサーバーから読む） */

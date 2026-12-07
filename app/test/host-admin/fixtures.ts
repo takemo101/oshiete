@@ -112,3 +112,61 @@ export const responses = {
     },
   ],
 };
+
+/** 招待のアンケート（access:'invite'・パスワードなし・人数は invites に持つ） */
+export const inviteSurvey = (overrides: Record<string, unknown> = {}): Record<string, unknown> =>
+  survey({
+    id: 'voice',
+    title: '顧客の声',
+    access: 'invite',
+    hasPassword: false,
+    respondents: { total: 1, submitted: 1, partial: 0 },
+    invites: { total: 4, unopened: 1, opened: 1, answering: 1, submitted: 1, revoked: 0, expired: 0 },
+    ...overrides,
+  });
+
+export const invitee = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id: 'inv_a',
+  name: '山田 太郎',
+  status: 'unopened',
+  createdAt: '2026-12-01T00:00:00.000Z',
+  expiresAt: null,
+  firstOpenedAt: null,
+  lastOpenedAt: null,
+  openCount: 0,
+  submittedAt: null,
+  revokedAt: null,
+  ...overrides,
+});
+
+export const INVITEES = [
+  invitee(),
+  invitee({
+    id: 'inv_b',
+    name: '佐藤 花子',
+    status: 'opened',
+    firstOpenedAt: '2026-12-02T00:00:00.000Z',
+    lastOpenedAt: '2026-12-02T00:00:00.000Z',
+    openCount: 2,
+  }),
+  invitee({
+    id: 'inv_c',
+    name: '鈴木 一郎',
+    status: 'answering',
+    lastOpenedAt: '2026-12-03T00:00:00.000Z',
+    openCount: 5,
+  }),
+  invitee({
+    id: 'inv_d',
+    name: '高橋 美咲',
+    status: 'submitted',
+    lastOpenedAt: '2026-12-04T00:00:00.000Z',
+    openCount: 7,
+    submittedAt: '2026-12-04T01:00:00.000Z',
+    expiresAt: '2027-01-31T00:00:00.000Z',
+  }),
+];
+
+/** URL（秘密）。テストは、これが、閉じたあとに、どこにも残らないことを確かめる */
+export const URL_A = 'https://x.example/s/voice/i/SECRET_TOKEN_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+export const URL_B = 'https://x.example/s/voice/i/SECRET_TOKEN_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';

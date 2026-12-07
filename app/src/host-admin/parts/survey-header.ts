@@ -1,22 +1,27 @@
 // 1 つのアンケートの画面（集計・回答一覧・設定）の頭：パンくず・題・状態・大きな数字・タブ・CSV。
-import type { RespondentCounts, SurveySummary } from '../api';
+import type { InviteCounts, RespondentCounts, SurveySummary } from '../api';
 import type { AdminContext } from '../context';
 import { formatDateTime, untilLabel } from '../datetime';
 import { el } from '../element';
 import { icon } from '../icons';
-import { isCollaborative, roomStateLabel, shareLabel, statusLabel, submittedRatio } from '../labels';
+import { isCollaborative, isInvite, roomStateLabel, shareLabel, statusLabel, submittedRatio } from '../labels';
 import { hrefOf } from '../route';
 import { copyUrlButton } from './copy-url-button';
 import { statTiles, type Tile } from './stat-tiles';
 import { statusChip } from './status-chip';
 
-export type Tab = 'aggregate' | 'responses' | 'settings';
+export type Tab = 'aggregate' | 'invites' | 'responses' | 'settings';
 
 const TABS: readonly { readonly kind: Tab; readonly label: string }[] = [
   { kind: 'aggregate', label: '集計' },
+  { kind: 'invites', label: '招待' },
   { kind: 'responses', label: '回答一覧' },
   { kind: 'settings', label: '設定' },
 ];
+
+/** 「招待」のタブは、招待のアンケートだけ */
+const tabsOf = (survey: SurveySummary | undefined): typeof TABS =>
+  TABS.filter((t) => t.kind !== 'invites' || (survey !== undefined && isInvite(survey)));
 
 const percent = (ratio: number): string => `${Math.round(ratio * 100)}`;
 
@@ -36,7 +41,9 @@ function metaRow(survey: SurveySummary): HTMLElement {
     { class: 'meta' },
     statusChip(label),
     el('span', { class: 'meta-item' }, shareLabel(survey.share)),
-    el('span', { class: 'meta-item' }, icon('lock', 14), survey.hasPassword ? 'パスワードあり' : 'パスワードなし'),
+    isInvite(survey)
+      ? el('span', { class: 'meta-item' }, icon('mail', 14), '招待（記名）')
+      : el('span', { class: 'meta-item' }, icon('lock', 14), survey.hasPassword ? 'パスワードあり' : 'パスワードなし'),
     deadline,
   );
 }
@@ -53,11 +60,30 @@ const tiles = (counts: RespondentCounts): readonly Tile[] => [
   },
 ];
 
+/** 招待：招待した人数と、その状況 */
+const inviteTiles = (c: InviteCounts): readonly Tile[] => [
+  { label: '招待', value: String(c.total), unit: '人' },
+  { label: '未開封', value: String(c.unopened), unit: '人' },
+  { label: '回答中', value: String(c.answering), unit: '人' },
+  {
+    label: '提出済み',
+    value: String(c.submitted),
+    unit: '人',
+    note: c.total === 0 ? undefined : `提出率 ${percent(c.submitted / c.total)}%`,
+  },
+];
+
 /** 共同回答：回答は 1 件だけ。人数・提出率は、意味がない */
 const roomTiles = (counts: RespondentCounts): readonly Tile[] => [
   { label: '共同回答', value: String(counts.total), unit: '件' },
   { label: '状態', value: roomStateLabel(counts) },
 ];
+
+function tilesOf(survey: SurveySummary | undefined, counts: RespondentCounts): readonly Tile[] {
+  if (survey !== undefined && isCollaborative(survey)) return roomTiles(counts);
+  if (survey?.invites !== undefined) return inviteTiles(survey.invites);
+  return tiles(counts);
+}
 
 export function surveyHeader(
   id: string,
@@ -79,14 +105,23 @@ export function surveyHeader(
       icon('chevron', 14),
       el('span', { 'aria-current': 'page' }, title),
     ),
-    el('div', { class: 'head-row' }, el('h2', { class: 'page-title', tabindex: '-1' }, title), copyUrlButton(id, ctx)),
+    el(
+      'div',
+      { class: 'head-row' },
+      el('h2', { class: 'page-title', tabindex: '-1' }, title),
+      // 招待では、アンケートの URL は入口にならない（招待者ごとの URL で入る）
+      !(survey !== undefined && isInvite(survey)) && copyUrlButton(id, ctx),
+    ),
     survey === undefined ? el('p', { class: 'meta' }, el('code', { class: 'code' }, id)) : metaRow(survey),
-    counts !== undefined &&
-      statTiles(survey !== undefined && isCollaborative(survey) ? roomTiles(counts) : tiles(counts)),
+    counts !== undefined && statTiles(tilesOf(survey, counts)),
     el(
       'div',
       { class: 'tabs-row' },
-      el('nav', { class: 'tabs', 'aria-label': 'このアンケートの画面' }, ...TABS.map((t) => tab(t.kind, t.label))),
+      el(
+        'nav',
+        { class: 'tabs', 'aria-label': 'このアンケートの画面' },
+        ...tabsOf(survey).map((t) => tab(t.kind, t.label)),
+      ),
       el(
         'a',
         { class: 'btn ghost sm', href: ctx.client.csvHref(id), download: `${id}.csv` },

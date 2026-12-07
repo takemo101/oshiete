@@ -1,9 +1,9 @@
 // 集計：質問ごとのカード。大きな数字（回答数）・並べ替えた横棒（多い順。1 位は濃く、「その他」は薄く）・分布・自由記述（引用）。
-import type { OptionTally, QuestionAggregate } from '../api';
+import type { OptionTally, QuestionAggregate, SurveySummary } from '../api';
 import type { AdminContext } from '../context';
 import { formatNumber } from '../datetime';
 import { el, on } from '../element';
-import { answerStatusLabel, isCollaborative } from '../labels';
+import { answerStatusLabel, isCollaborative, isInvite } from '../labels';
 import { barRow, heatTable, histogram } from '../parts/charts';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
@@ -173,8 +173,12 @@ function passes(q: QuestionAggregate): [string, number][] {
 }
 
 /** `collaborative`：共同回答（回答は 1 件。「何人が」ではなく、「共同回答に」書かれたか） */
-export function renderQuestion(q: QuestionAggregate, index: number, collaborative = false): HTMLElement {
-  const by = (respondent: string): string => (collaborative ? '共同回答' : `回答者 ${respondent}`);
+/** 回答者の呼び方：匿名（ID）・共同回答・招待（記名：サーバーが、名前を入れる） */
+export type RespondentStyle = 'anonymous' | 'room' | 'named';
+
+export function renderQuestion(q: QuestionAggregate, index: number, style: RespondentStyle = 'anonymous'): HTMLElement {
+  const by = (respondent: string): string =>
+    style === 'room' ? '共同回答' : style === 'named' ? respondent : `回答者 ${respondent}`;
   const empty = q.n === 0 && q.texts.length === 0 && q.notes.length === 0 && q.pins.length === 0;
   const root = el(
     'section',
@@ -191,7 +195,7 @@ export function renderQuestion(q: QuestionAggregate, index: number, collaborativ
       el(
         'p',
         { class: 'qcount' },
-        ...(collaborative
+        ...(style === 'room'
           ? [el('span', {}, q.n > 0 ? '回答あり' : '未回答')]
           : [el('strong', { class: 'num' }, formatNumber(q.n)), el('span', {}, ' 人が回答')]),
       ),
@@ -241,16 +245,19 @@ export function renderQuestion(q: QuestionAggregate, index: number, collaborativ
 }
 
 /** 節ごとに見出しを挟んで、質問のカードを並べる */
-function questionList(questions: readonly QuestionAggregate[], collaborative: boolean): HTMLElement {
+function questionList(questions: readonly QuestionAggregate[], style: RespondentStyle): HTMLElement {
   const out: HTMLElement[] = [];
   let section: string | undefined;
   questions.forEach((q, i) => {
     if (q.section !== undefined && q.section !== section) out.push(el('p', { class: 'section-title' }, q.section));
     section = q.section;
-    out.push(renderQuestion(q, i, collaborative));
+    out.push(renderQuestion(q, i, style));
   });
   return el('div', { class: 'stack' }, ...out);
 }
+
+const styleOf = (summary: SurveySummary | undefined): RespondentStyle =>
+  summary === undefined ? 'anonymous' : isCollaborative(summary) ? 'room' : isInvite(summary) ? 'named' : 'anonymous';
 
 export async function mountAggregate(host: HTMLElement, ctx: AdminContext, id: string): Promise<void> {
   host.replaceChildren(el('h2', { class: 'page-title', tabindex: '-1' }, '集計'), skeleton(2));
@@ -265,6 +272,6 @@ export async function mountAggregate(host: HTMLElement, ctx: AdminContext, id: s
     header,
     questions.length === 0
       ? emptyState('集計する質問がありません', 'このアンケートには、集計できる質問がありません。')
-      : questionList(questions, summary !== undefined && isCollaborative(summary)),
+      : questionList(questions, styleOf(summary)),
   );
 }

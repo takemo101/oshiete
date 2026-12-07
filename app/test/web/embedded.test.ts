@@ -42,6 +42,7 @@ describe('#oshiete-live', () => {
       api: '/api/s/s',
       share: 'distribute',
       deadline: '2026-12-20T08:00:00.000Z',
+      respondent: { kind: 'anonymous' }, // 書かれていなければ、匿名
     });
     expect(liveOf(host('collaborate', 'null'))).toMatchObject({ mode: 'host', share: 'collaborate', deadline: null });
   });
@@ -51,5 +52,42 @@ describe('#oshiete-live', () => {
       docWith('{"session":"s","api":"/api/s/s","mode":"host","share":"everyone","deadline":null}'),
     );
     expect(read.ok).toBe(false);
+  });
+});
+
+describe('#oshiete-live の respondent（招待＝記名・匿名）', () => {
+  const live = (respondent: string, share = 'distribute') =>
+    `{"session":"s","api":"/api/s/s","mode":"host","share":"${share}","deadline":null,"respondent":${respondent}}`;
+  const failed = (json: string) => {
+    const read = readEmbedded(docWith(json));
+    return !read.ok;
+  };
+
+  it('招待：名前を読む。匿名と明示してもよい', () => {
+    expect(liveOf(live('{"kind":"invite","name":"山田 太郎"}'))).toMatchObject({
+      respondent: { kind: 'invite', name: '山田 太郎' },
+    });
+    expect(liveOf(live('{"kind":"anonymous"}'))).toMatchObject({ respondent: { kind: 'anonymous' } });
+  });
+
+  it('不正な respondent は、匿名に落とさず、始めない（名前の欠け・空・長すぎ・制御文字・知らない種類・共同回答との組み合わせ）', () => {
+    expect(failed(live('{"kind":"invite"}'))).toBe(true);
+    expect(failed(live('{"kind":"invite","name":""}'))).toBe(true);
+    expect(failed(live(`{"kind":"invite","name":"${'あ'.repeat(61)}"}`))).toBe(true);
+    expect(failed(live('{"kind":"invite","name":"a\\u0007b"}'))).toBe(true);
+    expect(failed(live('{"kind":"member","name":"x"}'))).toBe(true);
+    expect(failed(live('"山田"'))).toBe(true);
+    expect(failed(live('{"kind":"invite","name":"山田"}', 'collaborate'))).toBe(true);
+    expect(liveOf(live(`{"kind":"invite","name":"${'あ'.repeat(60)}"}`))).toMatchObject({
+      respondent: { kind: 'invite' },
+    });
+  });
+
+  it('AI モードの live は、respondent を見ない（変えない）', () => {
+    expect(liveOf('{"session":"s","api":"/api/s/s","respondent":{"kind":"bad"}}')).toEqual({
+      mode: 'ai',
+      session: 's',
+      api: '/api/s/s',
+    });
   });
 });

@@ -1,8 +1,8 @@
 // ホスト型のポート。実装（アダプタ）は外側：host/d1-repository.ts（D1）・server/host-file-repository.ts（ファイル）・memory.ts（テスト）。
 import type { SurveyId } from '../ids';
 import type { Clock } from '../session';
-import type { Pid } from './ids';
-import type { StoredResponse, StoredSurvey } from './types';
+import type { InviteId, Pid } from './ids';
+import type { ResponseMark, StoredInvite, StoredResponse, StoredSurvey } from './types';
 
 export interface RespondentCounts {
   readonly total: number;
@@ -33,6 +33,23 @@ export interface HostRepository {
   /** 回答の人数（一覧用。回答の中身を読まない） */
   countResponses(id: SurveyId): Promise<RespondentCounts>;
   deleteResponse(id: SurveyId, pid: Pid): Promise<void>;
+  /** 回答の印（pid・始めた時刻・提出の時刻）だけ。招待者の状態の導出用 */
+  listResponseMarks(id: SurveyId): Promise<readonly ResponseMark[]>;
+
+  /* ---- 招待者（`access: 'invite'`）---- */
+  /** 作成順 */
+  listInvites(id: SurveyId): Promise<readonly StoredInvite[]>;
+  getInvite(id: SurveyId, invite: InviteId): Promise<StoredInvite | undefined>;
+  /** token のハッシュで引く（全アンケートで一意） */
+  findInviteByTokenHash(tokenHash: string): Promise<StoredInvite | undefined>;
+  /** まとめて作る。名前（アンケートの中）・token のハッシュが重なれば、1 人も作らず false */
+  addInvites(invites: readonly StoredInvite[]): Promise<boolean>;
+  /** 名前・token・期限・取り消し・開封の記録を、まとめて差し替える。名前が重なれば、何もせず false */
+  updateInvite(invite: StoredInvite): Promise<boolean>;
+  /** 開いた記録（初めて・最後・回数）。招待者がいなければ、何もしない */
+  recordInviteOpen(id: SurveyId, invite: InviteId, at: string): Promise<void>;
+  /** 招待者と、その人の回答を消す */
+  deleteInvite(id: SurveyId, invite: InviteId): Promise<void>;
   readonly attempts: AttemptLog;
 }
 

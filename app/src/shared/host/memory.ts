@@ -1,8 +1,8 @@
 // インメモリの `HostRepository`（テスト・`host dev` の試作）。
 import type { SurveyId } from '../ids';
-import type { Pid } from './ids';
+import { type InviteId, type Pid, pidOfInvite } from './ids';
 import type { AttemptLog, HostRepository, RespondentCounts } from './ports';
-import type { StoredResponse, StoredSurvey } from './types';
+import type { ResponseMark, StoredInvite, StoredResponse, StoredSurvey } from './types';
 
 /** `putResponse` の規則（startedAt・提出済みの印を残す）。アダプタが、同じ規則で書く */
 export function mergeResponse(existing: StoredResponse | undefined, next: StoredResponse): StoredResponse {
@@ -12,6 +12,36 @@ export function mergeResponse(existing: StoredResponse | undefined, next: Stored
     submittedAt: next.submittedAt ?? existing?.submittedAt ?? null,
   };
 }
+
+/** 開いた記録（初めて・最後・回数）。アダプタが、同じ規則で書く */
+export const openedAt = (invite: StoredInvite, at: string): StoredInvite => ({
+  ...invite,
+  firstOpenedAt: invite.firstOpenedAt ?? at,
+  lastOpenedAt: at,
+  openCount: invite.openCount + 1,
+});
+
+/** 招待者の追加・変更が、一意の制約（アンケートの中の名前・token のハッシュ）に触れるか */
+export function inviteConflicts(all: readonly StoredInvite[], next: readonly StoredInvite[]): boolean {
+  const names = new Set<string>();
+  const hashes = new Set<string>();
+  const skip = new Set(next.map((n) => n.id));
+  for (const i of all) {
+    if (skip.has(i.id)) continue;
+    names.add(`${i.surveyId}\u0000${i.name}`);
+    hashes.add(i.tokenHash);
+  }
+  for (const n of next) {
+    const name = `${n.surveyId}\u0000${n.name}`;
+    if (names.has(name) || hashes.has(n.tokenHash)) return true;
+    names.add(name);
+    hashes.add(n.tokenHash);
+  }
+  return false;
+}
+
+export const marksOf = (responses: readonly StoredResponse[]): readonly ResponseMark[] =>
+  responses.map((r) => ({ pid: r.pid, startedAt: r.startedAt, submittedAt: r.submittedAt }));
 
 export const countOf = (responses: readonly StoredResponse[]): RespondentCounts => {
   const submitted = responses.filter((r) => r.submittedAt !== null).length;
@@ -33,6 +63,7 @@ export class InMemoryAttemptLog implements AttemptLog {
 export class InMemoryHostRepository implements HostRepository {
   private readonly surveys = new Map<SurveyId, StoredSurvey>();
   private readonly responses = new Map<SurveyId, Map<Pid, StoredResponse>>();
+  private readonly invites = new Map<InviteId, StoredInvite>();
   readonly attempts = new InMemoryAttemptLog();
 
   async getSurvey(id: SurveyId): Promise<StoredSurvey | undefined> {
@@ -52,6 +83,7 @@ export class InMemoryHostRepository implements HostRepository {
   async deleteSurvey(id: SurveyId): Promise<void> {
     this.surveys.delete(id);
     this.responses.delete(id);
+    for (const i of this.invites.values()) if (i.surveyId === id) this.invites.delete(i.id);
   }
 
   async getResponse(id: SurveyId, pid: Pid): Promise<StoredResponse | undefined> {
@@ -74,5 +106,47 @@ export class InMemoryHostRepository implements HostRepository {
 
   async deleteResponse(id: SurveyId, pid: Pid): Promise<void> {
     this.responses.get(id)?.delete(pid);
+  }
+
+  async listResponseMarks(id: SurveyId): Promise<readonly ResponseMark[]> {
+    return marksOf(await this.listResponses(id));
+  }
+
+  async listInvites(id: SurveyId): Promise<readonly StoredInvite[]> {
+    return [...this.invites.values()]
+      .filter((i) => i.surveyId === id)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt)); // 同時刻は、足した順（安定ソート）
+  }
+
+  async getInvite(id: SurveyId, invite: InviteId): Promise<StoredInvite | undefined> {
+    const found = this.invites.get(invite);
+    return found?.surveyId === id ? found : undefined;
+  }
+
+  async findInviteByTokenHash(tokenHash: string): Promise<StoredInvite | undefined> {
+    return [...this.invites.values()].find((i) => i.tokenHash === tokenHash);
+  }
+
+  async addInvites(invites: readonly StoredInvite[]): Promise<boolean> {
+    if (inviteConflicts([...this.invites.values()], invites)) return false;
+    for (const i of invites) this.invites.set(i.id, i);
+    return true;
+  }
+
+  async updateInvite(invite: StoredInvite): Promise<boolean> {
+    if (inviteConflicts([...this.invites.values()], [invite])) return false;
+    this.invites.set(invite.id, invite);
+    return true;
+  }
+
+  async recordInviteOpen(id: SurveyId, invite: InviteId, at: string): Promise<void> {
+    const found = await this.getInvite(id, invite);
+    if (found !== undefined) this.invites.set(invite, openedAt(found, at));
+  }
+
+  async deleteInvite(id: SurveyId, invite: InviteId): Promise<void> {
+    if ((await this.getInvite(id, invite)) === undefined) return;
+    this.invites.delete(invite);
+    this.responses.get(id)?.delete(pidOfInvite(invite));
   }
 }

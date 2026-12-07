@@ -235,6 +235,8 @@
   .hd-recon[hidden] { display: none; }
   .hd-host { display: inline-flex; align-items: center; min-width: 0; font-size: var(--fs-meta); color: var(--ink-soft); white-space: nowrap; }
   .hd-host-deadline::before { content: '・'; }
+  .hd-host-who { display: inline-flex; min-width: 0; max-width: 16em; white-space: nowrap; }
+  .hd-host-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .hd-presence { min-height: 32px; padding: 0 var(--sp-2); background: none; border: 0; border-radius: var(--r-s); color: var(--ink-soft); font-size: var(--fs-meta); white-space: nowrap; }
   .hd-presence:hover, .hd-presence[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
   .hd-presence::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--ok); }
@@ -727,6 +729,9 @@
   @media (max-width: 560px) {
     .hd-row { gap: 0 2px; padding: 0 var(--sp-1); }
     .prog-lead, .prog-part, .hd-host-deadline { display: none; }
+    .hd-host-who { max-width: 8em; }
+    .hd-host-suffix { display: none; }
+    .hd-host-who::before { content: '記名：'; }
     .prog-n { margin-right: var(--sp-1); }
     .hd-send-n { display: none; }
     .hd-send { min-height: 36px; padding: 0 var(--sp-3); }

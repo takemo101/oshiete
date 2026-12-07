@@ -7,6 +7,12 @@ import { ACCESS_CLIENT_ID_ENV, ACCESS_CLIENT_SECRET_ENV, type AuthMode } from '.
 import type { FetchLike } from './env';
 import {
   ErrorBodySchema,
+  type Invite,
+  InviteListSchema,
+  type IssuedInvite,
+  IssuedInviteSchema,
+  IssuedListSchema,
+  OkSchema,
   PasswordResultSchema,
   type PublishResult,
   PublishResultSchema,
@@ -23,6 +29,8 @@ export interface HostResponse {
   readonly updatedAt: string;
   readonly submittedAt: string | null;
   readonly doc: AnswersDoc;
+  /** 招待のアンケートだけ：招待者の名前（記名） */
+  readonly name?: string;
 }
 
 export interface ResponsesBody {
@@ -33,6 +41,7 @@ export interface ResponsesBody {
 
 export interface PublishBody {
   readonly survey: unknown;
+  readonly access?: 'password' | 'invite';
   readonly share: 'distribute' | 'collaborate';
   readonly password?: string;
   readonly noPassword?: boolean;
@@ -58,7 +67,7 @@ function authHeaders(c: HostCredentials): Record<string, string> {
 type Api<T> = Promise<Result<T, string>>;
 
 interface ApiRequest {
-  readonly method: 'GET' | 'PUT' | 'POST';
+  readonly method: 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE';
   readonly path: string;
   readonly query?: Readonly<Record<string, string>>;
   readonly body?: unknown;
@@ -70,19 +79,35 @@ interface ApiRequest {
 
 const MAX_DETAIL = 200;
 
-/** サーバーのエラー本文から、人が読む 1 行を取り出す（読めなければ、空） */
-function detailOf(text: string): string {
+interface ErrorDetail {
+  /** サーバーのエラーの種類（`duplicate-name` など） */
+  readonly code: string;
+  /** 人が読む 1 行（読めなければ、空） */
+  readonly text: string;
+}
+
+/** サーバーのエラー本文から、種類と、人が読む 1 行を取り出す。名前の一覧（`names`）は、出してよい（招待者の名前。URL・token は、本文に無い） */
+function detailOf(text: string): ErrorDetail {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return ''; // JSON でない本文（HTML など）は、出さない
+    return { code: '', text: '' }; // JSON でない本文（HTML など）は、出さない
   }
   const body = ErrorBodySchema.safeParse(raw);
-  if (!body.success) return '';
-  const lines = body.data.errors?.length ? body.data.errors : body.data.error ? [body.data.error] : [];
-  return lines.join(' / ').slice(0, MAX_DETAIL);
+  if (!body.success) return { code: '', text: '' };
+  const { message, errors, error, names, kind } = body.data;
+  const lines = message ? [message] : errors?.length ? errors : error ? [error] : [];
+  const listed = names?.length ? `（名前: ${names.join('、')}）` : '';
+  return { code: kind ?? error ?? '', text: `${lines.join(' / ')}${listed}`.slice(0, MAX_DETAIL) };
 }
+
+/** 招待まわりの、サーバーのエラーの種類（`error`）ごとの説明 */
+const INVITE_ERRORS: Readonly<Record<string, string>> = {
+  'not-invite-survey':
+    'このアンケートは、招待モードではありません（host publish --access invite で公開したものだけ、招待者を使えます）',
+  'invite-not-found': '招待者が見つかりません（host invite list <id> で確かめてください）',
+};
 
 const ACCESS_TOKEN_HINT = `サービストークンの ID・Secret（環境変数 ${ACCESS_CLIENT_ID_ENV}・${ACCESS_CLIENT_SECRET_ENV}）と、Access のアプリケーションの Service Auth ポリシーを確かめてください`;
 
@@ -97,10 +122,14 @@ function describeAccessStatus(status: number): string | undefined {
 }
 
 function describeStatus(status: number, text: string, req: ApiRequest, auth: AuthMode): string {
-  const detail = detailOf(text);
+  const { code, text: detail } = detailOf(text);
   const tail = detail ? `（サーバーの返事: ${detail}）` : '';
   const access = auth === 'access' ? describeAccessStatus(status) : undefined;
   if (access) return access;
+  const known = INVITE_ERRORS[code];
+  if (known) return `${known}${tail}`;
+  if (code === 'duplicate-name') return `招待者の名前が、重複しています。1 人も作っていません${tail}`;
+  if (code === 'invalid-name') return `招待者の名前が、使えません。1 人も作っていません${tail}`;
   if (status === 401)
     return '管理者の認証に失敗しました。ユーザー名（--user・.oshiete/host.json）と、環境変数 OSHIETE_HOST_PASSWORD を確かめてください';
   if (status === 404)
@@ -210,6 +239,7 @@ export class HttpHostClient {
         updatedAt: r.updatedAt,
         submittedAt: r.submittedAt,
         doc: doc.value,
+        ...(r.name === undefined ? {} : { name: r.name }),
       });
     }
     return ok({ survey: got.value.survey, responses });
@@ -239,6 +269,74 @@ export class HttpHostClient {
       path: `/api/admin/surveys/${encodeURIComponent(id)}/html`,
       what: `アンケート ${id}`,
     });
+  }
+
+  listInvites(id: string): Api<readonly Invite[]> {
+    return this.#json(
+      {
+        method: 'GET',
+        path: `/api/admin/surveys/${encodeURIComponent(id)}/invites`,
+        what: `アンケート ${id} の招待者`,
+      },
+      InviteListSchema,
+    ).then((r) => (r.ok ? ok(r.value.invites) : r));
+  }
+
+  /** 招待者を作る。応答の URL は、呼んだ側が、ファイルにだけ書く（画面・ログに出さない） */
+  addInvites(id: string, names: readonly string[], expiresAt: string | undefined): Api<readonly IssuedInvite[]> {
+    return this.#json(
+      {
+        method: 'POST',
+        path: `/api/admin/surveys/${encodeURIComponent(id)}/invites`,
+        body: { names, ...(expiresAt === undefined ? {} : { expiresAt }) },
+        what: `アンケート ${id} の招待者`,
+      },
+      IssuedListSchema,
+    ).then((r) => (r.ok ? ok(r.value.invites) : r));
+  }
+
+  /** URL を再発行する（古い URL は、すぐ無効になる） */
+  reissueInvite(id: string, inviteId: string): Api<IssuedInvite> {
+    return this.#json(
+      { method: 'POST', path: this.#invitePath(id, inviteId, 'reissue'), what: `招待者 ${inviteId}` },
+      IssuedInviteSchema,
+    );
+  }
+
+  /** URL を無効にする（回答は、残る） */
+  async revokeInvite(id: string, inviteId: string): Api<undefined> {
+    const r = await this.#json(
+      { method: 'POST', path: this.#invitePath(id, inviteId, 'revoke'), what: `招待者 ${inviteId}` },
+      OkSchema,
+    );
+    return r.ok ? ok(undefined) : r;
+  }
+
+  /** 招待者を消す（回答も消える） */
+  async removeInvite(id: string, inviteId: string): Api<undefined> {
+    const r = await this.#json(
+      { method: 'DELETE', path: this.#invitePath(id, inviteId), what: `招待者 ${inviteId}` },
+      OkSchema,
+    );
+    return r.ok ? ok(undefined) : r;
+  }
+
+  /** 名前・期限を変える（`expiresAt: null` は、アンケートの期限に従う） */
+  async updateInvite(
+    id: string,
+    inviteId: string,
+    patch: { readonly name?: string; readonly expiresAt?: string | null },
+  ): Api<undefined> {
+    const r = await this.#json(
+      { method: 'PATCH', path: this.#invitePath(id, inviteId), body: patch, what: `招待者 ${inviteId}` },
+      OkSchema,
+    );
+    return r.ok ? ok(undefined) : r;
+  }
+
+  #invitePath(id: string, inviteId: string, action?: string): string {
+    const base = `/api/admin/surveys/${encodeURIComponent(id)}/invites/${encodeURIComponent(inviteId)}`;
+    return action === undefined ? base : `${base}/${action}`;
   }
 
   setPassword(id: string, body: PasswordBody): Api<{ readonly password?: string }> {

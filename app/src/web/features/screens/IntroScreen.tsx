@@ -2,11 +2,15 @@
 import { estimateMinutes } from '../../../shared';
 import { Md } from '../../markdown/Md';
 import { useApp, useAppStore } from '../../store/context';
-import { deadlineAt, editable, isAi, isCollaborative, isHost } from '../../store/derive';
+import { deadlineAt, editable, inviteeName, isAi, isCollaborative, isHost } from '../../store/derive';
 import { LockIcon } from '../chrome/icons';
 import { usePickAnswersFile } from '../export/import-file';
 import { NameCard, useNameDraft } from '../room/NameCard';
 import { confirmReset } from './confirm-reset';
+
+/** 記名（招待）の案内：名前（`<strong>`）の後ろに続ける。URL が本人専用であることは、ここだけで言う */
+const INVITEE_NOTICE =
+  'さんとして回答しています。この URL は、あなた専用です。ほかの人に教えないでください。回答は、お名前と結びついて記録されます。途中の回答は自動で保存され、最後に「完了」を押すと、提出になります。';
 
 export function IntroScreen() {
   const store = useAppStore();
@@ -16,6 +20,7 @@ export function IntroScreen() {
   const ai = useApp(isAi);
   const host = useApp(isHost);
   const deadline = useApp(deadlineAt);
+  const invitee = useApp(inviteeName);
   const submitted = useApp((s) => s.link?.host?.submitted === true);
   const pickFile = usePickAnswersFile();
   const collaborative = useApp(isCollaborative);
@@ -73,7 +78,15 @@ export function IntroScreen() {
       ) : null}
       <p className="privacy">
         <LockIcon />
-        <span>{privacy}</span>
+        {invitee !== null ? (
+          // 記名（招待）：誰として答えているか・この URL は本人専用・記名で記録される、を、ここで 1 回だけ言う
+          <span>
+            <strong>{invitee}</strong>
+            {INVITEE_NOTICE}
+          </span>
+        ) : (
+          <span>{privacy}</span>
+        )}
       </p>
       {collaborative && canEdit ? <NameCard value={name} onChange={setName} /> : null}
       <div className="actions">

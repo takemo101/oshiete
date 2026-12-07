@@ -18,6 +18,8 @@ export const LIMITS = {
   admin: 3 * 1024 * 1024,
   /** 共同回答の `ops`（50 個まで） */
   room: 256 * 1024,
+  /** 招待者の追加（名前 200 人） */
+  invites: 128 * 1024,
   /** パスワードの入力 */
   unlock: 16 * 1024,
 } as const;

@@ -3,7 +3,7 @@ import type { SurveySummary } from '../api';
 import type { AdminContext } from '../context';
 import { el } from '../element';
 import { icon } from '../icons';
-import { statusLabel } from '../labels';
+import { isInvite, statusLabel } from '../labels';
 import { confirmPanel } from '../parts/confirm-panel';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
@@ -108,31 +108,43 @@ export async function mountSettings(host: HTMLElement, ctx: AdminContext, id: st
         `いまは「${label.text}」：${label.meaning}。`,
         statusPanel(survey, ctx, (message) => ctx.navigate({ kind: 'settings', id }, message)),
       ),
-      section(
-        'パスワード',
-        survey.hasPassword
-          ? 'いまは、パスワードがあります。'
-          : 'いまは、パスワードがありません（URL を知っていれば、誰でも入れます）。',
-        passwordPanel(survey, ctx, (password, noPassword) => {
-          secretHost.replaceChildren(
-            renderSecretNotice(
-              {
-                heading: `「${survey.title}」のパスワードを変えました`,
-                url: undefined,
-                password,
-                passwordNote: noPassword ? 'パスワードなしにしました（URL を知っていれば、入れます）。' : undefined,
-              },
-              ctx,
+      isInvite(survey)
+        ? section(
+            'パスワード',
+            '招待では、パスワードは使いません。',
+            el(
+              'a',
+              { class: 'btn outline', href: hrefOf({ kind: 'invites', id }) },
+              icon('mail', 16),
+              '招待者を管理する',
             ),
-          );
-          secretHost.querySelector<HTMLElement>('input')?.focus();
-        }),
-      ),
-      section(
-        '回答用の URL',
-        'パスワードがあるときは、URL と別に伝えてください。',
-        copyRow('回答者の URL', ctx.respondentUrl(id), 'URL をコピー', ctx),
-      ),
+          )
+        : section(
+            'パスワード',
+            survey.hasPassword
+              ? 'いまは、パスワードがあります。'
+              : 'いまは、パスワードがありません（URL を知っていれば、誰でも入れます）。',
+            passwordPanel(survey, ctx, (password, noPassword) => {
+              secretHost.replaceChildren(
+                renderSecretNotice(
+                  {
+                    heading: `「${survey.title}」のパスワードを変えました`,
+                    url: undefined,
+                    password,
+                    passwordNote: noPassword ? 'パスワードなしにしました（URL を知っていれば、入れます）。' : undefined,
+                  },
+                  ctx,
+                ),
+              );
+              secretHost.querySelector<HTMLElement>('input')?.focus();
+            }),
+          ),
+      !isInvite(survey) &&
+        section(
+          '回答用の URL',
+          'パスワードがあるときは、URL と別に伝えてください。',
+          copyRow('回答者の URL', ctx.respondentUrl(id), 'URL をコピー', ctx),
+        ),
       exportSection(id, ctx),
       deleteSection(survey, ctx),
     ),

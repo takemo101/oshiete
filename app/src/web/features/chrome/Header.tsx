@@ -1,7 +1,7 @@
 // ヘッダ（高さ 52px）：「質問の一覧」のボタン・題（1 行）・進み具合の文字・保存の状態（小さな点）・メニュー。進み具合のバーは、下の縁に張りつける。
 import { useLayoutEffect, useRef } from 'react';
 import { useApp } from '../../store/context';
-import { deadlineLabel, editable, isAi, isCollaborative, isHost } from '../../store/derive';
+import { deadlineLabel, editable, inviteeName, isAi, isCollaborative, isHost } from '../../store/derive';
 import { PresenceButton } from '../room/PresenceButton';
 import { MessageBell } from '../session/MessageBell';
 import { SendToAiButton } from '../session/SendToAiButton';
@@ -41,6 +41,7 @@ export function Header({ outlineExpanded, onToggleOutline }: HeaderProps) {
   const host = useApp(isHost);
   const collaborative = useApp(isCollaborative);
   const deadline = useApp(deadlineLabel);
+  const invitee = useApp(inviteeName);
   const header = useRef<HTMLElement>(null);
 
   // ヘッダの高さを CSS 変数に出す（左の一覧の位置・飛んだ質問の上の余白が、これに合わせる）
@@ -95,7 +96,17 @@ export function Header({ outlineExpanded, onToggleOutline }: HeaderProps) {
           </span>
           {host ? (
             <div className="hd-host" data-state={canEdit ? 'open' : 'closed'}>
-              {canEdit && collaborative ? <PresenceButton /> : <span>{canEdit ? '匿名で回答中' : '参照のみ'}</span>}
+              {canEdit && collaborative ? (
+                <PresenceButton />
+              ) : canEdit && invitee !== null ? (
+                // 記名：名前は、文字として出す。長ければ、省略表示（全文は title）
+                <span className="hd-host-who" title={`${invitee}さんとして回答中`}>
+                  <span className="hd-host-name">{invitee}</span>
+                  <span className="hd-host-suffix">さんとして回答中</span>
+                </span>
+              ) : (
+                <span>{canEdit ? '匿名で回答中' : '参照のみ'}</span>
+              )}
               {canEdit && deadline ? <span className="hd-host-deadline">{deadline}</span> : null}
             </div>
           ) : null}

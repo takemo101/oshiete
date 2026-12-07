@@ -7,8 +7,11 @@ import {
   emptySheet,
   type HostRepository,
   InMemoryHostRepository,
+  parseInviteId,
   parsePid,
   parseSurveyId,
+  pidOfInvite,
+  type StoredInvite,
   type StoredResponse,
   type StoredSurvey,
   withAnswer,
@@ -28,6 +31,7 @@ const survey = (id: string, extra: Partial<StoredSurvey> = {}): StoredSurvey => 
   id: sid(id),
   title: `題 ${id}`,
   share: 'distribute',
+  access: 'password',
   definition: { id, title: `題 ${id}`, 日本語: ['a', { b: 1 }] },
   hash: asSurveyHash('h'.repeat(14)),
   status: 'open',
@@ -37,6 +41,22 @@ const survey = (id: string, extra: Partial<StoredSurvey> = {}): StoredSurvey => 
   passwordVersion: 1,
   createdAt: '2026-12-06T00:00:00.000Z',
   updatedAt: '2026-12-06T00:00:00.000Z',
+  ...extra,
+});
+
+const iid = (c: string) => must(parseInviteId(`inv_${c.repeat(32)}`));
+const invite = (id: string, c: string, name: string, extra: Partial<StoredInvite> = {}): StoredInvite => ({
+  id: iid(c),
+  surveyId: sid(id),
+  name,
+  tokenHash: c.repeat(64),
+  tokenVersion: 1,
+  createdAt: '2026-12-06T00:00:00.000Z',
+  expiresAt: null,
+  firstOpenedAt: null,
+  lastOpenedAt: null,
+  openCount: 0,
+  revokedAt: null,
   ...extra,
 });
 
@@ -170,5 +190,120 @@ describe.each(cases)('HostRepository の契約：%s', (_name, make) => {
     expect(await repo.attempts.count('k', 1000)).toBe(1);
     expect(await repo.attempts.count('k', 2000)).toBe(0);
     expect(await repo.attempts.count('none', 0)).toBe(0);
+  });
+
+  describe('招待者（access: invite）', () => {
+    it('入り方（survey_access）を、保存して読める。password に戻すと、行が消える。一覧にも出る', async () => {
+      const repo = await open();
+      await repo.putSurvey(survey('a', { access: 'invite' }));
+      await repo.putSurvey(survey('b'));
+      expect((await repo.getSurvey(sid('a')))?.access).toBe('invite');
+      expect((await repo.getSurvey(sid('b')))?.access).toBe('password');
+      expect(Object.fromEntries((await repo.listSurveys()).map((s) => [s.id, s.access]))).toEqual({
+        a: 'invite',
+        b: 'password',
+      });
+      await repo.putSurvey(survey('a', { access: 'invite', title: '更新' }));
+      expect((await repo.getSurvey(sid('a')))?.title).toBe('更新');
+      await repo.putSurvey(survey('a', { access: 'password' }));
+      expect((await repo.getSurvey(sid('a')))?.access).toBe('password');
+    });
+
+    it('追加・一覧（足した順）・id／token のハッシュで引く。別のアンケートの id では引けない', async () => {
+      const repo = await open();
+      await repo.putSurvey(survey('a', { access: 'invite' }));
+      await repo.putSurvey(survey('b', { access: 'invite' }));
+      const first = invite('a', '1', '山田', { expiresAt: '2027-01-01T00:00:00.000Z' });
+      const second = invite('a', '0', '佐藤');
+      expect(await repo.addInvites([first, second])).toBe(true);
+      expect(await repo.addInvites([invite('b', '2', '山田')])).toBe(true); // 名前は、アンケートの中で一意
+      expect(await repo.listInvites(sid('a'))).toEqual([first, second]);
+      expect(await repo.getInvite(sid('a'), iid('1'))).toEqual(first);
+      expect(await repo.getInvite(sid('b'), iid('1'))).toBeUndefined();
+      expect(await repo.findInviteByTokenHash('1'.repeat(64))).toEqual(first);
+      expect(await repo.findInviteByTokenHash('f'.repeat(64))).toBeUndefined();
+      expect(await repo.listInvites(sid('zzz'))).toEqual([]);
+    });
+
+    it('一意の制約：名前の重複・token の重複は、1 人も足さずに false（まとめての追加は、全部か、なしか）', async () => {
+      const repo = await open();
+      await repo.putSurvey(survey('a', { access: 'invite' }));
+      expect(await repo.addInvites([invite('a', '1', '山田')])).toBe(true);
+      expect(await repo.addInvites([invite('a', '2', '新人'), invite('a', '3', '山田')])).toBe(false);
+      expect(await repo.addInvites([invite('a', '4', '別', { tokenHash: '1'.repeat(64) })])).toBe(false);
+      expect(await repo.addInvites([invite('a', '5', '同じ'), invite('a', '6', '同じ')])).toBe(false);
+      expect((await repo.listInvites(sid('a'))).map((i) => i.name)).toEqual(['山田']);
+    });
+
+    it('更新：名前・期限・token・取り消し・開封の記録。名前が重なれば false で、何も変えない（自分の名前は、重ならない）', async () => {
+      const repo = await open();
+      await repo.putSurvey(survey('a', { access: 'invite' }));
+      const a = invite('a', '1', '山田');
+      const b = invite('a', '2', '佐藤');
+      await repo.addInvites([a, b]);
+      const changed = {
+        ...a,
+        name: '山田 花子',
+        tokenHash: '9'.repeat(64),
+        tokenVersion: 2,
+        revokedAt: '2026-12-07T00:00:00.000Z',
+        expiresAt: '2027-01-01T00:00:00.000Z',
+      };
+      expect(await repo.updateInvite(changed)).toBe(true);
+      expect(await repo.getInvite(sid('a'), a.id)).toEqual(changed);
+      expect(await repo.findInviteByTokenHash('1'.repeat(64))).toBeUndefined();
+      expect(await repo.findInviteByTokenHash('9'.repeat(64))).toEqual(changed);
+      expect(await repo.updateInvite({ ...changed, name: '佐藤' })).toBe(false);
+      expect((await repo.getInvite(sid('a'), a.id))?.name).toBe('山田 花子');
+      expect(await repo.updateInvite({ ...b, expiresAt: null })).toBe(true);
+    });
+
+    it('開いた記録：初めて・最後・回数。ない招待者は、何もしない', async () => {
+      const repo = await open();
+      await repo.putSurvey(survey('a', { access: 'invite' }));
+      await repo.addInvites([invite('a', '1', '山田')]);
+      await repo.recordInviteOpen(sid('a'), iid('1'), '2026-12-06T01:00:00.000Z');
+      await repo.recordInviteOpen(sid('a'), iid('1'), '2026-12-06T02:00:00.000Z');
+      expect(await repo.getInvite(sid('a'), iid('1'))).toMatchObject({
+        firstOpenedAt: '2026-12-06T01:00:00.000Z',
+        lastOpenedAt: '2026-12-06T02:00:00.000Z',
+        openCount: 2,
+      });
+      await repo.recordInviteOpen(sid('a'), iid('9'), '2026-12-06T03:00:00.000Z');
+      expect(await repo.listInvites(sid('a'))).toHaveLength(1);
+    });
+
+    it('回答（pid＝招待者の ID）の保存と、回答の印。招待者の削除は、その人の回答も消す。ほかの人は、残る', async () => {
+      const repo = await open();
+      await repo.putSurvey(survey('a', { access: 'invite' }));
+      await repo.addInvites([invite('a', '1', '山田'), invite('a', '2', '佐藤')]);
+      const mine = pidOfInvite(iid('1'));
+      await repo.putResponse({ ...response('a', '1'), pid: mine, submittedAt: '2026-12-06T05:00:00.000Z' });
+      await repo.putResponse({ ...response('a', '1'), pid: pidOfInvite(iid('2')) });
+      expect((await repo.getResponse(sid('a'), mine))?.pid).toBe(mine);
+      expect((await repo.listResponseMarks(sid('a'))).map((m) => [m.pid, m.submittedAt])).toEqual([
+        [mine, '2026-12-06T05:00:00.000Z'],
+        [pidOfInvite(iid('2')), null],
+      ]);
+      await repo.deleteInvite(sid('a'), iid('1'));
+      expect(await repo.getInvite(sid('a'), iid('1'))).toBeUndefined();
+      expect(await repo.getResponse(sid('a'), mine)).toBeUndefined();
+      expect((await repo.listInvites(sid('a'))).map((i) => i.name)).toEqual(['佐藤']);
+      expect(await repo.listResponses(sid('a'))).toHaveLength(1);
+    });
+
+    it('アンケートの削除は、招待者・入り方の行も消す（別のアンケートの招待者は、残る）', async () => {
+      const repo = await open();
+      await repo.putSurvey(survey('a', { access: 'invite' }));
+      await repo.putSurvey(survey('b', { access: 'invite' }));
+      await repo.addInvites([invite('a', '1', '山田'), invite('b', '2', '山田')]);
+      await repo.deleteSurvey(sid('a'));
+      expect(await repo.listInvites(sid('a'))).toEqual([]);
+      expect(await repo.findInviteByTokenHash('1'.repeat(64))).toBeUndefined();
+      expect(await repo.listInvites(sid('b'))).toHaveLength(1);
+      // 同じ id で作り直しても、前の入り方は、残らない
+      await repo.putSurvey(survey('a'));
+      expect((await repo.getSurvey(sid('a')))?.access).toBe('password');
+    });
   });
 });

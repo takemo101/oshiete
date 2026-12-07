@@ -32,3 +32,29 @@ CREATE TABLE IF NOT EXISTS attempts (
 );
 
 CREATE INDEX IF NOT EXISTS attempts_key_at ON attempts (key, at_ms);
+
+-- 招待モード（access: 'invite'）。既存の表は、変えない（新しい表だけ）。
+-- survey_access：行があれば、招待のアンケート（なければ、パスワード）。
+CREATE TABLE IF NOT EXISTS survey_access (
+  survey_id TEXT PRIMARY KEY,
+  access TEXT NOT NULL CHECK (access IN ('invite'))
+);
+
+-- invites：招待者。token（URL の秘密）は、SHA-256 のハッシュだけ（平文は、発行した瞬間の応答だけ）。
+-- 回答は、responses.pid = invites.id（記名）。
+CREATE TABLE IF NOT EXISTS invites (
+  id TEXT PRIMARY KEY,
+  survey_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  token_version INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  expires_at TEXT,
+  first_opened_at TEXT,
+  last_opened_at TEXT,
+  open_count INTEGER NOT NULL DEFAULT 0,
+  revoked_at TEXT,
+  UNIQUE (survey_id, name)
+);
+
+CREATE INDEX IF NOT EXISTS invites_by_survey ON invites (survey_id, created_at);

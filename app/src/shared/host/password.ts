@@ -46,3 +46,11 @@ export function generatePassword(random: RandomSource): string {
   }
   return out;
 }
+
+/**
+ * 誰も知らない（元のパスワードが、存在しない）ハッシュ。招待のアンケートの `passwordHash` に入れる：
+ * 古い Worker（招待を知らない）に戻っても、「パスワードなし＝誰でも開ける」にならず、どのパスワードも通らない。
+ */
+export function unknownPasswordHash(random: RandomSource): string {
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${toHex(random.bytes(SALT_BYTES))}$${toHex(random.bytes(HASH_BITS / 8))}`;
+}

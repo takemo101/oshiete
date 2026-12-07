@@ -9,6 +9,7 @@ import { createToaster } from './parts/toast';
 import { whoParts } from './parts/who';
 import { hrefOf, parseRoute, type Route } from './route';
 import { mountAggregate } from './screens/aggregate';
+import { mountInvites } from './screens/invites';
 import { mountPublish } from './screens/publish';
 import { mountResponses } from './screens/responses';
 import { mountSettings } from './screens/settings';
@@ -17,6 +18,7 @@ import { mountSurveyList } from './screens/survey-list';
 export interface AdminEnvironment {
   readonly fetch: typeof fetch;
   readonly copyText: (text: string) => Promise<boolean>;
+  readonly saveText: (filename: string, text: string) => void;
   readonly window: Window;
 }
 
@@ -67,6 +69,7 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
   const ctx: AdminContext = {
     client: createAdminClient(env.fetch),
     copyText: env.copyText,
+    saveText: env.saveText,
     toast: toaster.show,
     respondentUrl: (id) => `${env.window.location.origin}/s/${encodeURIComponent(id)}`,
     navigate: (route, message) => {
@@ -92,6 +95,8 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
         return mountAggregate(page, ctx, route.id);
       case 'responses':
         return mountResponses(page, ctx, route.id, undefined);
+      case 'invites':
+        return mountInvites(page, ctx, route.id);
       case 'settings':
         return mountSettings(page, ctx, route.id);
       case 'response':

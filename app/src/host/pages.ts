@@ -1,4 +1,4 @@
-// サーバーが直接出す、簡素な HTML：入口・パスワードの入力画面。画面のバンドルは、読まない（スクリプトは、外観を反映する `/theme.js` だけ）。
+// サーバーが直接出す、簡素な HTML：入口・パスワードの入力画面・招待の案内。画面のバンドルは、読まない（スクリプトは、外観を反映する `/theme.js` だけ）。
 import { escapeHtml } from '../shared';
 
 const STYLE = `body{font:16px/1.7 system-ui,sans-serif;margin:0;padding:2rem 1rem;background:#f8fafc;color:#0f172a}
@@ -64,3 +64,27 @@ ${message}<form method="post" action="/s/${escapeHtml(survey.id)}/unlock">
 </form>`,
   );
 }
+
+/** 招待のアンケートを、リンクなしで開いたとき（中立：フォームなし。題も、出さない） */
+export const invitePromptPage = (): string =>
+  page(
+    'oshiete',
+    '<h1>招待されたリンクから開いてください</h1>\n<p>このアンケートは、招待された人だけが回答できます。リンクは、招待した人から、お受け取りください。</p>',
+  );
+
+/** 知らない・形が不正・別のアンケートの token（取り消しか、存在しないかを、区別しない） */
+export const linkUnavailablePage = (): string =>
+  page(
+    'このリンクは使えません',
+    '<h1>このリンクは使えません</h1>\n<p>リンクが正しいか、もう一度、確かめてください。</p>',
+  );
+
+/** 取り消された招待のリンク */
+export const inviteRevokedPage = (): string =>
+  page(
+    'このリンクは、取り消されました',
+    '<h1>このリンクは、取り消されました</h1>\n<p>招待した人に、新しいリンクを頼んでください。</p>',
+  );
+
+export const throttledPage = (): string =>
+  page('試行が多すぎます', '<h1>試行が多すぎます</h1>\n<p>しばらくしてから、やり直してください。</p>');

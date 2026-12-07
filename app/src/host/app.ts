@@ -3,6 +3,7 @@
 //
 //   管理者（Basic か Cloudflare Access）  GET /admin・/admin.js・/admin.css・/api/admin/*（定義・単体 HTML の書き出しも）
 //   回答者（パスワード→署名つきクッキー）  GET /s/:id・POST /s/:id/unlock・/api/s/:id/*
+//   回答者（招待の URL→署名つきクッキー）  GET /s/:id/i/:token（303 で /s/:id へ）・GET /s/:id・/api/s/:id/*
 //   公開  GET /・/theme.js・/vendor/mermaid.min.js・/assets/*
 //
 // 守り：どの応答にも no-store・nosniff。`/api/` の書き込みは `X-Requested-With: oshiete` が要り、`Origin` があれば自分のオリジンだけ。
@@ -15,6 +16,7 @@ import {
   ADMIN_LIMIT,
   type Admin,
   accessUserName,
+  addInvites,
   adminAggregate,
   adminDefinition,
   adminResponses,
@@ -22,19 +24,27 @@ import {
   authenticateAdmin,
   changePassword,
   closeSurvey,
+  createInviteSigner,
   createPassSigner,
   describeHostError,
   effectiveStatus,
+  getAdminSurvey,
   type HostCore,
   type HostError,
   hideSurvey,
+  type InviteEntry,
   invariant,
+  inviteCookieName,
+  inviteForCookie,
+  inviteUrl,
   isAccessAdmin,
   isThrottled,
   listAdminSurveys,
+  listInvitesAdmin,
   missingPlaceholder,
   newPid,
   openForRespondent,
+  openInvite,
   PASS_MAX_AGE_SECONDS,
   type Pass,
   type Pid,
@@ -44,8 +54,12 @@ import {
   parseSubmitBody,
   parseSurveyId,
   passCookieName,
+  patchInvite,
+  pidOfInvite,
   publishState,
   publishSurvey,
+  reissueInvite,
+  removeInvite,
   removeResponse,
   removeSurvey,
   renderHtml,
@@ -53,6 +67,7 @@ import {
   reopenSurvey,
   respondentMeta,
   respondentState,
+  revokeInvite,
   ridOf,
   type StoredSurvey,
   type SurveyId,
@@ -66,7 +81,16 @@ import {
 } from '../shared';
 import { HttpError, LIMITS, readJson, readText } from './body';
 import type { HostDeps } from './deps';
-import { type GateNotice, gatePage, notFoundPage, rootPage } from './pages';
+import {
+  type GateNotice,
+  gatePage,
+  invitePromptPage,
+  inviteRevokedPage,
+  linkUnavailablePage,
+  notFoundPage,
+  rootPage,
+  throttledPage,
+} from './pages';
 
 /** 回答の画面の CSP。画面は、1 つの HTML にスクリプトを埋めてある（`'unsafe-inline'`）。通信は、同じオリジンだけ */
 const PAGE_CSP = [
@@ -101,15 +125,24 @@ function statusOf(e: HostError): FailStatus {
   switch (e.kind) {
     case 'not-found':
     case 'response-not-found':
+    case 'invite-not-found':
       return 404;
     case 'invalid-input':
+    case 'invalid-name':
     case 'confirm-required':
       return 400;
+    case 'invite-revoked':
+      return 403;
     case 'wrong-password':
       return 401;
     case 'closed':
     case 'definition-changed':
     case 'share-changed':
+    case 'access-changed':
+    case 'duplicate-name':
+    case 'not-invite-survey':
+    case 'not-password-survey':
+    case 'invite-limit':
       return 409;
     case 'too-large':
       return 413;
@@ -118,9 +151,13 @@ function statusOf(e: HostError): FailStatus {
   }
 }
 
+type Respondent = { readonly kind: 'anonymous' } | { readonly kind: 'invite'; readonly name: string };
+
 interface Vars {
+  /** その人から見たアンケート（招待のときは、期限が、招待者の期限との早いほう） */
   survey: StoredSurvey;
   pid: Pid;
+  respondent: Respondent;
   /** 管理者の経路を通った人（Basic：ユーザー名、Access：メールアドレス・`token:<クライアント ID>`） */
   adminUser: string;
 }
@@ -146,6 +183,7 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
   invariant(deps.secrets.sessionSecret.length >= 16, 'OSHIETE_SESSION_SECRET は、16 字以上にしてください');
   const core: HostCore = { repo: deps.repo, clock: deps.clock, random: deps.random };
   const signer = createPassSigner(deps.secrets.sessionSecret);
+  const inviteSigner = createInviteSigner(deps.secrets.sessionSecret);
   let adminList: Promise<readonly Admin[]> | undefined;
   const admins = (): Promise<readonly Admin[]> => {
     adminList ??= parseAdmins(deps.secrets.admins);
@@ -156,7 +194,19 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
 
   const failJson = (c: Context, e: HostError): Response => {
     const messages = describeHostError(e);
-    return c.json({ ok: false, kind: e.kind, error: messages.join('\n'), errors: messages }, statusOf(e));
+    const text = messages.join('\n');
+    // `kind`＝機械が読む名前。`error`・`message`＝日本語の文（同じ）。`names`＝該当の名前（招待者の名前の不正・重複）
+    return c.json(
+      {
+        ok: false,
+        kind: e.kind,
+        error: text,
+        message: text,
+        errors: messages,
+        ...(e.kind === 'duplicate-name' || e.kind === 'invalid-name' ? { names: e.names } : {}),
+      },
+      statusOf(e),
+    );
   };
   /** 存在しない・閲覧禁止（区別しない） */
   const notFoundJson = (c: Context): Response => failJson(c, { kind: 'not-found' });
@@ -174,7 +224,7 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     const res = new Response(c.res.body, c.res);
     res.headers.set('x-content-type-options', 'nosniff');
     // no-referrer だと、Chrome は、同じオリジンのフォームの POST に `Origin: null` を付ける（Origin の検査が通らない）。外へは、送らない
-    res.headers.set('referrer-policy', 'same-origin');
+    if (!res.headers.has('referrer-policy')) res.headers.set('referrer-policy', 'same-origin');
     if (!res.headers.has('cache-control')) res.headers.set('cache-control', 'no-store');
     c.res = res;
   });
@@ -305,6 +355,32 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     });
   };
 
+  /** 招待のクッキーから、いまの招待者（`tokenVersion`・取り消し・期限は、毎回、保存された行で確かめる）。使えなければ undefined */
+  const entryOf = async (c: Context, survey: StoredSurvey): Promise<InviteEntry | undefined> => {
+    const token = getCookie(c, inviteCookieName(survey.id));
+    if (token === undefined) return undefined;
+    const pass = await inviteSigner.verify(token, nowMs());
+    return pass?.sid === survey.id ? inviteForCookie(core, survey, pass) : undefined;
+  };
+  /** 招待のクッキー：期限は、その人の期限（なければ 30 日）。Secure は、https のときだけ（手元の http でも動く） */
+  const issueInvitePass = async (c: Context, entry: InviteEntry): Promise<void> => {
+    const token = await inviteSigner.sign({
+      sid: entry.survey.id,
+      iid: entry.invite.id,
+      tv: entry.invite.tokenVersion,
+      iat: nowMs(),
+    });
+    const left =
+      entry.survey.deadline === null ? Number.NaN : Math.ceil((Date.parse(entry.survey.deadline) - nowMs()) / 1000);
+    setCookie(c, inviteCookieName(entry.survey.id), token, {
+      httpOnly: true,
+      secure: new URL(c.req.url).protocol === 'https:',
+      sameSite: 'Lax',
+      path: '/',
+      maxAge: left > 0 ? Math.min(left, PASS_MAX_AGE_SECONDS) : PASS_MAX_AGE_SECONDS,
+    });
+  };
+
   /** 画面の雛形（`app.html`）。ないものは、配備の誤り（Defect） */
   const pageTemplate = async (): Promise<string> => {
     const template = await deps.assets.get('app.html');
@@ -315,12 +391,35 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     return text;
   };
 
+  /** 回答の画面（単体 HTML）。`survey` は、その人から見たもの（期限が、招待者の期限との早いほう） */
+  const servePage = async (c: Context, survey: StoredSurvey, respondent: Respondent): Promise<Response> => {
+    const html = renderHtml({
+      template: await pageTemplate(),
+      survey: survey.definition,
+      meta: { hash: survey.hash, built: deps.clock.now() },
+      live: {
+        session: survey.id,
+        api: `/api/s/${survey.id}`,
+        mode: 'host',
+        share: survey.share,
+        deadline: survey.deadline,
+        respondent,
+      },
+    });
+    return c.html(html, 200, { 'content-security-policy': PAGE_CSP });
+  };
+
   app.get('/s/:id', async (c) => {
     const id = surveyIdOf(c);
     if (id === undefined) return notFoundHtml(c);
     const opened = await openForRespondent(core, id);
     if (!opened.ok) return notFoundHtml(c);
     const survey = opened.value;
+    if (survey.access === 'invite') {
+      const entry = await entryOf(c, survey);
+      if (entry === undefined) return c.html(invitePromptPage(), 200, { 'content-security-policy': PLAIN_CSP });
+      return servePage(c, entry.survey, { kind: 'invite', name: entry.invite.name });
+    }
     let pass = await passOf(c, id);
     if (pass?.pv !== survey.passwordVersion) pass = undefined;
     if (pass === undefined) {
@@ -330,13 +429,33 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
       // パスワードなし：URL を知っていれば入れる。匿名の ID だけを、クッキーで渡す
       await issuePass(c, survey, newPid(deps.random));
     }
-    const html = renderHtml({
-      template: await pageTemplate(),
-      survey: survey.definition,
-      meta: { hash: survey.hash, built: deps.clock.now() },
-      live: { session: id, api: `/api/s/${id}`, mode: 'host', share: survey.share, deadline: survey.deadline },
-    });
-    return c.html(html, 200, { 'content-security-policy': PAGE_CSP });
+    return servePage(c, survey, { kind: 'anonymous' });
+  });
+
+  // 招待の URL：有効なら、クッキーを付けて、token の無い URL へ 303（アドレスバー・履歴に、token を残さない）。
+  // 知らない token・形の不正・別のアンケートの token は、どれも同じ 404（失敗は、IP ごとに数える）
+  app.get('/s/:id/i/:token', async (c) => {
+    const noStore = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
+    const id = surveyIdOf(c);
+    const opened = id === undefined ? undefined : await openInvite(core, id, c.req.param('token'), ipOf(c));
+    if (id === undefined || opened === undefined) {
+      return c.html(linkUnavailablePage(), 404, { ...noStore, 'content-security-policy': PLAIN_CSP });
+    }
+    if (!opened.ok) {
+      const [error] = opened.errors;
+      invariant(error !== undefined, '失敗には、理由が 1 つ以上あります');
+      const [page, status] =
+        error.kind === 'throttled'
+          ? ([throttledPage(), 429] as const)
+          : error.kind === 'invite-revoked'
+            ? ([inviteRevokedPage(), 403] as const)
+            : ([linkUnavailablePage(), 404] as const);
+      return c.html(page, status, { ...noStore, 'content-security-policy': PLAIN_CSP });
+    }
+    await issueInvitePass(c, opened.value);
+    c.header('cache-control', 'no-store');
+    c.header('referrer-policy', 'no-referrer');
+    return c.redirect(`/s/${id}`, 303);
   });
 
   app.post('/s/:id/unlock', async (c) => {
@@ -378,14 +497,32 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     const opened = await openForRespondent(core, id);
     if (!opened.ok) return notFoundJson(c);
     const survey = opened.value;
+    if (survey.access === 'invite') {
+      // 招待：毎回、保存された招待者の行で確かめる（再発行・取り消しが、すぐ効く）
+      const entry = await entryOf(c, survey);
+      if (entry === undefined)
+        return c.json({ ok: false, error: '認証が必要です（招待のリンクから、開き直してください）' }, 401);
+      c.set('survey', entry.survey);
+      c.set('pid', pidOfInvite(entry.invite.id));
+      c.set('respondent', { kind: 'invite', name: entry.invite.name });
+      await next();
+      return;
+    }
     const pass = await passOf(c, id);
     if (pass === undefined || pass.pv !== survey.passwordVersion) {
       return c.json({ ok: false, error: '認証が必要です（パスワードを入力してください）' }, 401);
     }
     c.set('survey', survey);
     c.set('pid', pass.pid);
+    c.set('respondent', { kind: 'anonymous' });
     await next();
   });
+
+  /** 招待（記名）のとき、回答者名は、招待者の名前 */
+  const nameOf = (c: Context<AppEnv>): string | undefined => {
+    const respondent = c.get('respondent');
+    return respondent.kind === 'invite' ? respondent.name : undefined;
+  };
 
   /** 共有のしかたの違う経路は、存在しない（配布は `state`、共同回答は `room`） */
   const onlyFor =
@@ -398,11 +535,14 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
   app.use('/api/s/:id/room', onlyFor('collaborate'));
   app.use('/api/s/:id/room/*', onlyFor('collaborate'));
 
-  app.get('/api/s/:id/state', async (c) => c.json(await respondentState(core, c.get('survey'), c.get('pid'))));
+  app.get('/api/s/:id/state', async (c) =>
+    c.json(await respondentState(core, c.get('survey'), c.get('pid'), nameOf(c))),
+  );
 
   app.put('/api/s/:id/state', async (c) => {
     const saved = await saveResponse(core, c.get('survey'), c.get('pid'), await readJson(c, LIMITS.respondent), {
       submit: false,
+      respondent: nameOf(c),
     });
     return saved.ok ? c.json({ ok: true, updatedAt: saved.value.updatedAt }) : failJson(c, first(saved.errors));
   });
@@ -426,6 +566,7 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     }
     const saved = await saveResponse(core, survey, c.get('pid'), await readJson(c, LIMITS.respondent), {
       submit: true,
+      respondent: nameOf(c),
     });
     return saved.ok
       ? c.json({ ok: true, updatedAt: saved.value.updatedAt, submittedAt: saved.value.submittedAt })
@@ -507,6 +648,72 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     c.json({ auth: adminAuth.mode === 'access' ? 'access' : 'basic', user: c.get('adminUser') }),
   );
   app.get('/api/admin/surveys', async (c) => c.json(await listAdminSurveys(core)));
+
+  app.get(
+    '/api/admin/surveys/:id',
+    withId(async (c, id) => {
+      const r = await getAdminSurvey(core, id);
+      return r.ok ? c.json(r.value) : failJson(c, first(r.errors));
+    }),
+  );
+
+  /* ---------- 管理者：招待者（URL は、追加・再発行の応答にだけ出る。一覧には、token・URL を含まない） ---------- */
+  app.get(
+    '/api/admin/surveys/:id/invites',
+    withId(async (c, id) => {
+      const r = await listInvitesAdmin(core, id);
+      return r.ok ? c.json({ invites: r.value.invites }) : failJson(c, first(r.errors));
+    }),
+  );
+  app.post(
+    '/api/admin/surveys/:id/invites',
+    withId(async (c, id) => {
+      const r = await addInvites(core, id, await readJson(c, LIMITS.invites));
+      if (!r.ok) return failJson(c, first(r.errors));
+      const origin = new URL(c.req.url).origin;
+      return c.json(
+        {
+          invites: r.value.map(({ invite, token }) => ({
+            id: invite.id,
+            name: invite.name,
+            url: inviteUrl(origin, id, token),
+            expiresAt: invite.expiresAt,
+          })),
+        },
+        201,
+      );
+    }),
+  );
+  app.post(
+    '/api/admin/surveys/:id/invites/:inviteId/reissue',
+    withId(async (c, id) => {
+      const r = await reissueInvite(core, id, c.req.param('inviteId') ?? '');
+      if (!r.ok) return failJson(c, first(r.errors));
+      const { invite, token } = r.value;
+      return c.json({ id: invite.id, name: invite.name, url: inviteUrl(new URL(c.req.url).origin, id, token) });
+    }),
+  );
+  app.post(
+    '/api/admin/surveys/:id/invites/:inviteId/revoke',
+    withId(async (c, id) => {
+      const r = await revokeInvite(core, id, c.req.param('inviteId') ?? '');
+      return r.ok ? c.json({ ok: true }) : failJson(c, first(r.errors));
+    }),
+  );
+  app.patch(
+    '/api/admin/surveys/:id/invites/:inviteId',
+    withId(async (c, id) => {
+      const r = await patchInvite(core, id, c.req.param('inviteId') ?? '', await readJson(c, LIMITS.unlock));
+      return r.ok ? c.json({ ok: true }) : failJson(c, first(r.errors));
+    }),
+  );
+  app.delete(
+    '/api/admin/surveys/:id/invites/:inviteId',
+    withId(async (c, id) => {
+      const r = await removeInvite(core, id, c.req.param('inviteId') ?? '');
+      return r.ok ? c.json({ ok: true }) : failJson(c, first(r.errors));
+    }),
+  );
 
   app.put(
     '/api/admin/surveys/:id',

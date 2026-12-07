@@ -27,6 +27,9 @@ import {
 /** ホスト型の、共有のしかた。`distribute`＝おのおのが匿名で回答する・`collaborate`＝1 つの回答を全員で編集する */
 export type Share = 'distribute' | 'collaborate';
 
+/** 回答者：招待された人（記名。回答は、その名前に結びつく）か、匿名か */
+export type Respondent = { readonly kind: 'invite'; readonly name: string } | { readonly kind: 'anonymous' };
+
 /** サーバー（`#oshiete-live`）：AI モードと、ホスト型 */
 export type LiveEndpoint =
   | {
@@ -42,6 +45,7 @@ export type LiveEndpoint =
       readonly share: Share;
       /** 締め切り（ISO 8601）。なければ null */
       readonly deadline: string | null;
+      readonly respondent: Respondent;
     };
 
 /** ホスト型のときだけ持つ、サーバーの状態（`meta`） */

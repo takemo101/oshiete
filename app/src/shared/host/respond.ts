@@ -1,5 +1,6 @@
 // 回答者の操作：入る（アンケートの存在・パスワード）・自分の回答を読む・保存する・提出する。
-// 回答者は匿名：`pid`（クッキーの中のランダムな ID）だけを持つ。名前・IP は、回答と結びつけない。
+// 回答者は、パスワードのアンケートでは匿名：`pid`（クッキーの中のランダムな ID）だけを持つ。名前・IP は、回答と結びつけない。
+// 招待のアンケートは記名：`pid` は招待者の ID（`inv_…`）。
 import type { AnswerSheet } from '../answers';
 import type { SurveyId } from '../ids';
 import { fail, ok, type Result } from '../result';
@@ -32,6 +33,8 @@ export async function unlockSurvey(
   const opened = await openForRespondent(core, id);
   if (!opened.ok) return opened;
   const survey = opened.value;
+  // 招待のアンケートには、パスワードの入り口がない（存在しないものと同じ）
+  if (survey.access === 'invite') return fail({ kind: 'not-found' });
   if (survey.passwordHash === null) return ok(survey);
   const key = await throttleKey('unlock', id, ip);
   const nowMs = Date.parse(core.clock.now());
@@ -83,12 +86,20 @@ export function respondentMeta(survey: StoredSurvey, now: string, submittedAt: s
   };
 }
 
-export async function respondentState(core: HostCore, survey: StoredSurvey, pid: Pid): Promise<RespondentState> {
+/**
+ * 自分の回答の状態。`respondent`：招待のとき、招待者の名前（記名：回答者名は、名前に固定。名前を直しても、いまの名前）。
+ */
+export async function respondentState(
+  core: HostCore,
+  survey: StoredSurvey,
+  pid: Pid,
+  respondent?: string,
+): Promise<RespondentState> {
   const mine = await core.repo.getResponse(survey.id, pid);
   return {
     survey: stripForCustomer(survey.definition),
     hash: survey.hash,
-    state: mine?.sheet ?? null,
+    state: mine === undefined ? null : respondent === undefined ? mine.sheet : { ...mine.sheet, respondent },
     meta: respondentMeta(survey, core.clock.now(), mine?.submittedAt ?? null),
   };
 }
@@ -107,18 +118,20 @@ export async function saveResponse(
   survey: StoredSurvey,
   pid: Pid,
   body: unknown,
-  opts: { readonly submit: boolean },
+  opts: { readonly submit: boolean; readonly respondent?: string },
 ): Promise<Result<Saved, HostError>> {
   const now = core.clock.now();
   if (effectiveStatus(survey, now) !== 'open') return fail({ kind: 'closed' });
   const sheet = parseStateBody(surveyOf(survey), body, now);
   if (!sheet.ok) return fail({ kind: 'invalid-input', issues: sheet.errors });
+  // 招待（記名）：回答者名は、招待者の名前に固定する
+  const named = opts.respondent === undefined ? sheet.value : { ...sheet.value, respondent: opts.respondent };
   const existing = await core.repo.getResponse(survey.id, pid);
   const submittedAt = opts.submit ? now : (existing?.submittedAt ?? null);
   await core.repo.putResponse({
     surveyId: survey.id,
     pid,
-    sheet: sheet.value,
+    sheet: named,
     startedAt: existing?.startedAt ?? now,
     updatedAt: now,
     submittedAt,

@@ -50,7 +50,7 @@ async function boot(): Promise<void> {
     storageWritable: progress.writable,
     preferences,
     api,
-    host: live?.mode === 'host' ? { deadline: live.deadline } : null,
+    host: live?.mode === 'host' ? { deadline: live.deadline, respondent: live.respondent } : null,
     collab: roomApi ? { api: roomApi, names: createBrowserNameStore(storage) } : null,
   });
   startTheme(store);

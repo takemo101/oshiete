@@ -12,8 +12,15 @@ export const HOST_SUBS = [
   'hide',
   'open',
   'password',
+  'invite',
   'destroy',
 ] as const;
 export type HostSub = (typeof HOST_SUBS)[number];
 
 export const isHostSub = (s: string | undefined): s is HostSub => HOST_SUBS.some((n) => n === s);
+
+/** `host invite <サブコマンド>`（招待者の管理）。対応表（invite.ts）と、型で揃う */
+export const INVITE_SUBS = ['add', 'list', 'reissue', 'revoke', 'remove', 'expire', 'rename'] as const;
+export type InviteSub = (typeof INVITE_SUBS)[number];
+
+export const isInviteSub = (s: string | undefined): s is InviteSub => INVITE_SUBS.some((n) => n === s);

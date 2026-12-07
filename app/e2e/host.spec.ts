@@ -28,7 +28,7 @@ function watchErrors(page: Page): string[] {
   return errors;
 }
 
-const start = (options: { deadline?: string | null } = {}) =>
+const start = (options: Omit<Parameters<typeof startHostMockServer>[0], 'outDir' | 'survey' | 'mermaidFile'> = {}) =>
   startHostMockServer({
     outDir: OUT,
     survey: readExample('sample.survey.json'),
@@ -257,6 +257,79 @@ test.describe('締め切り', () => {
       await page.getByRole('radio', { name: /Excel/ }).click();
       await expect(heading(page, CLOSED_TITLE)).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText('期限が過ぎました。このアンケートは、回答を受け付けていません。')).toBeVisible();
+    } finally {
+      await context.close();
+      await server.kill();
+    }
+  });
+});
+
+test.describe('招待（記名）', () => {
+  test('導入で記名と言い、ヘッダーに名前を出す。名前の HTML は文字のまま。提出 → 直す → 出し直しは、配布と同じ', async ({
+    browser,
+  }) => {
+    const name = '山田 <b>太郎</b>';
+    const server = await start({ respondent: { kind: 'invite', name } });
+    const context = await newContext(browser);
+    const page = await context.newPage();
+    const errors = watchErrors(page);
+    try {
+      await page.goto(server.url);
+      await expect(page.locator('.privacy')).toHaveText(
+        `${name}さんとして回答しています。この URL は、あなた専用です。ほかの人に教えないでください。回答は、お名前と結びついて記録されます。途中の回答は自動で保存され、最後に「完了」を押すと、提出になります。`,
+      );
+      await expect(page.locator('.privacy b')).toHaveCount(0);
+      await expect(page.locator('header.hd .hd-host-name')).toHaveText(name);
+      await expect(page.getByText('匿名')).toHaveCount(0);
+      await expect(page.getByLabel('お名前')).toHaveCount(0);
+
+      await page.getByRole('button', { name: 'はじめる' }).click();
+      await page.getByRole('radio', { name: /Excel/ }).click();
+      await nav(page).getByRole('button', { name: '回答の確認' }).click();
+      await page.getByRole('button', { name: '完了', exact: true }).click();
+      await expect(heading(page, 'ご回答ありがとうございました')).toBeVisible();
+      await page.getByRole('button', { name: '回答を直す' }).click();
+      await page.getByRole('button', { name: 'この回答を直す' }).first().click();
+      await page.getByRole('radio', { name: /紙・ホワイトボード/ }).click();
+      await page.getByRole('button', { name: '確認に戻る' }).click();
+      await page.getByRole('button', { name: '完了', exact: true }).click();
+      await expect(heading(page, 'ご回答ありがとうございました')).toBeVisible();
+      expect(server.submissions).toHaveLength(2);
+      expect(server.submissions[1]).toMatchObject({ answers: { tool: { value: 'paper' } } });
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+      await server.kill();
+    }
+  });
+
+  test('スマホ幅：長い名前でも、ヘッダーは横にはみ出さない', async ({ browser }) => {
+    const server = await start({ respondent: { kind: 'invite', name: 'とても長い名前の人'.repeat(5) } });
+    const context = await browser.newContext({ timezoneId: 'Asia/Tokyo', viewport: { width: 390, height: 800 } });
+    const page = await context.newPage();
+    try {
+      await page.goto(server.url);
+      await expect(page.locator('header.hd .hd-host-who')).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+      const box = await page.locator('header.hd .hd-host-who').boundingBox();
+      expect(box && box.x + box.width).toBeLessThanOrEqual(390);
+    } finally {
+      await context.close();
+      await server.kill();
+    }
+  });
+
+  test('匿名（respondent なし）の配布：導入・ヘッダーは「匿名」', async ({ browser }) => {
+    const server = await start();
+    const context = await newContext(browser);
+    const page = await context.newPage();
+    try {
+      await page.goto(server.url);
+      await expect(page.locator('header.hd').getByText('匿名で回答中')).toBeVisible();
+      await expect(page.getByText('さんとして回答しています')).toHaveCount(0);
     } finally {
       await context.close();
       await server.kill();
