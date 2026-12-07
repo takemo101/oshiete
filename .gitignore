@@ -7,5 +7,5 @@ app/playwright-report/
 *.log
 skills/oshiete/examples/full-check.html
 admins.txt
-oshiete-host/.wrangler/
+oshiete-host/
 surveys/
