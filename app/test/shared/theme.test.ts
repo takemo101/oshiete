@@ -3,15 +3,18 @@ import { describe, expect, test } from 'vitest';
 import {
   createThemeController,
   effectiveAppearance,
+  nextTheme,
   parseTheme,
   type SystemScheme,
   THEME_ATTRIBUTE,
   THEME_BOOT_SCRIPT,
   THEME_LABELS,
+  THEME_ORDER,
   THEME_STORAGE_KEY,
   THEMES,
   type ThemeStorage,
   themeAttribute,
+  themeButtonLabel,
 } from '../../src/shared';
 
 /** 偽の保存先・`<html>`・OS の配色 */
@@ -58,7 +61,7 @@ describe('設定の読み取り', () => {
 
   test('3 択のラベルがそろっている', () => {
     expect(Object.keys(THEME_LABELS).sort()).toEqual([...THEMES].sort());
-    expect(THEME_LABELS.system).toBe('自動（OS に合わせる）');
+    expect(THEME_LABELS.system).toBe('システム（自動）');
   });
 
   test('実効の外観：system は OS に従い、light・dark は OS に依らない', () => {
@@ -68,6 +71,20 @@ describe('設定の読み取り', () => {
     expect(effectiveAppearance('dark', false)).toBe('dark');
     expect(themeAttribute('system')).toBeNull();
     expect(themeAttribute('dark')).toBe('dark');
+  });
+});
+
+describe('巡るボタン', () => {
+  test('system → light → dark → system の順に巡る', () => {
+    expect(THEME_ORDER).toEqual(['system', 'light', 'dark']);
+    expect(['system', 'light', 'dark'].map((t) => nextTheme(parseTheme(t)))).toEqual(['light', 'dark', 'system']);
+  });
+
+  test('説明文：system のときだけ「いまは…」を足す。押すと次の設定になると言う', () => {
+    expect(themeButtonLabel('system', 'light')).toBe('外観：システム（自動）。いまはライト。押すと、ライトにします');
+    expect(themeButtonLabel('system', 'dark')).toBe('外観：システム（自動）。いまはダーク。押すと、ライトにします');
+    expect(themeButtonLabel('light', 'light')).toBe('外観：ライト。押すと、ダークにします');
+    expect(themeButtonLabel('dark', 'dark')).toBe('外観：ダーク。押すと、システム（自動）にします');
   });
 });
 

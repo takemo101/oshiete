@@ -44,50 +44,63 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function openMenu() {
-  const user = userEvent.setup();
+function renderHeader(options: { systemDark?: boolean } = {}) {
+  const os = stubSystemScheme(options.systemDark === true);
+  resetBrowserTheme(); // OS の配色の偽物を、つなぎ直す
+  browserTheme().start(); // 保存された選びを反映し、OS の変化を追う（入口の `startBrowserTheme`）
   renderApp(createHarness(surveyOf(SAMPLE)).store);
-  await user.click(screen.getByRole('button', { name: 'メニュー' }));
-  return { user, group: screen.getByRole('group', { name: '外観' }) };
+  return { user: userEvent.setup(), os };
 }
-const radio = (group: HTMLElement, name: string) => within(group).getByRole('menuitemradio', { name });
+const themeButton = () => screen.getByRole('button', { name: /^外観：/ });
 
-describe('メニューの「外観」', () => {
-  it('3 択（自動・ライト・ダーク）が並び、既定は「自動」が選ばれている', async () => {
-    const { group } = await openMenu();
-    expect(
-      within(group)
-        .getAllByRole('menuitemradio')
-        .map((r) => r.textContent?.replace('✓', '')),
-    ).toEqual(['自動（OS に合わせる）', 'ライト', 'ダーク']);
-    expect(radio(group, '自動（OS に合わせる）')).toHaveAttribute('aria-checked', 'true');
-    expect(radio(group, 'ライト')).toHaveAttribute('aria-checked', 'false');
-    expect(radio(group, 'ダーク')).toHaveAttribute('aria-checked', 'false');
+describe('ヘッダーの外観ボタン', () => {
+  it('メニューの中ではなく、ヘッダーにある。既定は「システム（自動）」で、絵はモニター', () => {
+    renderHeader();
+    const button = themeButton();
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: /^外観：/ })).toBe(button);
+    expect(button).toHaveAttribute('data-theme-mode', 'system');
+    expect(button.querySelector('svg')).not.toBeNull();
+    expect(screen.queryByRole('menuitemradio', { hidden: true })).toBeNull();
   });
 
-  it('「ダーク」「ライト」で、data-theme と保存が変わる。選びは、開き直しても映る', async () => {
-    const { user, group } = await openMenu();
-    await user.click(radio(group, 'ダーク'));
-    expect(html.getAttribute('data-theme')).toBe('dark');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
-    expect(screen.getByRole('menu', { hidden: true })).not.toBeVisible();
-
-    await user.click(screen.getByRole('button', { name: 'メニュー' }));
-    expect(radio(screen.getByRole('group', { name: '外観' }), 'ダーク')).toHaveAttribute('aria-checked', 'true');
-    await user.click(radio(screen.getByRole('group', { name: '外観' }), 'ライト'));
-    expect(html.getAttribute('data-theme')).toBe('light');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+  it('押すたびに、system → light → dark → system と巡り、data-theme・保存・title・aria-label・data-theme-mode が変わる', async () => {
+    const { user } = renderHeader();
+    const steps = [
+      { mode: 'light', attr: 'light', stored: 'light', label: '外観：ライト。押すと、ダークにします' },
+      { mode: 'dark', attr: 'dark', stored: 'dark', label: '外観：ダーク。押すと、システム（自動）にします' },
+      {
+        mode: 'system',
+        attr: null,
+        stored: null,
+        label: '外観：システム（自動）。いまはライト。押すと、ライトにします',
+      },
+    ] as const;
+    expect(themeButton()).toHaveAttribute('aria-label', steps[2].label);
+    const icons = new Set<string>([themeButton().innerHTML]);
+    for (const step of steps) {
+      await user.click(themeButton());
+      expect(html.getAttribute('data-theme')).toBe(step.attr);
+      expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe(step.stored);
+      expect(themeButton()).toHaveAttribute('data-theme-mode', step.mode);
+      expect(themeButton()).toHaveAttribute('aria-label', step.label);
+      expect(themeButton()).toHaveAttribute('title', step.label);
+      icons.add(themeButton().innerHTML);
+    }
+    expect(icons.size).toBe(3); // モニター・太陽・月
   });
 
-  it('「自動」で、属性が外れ、保存のキーが消える', async () => {
+  it('OS がダークで system のとき、「いまはダーク」と言う。OS が変わると、言い直す', async () => {
+    const { os } = renderHeader({ systemDark: true });
+    expect(themeButton()).toHaveAttribute('aria-label', '外観：システム（自動）。いまはダーク。押すと、ライトにします');
+    act(() => os.flip(false));
+    await waitFor(() => expect(themeButton()).toHaveAttribute('aria-label', expect.stringContaining('いまはライト')));
+  });
+
+  it('保存済みの選びで起動する（再読み込みで保つ）', () => {
     localStorage.setItem(THEME_STORAGE_KEY, 'dark');
-    html.setAttribute('data-theme', 'dark');
     resetBrowserTheme();
-    const { user, group } = await openMenu();
-    expect(radio(group, 'ダーク')).toHaveAttribute('aria-checked', 'true');
-    await user.click(radio(group, '自動（OS に合わせる）'));
-    expect(html.hasAttribute('data-theme')).toBe(false);
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+    renderHeader();
+    expect(themeButton()).toHaveAttribute('data-theme-mode', 'dark');
   });
 
   it('保存できない環境でも、その場で切り替わり、保存できないことを知らせる', async () => {
@@ -95,10 +108,17 @@ describe('メニューの「外観」', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('quota', 'QuotaExceededError');
     });
-    const { user, group } = await openMenu();
-    await user.click(radio(group, 'ダーク'));
-    expect(html.getAttribute('data-theme')).toBe('dark');
+    const { user } = renderHeader();
+    await user.click(themeButton());
+    expect(html.getAttribute('data-theme')).toBe('light');
     expect(await screen.findByText(/外観を保存できません/)).toBeInTheDocument();
+  });
+
+  it('「⋯」メニューには、外観の項目がない（二重にしない）', async () => {
+    const { user } = renderHeader();
+    await user.click(screen.getByRole('button', { name: 'メニュー' }));
+    expect(screen.queryByText('ダーク')).toBeNull();
+    expect(screen.queryByText('外観')).toBeNull();
   });
 });
 

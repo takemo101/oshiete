@@ -4,7 +4,7 @@ import { createAdminClient } from './client';
 import type { AdminContext } from './context';
 import { el } from './element';
 import { icon } from './icons';
-import { themeMenu } from './parts/theme-menu';
+import { themeButton } from './parts/theme-button';
 import { createToaster } from './parts/toast';
 import { whoParts } from './parts/who';
 import { hrefOf, parseRoute, type Route } from './route';
@@ -29,7 +29,7 @@ export interface AdminApp {
 export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
   const main = el('main', { id: 'main', class: 'main' });
   const toaster = createToaster();
-  const appearance = themeMenu(browserTheme(), (message) => toaster.show(message));
+  const appearance = themeButton(browserTheme(), (message) => toaster.show(message));
   /** ログイン中の名前（`whoami` が返ってから出す。返らなければ、空のまま） */
   const who = el('span', { class: 'who' });
   const listLink = el('a', { class: 'nav-link', href: hrefOf({ kind: 'list' }) }, 'アンケート');
