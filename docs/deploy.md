@@ -698,7 +698,7 @@ Worker と D1 を消します。**取り返しがつきません。** 次を満�
 - Node の `oshiete host dev` ＋ 実際の Chrome（回答者 2 人・管理画面）。
 - 偽の wrangler で、`deploy` のコマンドの順序・シークレットを標準入力で渡すこと・`--dry-run` の伏せ字。`host destroy` の確認・バックアップ・途中で失敗したときの再実行・`host.json` の更新（自動テスト）。
 - 招待モード：自動テスト（`app/test/host/invite.test.ts` ほか）と、手元の `host dev`・`wrangler dev --local` ＋ 実際の Chrome の通し。
-- API キー（MCP）：自動テスト（`app/test/host/mcp.test.ts` ほか）・手元の `host dev`・`wrangler dev --local` ＋ 実際の Chrome（キーの作成・削除）・実際の Claude Code（`claude mcp add --transport http`）・`curl`。
+- API キー（MCP）：自動テスト（`app/test/host/mcp.test.ts` ほか）・手元の `host dev`・`wrangler dev --local` ＋ 実際の Chrome（キーの作成・削除）・実際の Claude Code・pi・grok（接続・ツール一覧）・oh-my-pi（マウントで 19 ツール）・`curl`。
 - この文書の出力の例のうち、`init`・`deploy --dry-run`・`host dev`・`publish`・`status`・`pull`・`export`・`close`・`destroy --dry-run` と、ポート使用中・管理者の認証の失敗の出力は、手元（Node）で取りました。
 
 **確認していないこと**
@@ -708,7 +708,7 @@ Worker と D1 を消します。**取り返しがつきません。** 次を満�
 - Cloudflare Access（Zero Trust）・本物の公開鍵の取得・ダッシュボードの手順の文言。
 - 実際の Cloudflare での更新（[6 章](#6-更新する)）と `host destroy`（実際の `wrangler delete`・`d1 delete`。「すでに無い」を wrangler のエラー文で見分ける判断。Durable Objects・シークレット・カスタムドメインが、一緒に消えるか）。
 - 招待モード：実際の Cloudflare・実際の D1（`UNIQUE` 制約の挙動）・Cloudflare Access との組み合わせ。招待が入った版への、実際の Cloudflare での更新（新しい表が足されること）。
-- API キー・MCP：実際の Cloudflare（`/mcp`・D1 の `api_keys`）・Access のバイパス（実際の Access）・Claude Code 以外のクライアント（Cursor・Codex・ChatGPT・Claude Desktop）。
+- API キー・MCP：実際の Cloudflare（`/mcp`・D1 の `api_keys`）・Access のバイパス（実際の Access）・agy・Codex・opencode の接続とツール一覧・Cursor・ChatGPT・Claude Desktop。
 - ホスト型の HTML の書き出しで、`ASSETS` から `mermaid.min.js` を取る経路（実際の Workers）。
 - Safari・Firefox・Windows・実機のタッチ。
 

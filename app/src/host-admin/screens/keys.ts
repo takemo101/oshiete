@@ -292,9 +292,9 @@ export async function mountKeys(host: HTMLElement, ctx: AdminContext): Promise<v
       el(
         'p',
         { class: 'muted' },
-        `接続先は ${ctx.mcpUrl} です。<キー> には、作ったときに表示した API キーを入れます。`,
+        `接続先は ${ctx.mcpUrl} です。使うエージェントを選んでください。<キー> には、作ったときに表示した API キーを入れます。キーを設定ファイルに直接書くときは、そのファイルをコミットしないでください。`,
       ),
-      connectionExamples(ctx.mcpUrl, undefined, ctx),
+      connectionExamples(ctx.mcpUrl, undefined, ctx, 'agent-list'),
     ),
   );
 }

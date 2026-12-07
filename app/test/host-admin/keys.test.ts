@@ -70,16 +70,10 @@ describe('ナビと一覧', () => {
     expect(rows[2]?.getAllByText('期限切れ').length).toBeGreaterThan(0);
   });
 
-  test('キーがないときは、空の状態。接続の設定の例は、<キー> の印で出す（キーは入らない）', async () => {
+  test('キーがないときは、空の状態', async () => {
     const { fetch } = fakeFetch(keysRoute());
     const { root } = await mount(fetch, '#/keys');
     expect(within(root).getByText('まだ、API キーがありません')).toBeInTheDocument();
-    const examples = root.querySelector('.examples') as HTMLElement;
-    expect(examples.textContent).toContain('claude mcp add --transport http oshiete');
-    expect(examples.textContent).toContain(MCP());
-    expect(examples.textContent).toContain('Authorization: Bearer <キー>');
-    expect(examples.textContent).toContain('[mcp_servers.oshiete]');
-    expect(examples.textContent).toContain('"mcpServers"');
   });
 
   test('Access のときだけ、/mcp を Access の対象外にする旨を 1 文出す', async () => {
@@ -155,7 +149,7 @@ describe('作成（秘密は、1 回だけ）', () => {
     expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
   });
 
-  test('作った直後：キーを 1 回だけ出す（コピー・保存）。接続の設定の例には、キーが入る', async () => {
+  test('作った直後：キーを 1 回だけ出す（コピー・保存）', async () => {
     const user = userEvent.setup();
     const { fetch } = fakeFetch(create(), keysRoute());
     const { root, copied, saved } = await mount(fetch, '#/keys');
@@ -168,22 +162,6 @@ describe('作成（秘密は、1 回だけ）', () => {
     await waitFor(() => expect(copied).toEqual([SECRET]));
     await user.click(panel.getByRole('button', { name: 'ファイルとして保存' }));
     expect(saved).toEqual([{ filename: 'osk_NewKey-api-key.txt', text: `${SECRET}\n` }]);
-    // 3 つの例には、キーが入る
-    const code = [
-      ...panel.getAllByRole('code', { hidden: true }).map((c) => c.textContent ?? ''),
-      ...[...root.querySelectorAll('.notice-card pre code')].map((c) => c.textContent ?? ''),
-    ].join('\n');
-    expect(code).toContain(
-      `claude mcp add --transport http oshiete ${MCP()} --header "Authorization: Bearer ${SECRET}"`,
-    );
-    expect(code).toContain(`"Authorization": "Bearer ${SECRET}"`);
-    expect(code).toContain(`http_headers = { Authorization = "Bearer ${SECRET}" }`);
-    await user.click(panel.getByRole('button', { name: 'Codex の設定をコピー' }));
-    await waitFor(() => expect(copied.at(-1)).toContain(`url = "${MCP()}"`));
-    // 下の、一覧側の例は、<キー> のまま
-    const lower = [...root.querySelectorAll('.examples')].at(-1) as HTMLElement;
-    expect(lower.textContent).toContain('<キー>');
-    expect(lower.textContent).not.toContain('SECRETKEY');
   });
 
   test('閉じる前に確認する。閉じたら、キーは、画面のどこにも残らない（戻る／閉じる）', async () => {
@@ -280,5 +258,139 @@ describe('削除', () => {
       within(within(root).getByRole('form', { name: /を削除する/ })).getByRole('button', { name: '削除する' }),
     );
     expect(await within(root).findByRole('alert')).toHaveTextContent('そのキーは、ありません');
+  });
+});
+
+const AGENT_LABELS = ['omp', 'Claude Code', 'pi', 'agy', 'Codex', 'opencode', 'grok'];
+/** 選んだエージェントの例の、コード全部（ブロックごと） */
+const codeBlocks = (scope: HTMLElement): string[] =>
+  [...scope.querySelectorAll('pre code')].map((c) => c.textContent ?? '');
+
+/** 環境変数の参照（展開されない文字として、そのまま書く） */
+const REF = `$${'{'}OSHIETE_KEY}`;
+
+/** 各エージェントのコマンドの頭（選んでいないエージェントのコマンドは、出ない） */
+const COMMAND_HEAD: Readonly<Record<string, string>> = {
+  'Claude Code': 'claude mcp add',
+  pi: 'pi mcp add',
+  agy: 'agy mcp add',
+  Codex: 'codex mcp add',
+  opencode: 'opencode mcp add',
+  grok: 'grok mcp add',
+};
+
+/** 7 つのエージェントごとに、例に含まれるはずの文（環境変数の参照・コマンド・設定ファイル） */
+const EXPECTED: Readonly<Record<string, readonly string[]>> = {
+  omp: ['"type": "http"', `Bearer ${REF}`, '.omp/mcp.json'],
+  'Claude Code': ['claude mcp add --transport http oshiete', `--header 'Authorization: Bearer ${REF}'`, '.mcp.json'],
+  pi: ['pi mcp add oshiete --url', '--bearer-token-env-var OSHIETE_KEY', '.pi/mcp.json'],
+  agy: ['agy mcp add --type http -H "Authorization: Bearer', '"serverUrl"', '.agents/mcp_config.json'],
+  Codex: ['codex mcp add oshiete --url', 'bearer_token_env_var = "OSHIETE_KEY"', '.codex/config.toml'],
+  opencode: ["--header 'Authorization=Bearer {env:OSHIETE_KEY}'", '"servers"', '"oauth": false'],
+  grok: ['grok mcp add --transport http oshiete', 'bearer_token_env_var = "OSHIETE_KEY"', './.grok/config.toml'],
+};
+
+describe('接続の設定の例（推奨のエージェント 7 つ）', () => {
+  const pickerOf = (scope: HTMLElement) => within(within(scope).getByRole('group', { name: '接続するエージェント' }));
+
+  test('7 つから選ぶ（Cursor はない）。既定は Claude Code。選んだ 1 つの例だけを出す', async () => {
+    const user = userEvent.setup();
+    const { fetch } = fakeFetch(keysRoute());
+    const { root } = await mount(fetch, '#/keys');
+    const picker = pickerOf(root);
+    expect(picker.getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(AGENT_LABELS);
+    expect(within(root).queryByText('Cursor')).toBeNull();
+    expect(picker.getByRole('radio', { name: 'Claude Code' })).toBeChecked();
+    const examples = root.querySelector('.examples') as HTMLElement;
+    expect(examples.textContent).toContain(`claude mcp add --transport http oshiete ${MCP()}`);
+    expect(examples.textContent).not.toContain('codex mcp add');
+    for (const label of AGENT_LABELS) {
+      await user.click(picker.getByRole('radio', { name: label }));
+      const text = (root.querySelector('.examples') as HTMLElement).textContent ?? '';
+      for (const expected of EXPECTED[label] ?? []) expect(text).toContain(expected);
+      expect(text).toContain(MCP());
+      // 選んでいないエージェントのコマンドは、出ない
+      for (const [other, head] of Object.entries(COMMAND_HEAD)) {
+        if (other !== label) expect(text).not.toContain(head);
+      }
+    }
+  });
+
+  test('一覧の下の例（常時）：どの例にも、キーの値は入らない。<キー> の印のまま。注意の 1 文もある', async () => {
+    const user = userEvent.setup();
+    const { fetch } = fakeFetch(keysRoute());
+    const { root } = await mount(fetch, '#/keys');
+    const section = within(root).getByRole('heading', { name: '接続の設定の例' }).closest('section') as HTMLElement;
+    expect(section.textContent).toContain('そのファイルをコミットしないでください');
+    for (const label of AGENT_LABELS) {
+      await user.click(pickerOf(section).getByRole('radio', { name: label }));
+      const text = codeBlocks(section).join('\n');
+      expect(text).not.toContain('osk_');
+      expect(text).toContain('<キー>');
+    }
+    await user.click(pickerOf(section).getByRole('radio', { name: 'Codex' }));
+    expect(codeBlocks(section)[0]).toBe("export OSHIETE_KEY='<キー>'");
+  });
+
+  test('作った直後：環境変数のエージェントは、export の行にだけキーが入る（設定の例は、環境変数を参照する）', async () => {
+    const user = userEvent.setup();
+    const { fetch } = fakeFetch(create(), keysRoute());
+    const { root } = await mount(fetch, '#/keys');
+    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
+    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    const panel = (await within(root).findByRole('region', { name: /を作りました/ })) as HTMLElement;
+    expect(panel.textContent).toContain('そのファイルをコミットしないでください');
+    for (const label of ['omp', 'Claude Code', 'pi', 'Codex', 'opencode', 'grok']) {
+      await user.click(pickerOf(panel).getByRole('radio', { name: label }));
+      const blocks = codeBlocks(panel);
+      expect(blocks[0]).toBe(`export OSHIETE_KEY='${SECRET}'`);
+      expect(blocks.filter((b) => b.includes(SECRET))).toHaveLength(1);
+      expect(panel.textContent).toContain('シェルの履歴に残ります');
+    }
+  });
+
+  test('agy：環境変数が使えないので、キー入りのコマンドと設定ファイル（export の行はない）。コミットしない注意が出る', async () => {
+    const user = userEvent.setup();
+    const { fetch } = fakeFetch(create(), keysRoute());
+    const { root } = await mount(fetch, '#/keys');
+    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
+    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    const panel = (await within(root).findByRole('region', { name: /を作りました/ })) as HTMLElement;
+    await user.click(pickerOf(panel).getByRole('radio', { name: 'agy' }));
+    const blocks = codeBlocks(panel);
+    expect(blocks.some((b) => b.startsWith('export '))).toBe(false);
+    expect(blocks[0]).toBe(`agy mcp add --type http -H "Authorization: Bearer ${SECRET}" oshiete ${MCP()}`);
+    expect(blocks[1]).toContain(`"Authorization": "Bearer ${SECRET}"`);
+    expect(panel.textContent).toContain('コミットしないでください（キーが漏れます）');
+  });
+
+  test('コピーは、選んだ例の中身になる（export の行・コマンド・設定ファイル）', async () => {
+    const user = userEvent.setup();
+    const { fetch } = fakeFetch(create(), keysRoute());
+    const { root, copied } = await mount(fetch, '#/keys');
+    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
+    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    const panel = (await within(root).findByRole('region', { name: /を作りました/ })) as HTMLElement;
+    await user.click(pickerOf(panel).getByRole('radio', { name: 'Codex' }));
+    await user.click(within(panel).getByRole('button', { name: '「キーを環境変数に入れる」をコピー' }));
+    await user.click(within(panel).getByRole('button', { name: '「追加のコマンド」をコピー' }));
+    await user.click(within(panel).getByRole('button', { name: '「設定ファイルの例」をコピー' }));
+    await waitFor(() => expect(copied).toHaveLength(3));
+    expect(copied[0]).toBe(`export OSHIETE_KEY='${SECRET}'`);
+    expect(copied[1]).toBe(`codex mcp add oshiete --url ${MCP()} --bearer-token-env-var OSHIETE_KEY`);
+    expect(copied[2]).toBe(`[mcp_servers.oshiete]\nurl = "${MCP()}"\nbearer_token_env_var = "OSHIETE_KEY"\n`);
+  });
+
+  test('エージェントを選び替えたあとで閉じても、キーは、画面のどこにも残らない', async () => {
+    const user = userEvent.setup();
+    const { fetch } = fakeFetch(create(), keysRoute());
+    const { root } = await mount(fetch, '#/keys');
+    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
+    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    const panel = (await within(root).findByRole('region', { name: /を作りました/ })) as HTMLElement;
+    await user.click(pickerOf(panel).getByRole('radio', { name: 'agy' }));
+    await user.click(within(panel).getByRole('button', { name: '閉じる' }));
+    await user.click(within(panel).getByRole('button', { name: '閉じる（二度と表示されません）' }));
+    expectNoSecrets();
   });
 });
