@@ -74,7 +74,14 @@ export function createAppStore(deps: AppDeps): AppStore {
           submitting: false,
           submitError: '',
           pendingMore: null,
-          host: deps.host ? { deadline: deps.host.deadline, submitted: false, expired: false } : null,
+          host: deps.host
+            ? {
+                respondent: deps.host.respondent ?? { kind: 'anonymous' },
+                deadline: deps.host.deadline,
+                submitted: false,
+                expired: false,
+              }
+            : null,
         }
       : null;
   const rememberedName = deps.collab?.names.load() ?? null;
@@ -464,11 +471,11 @@ export function createAppStore(deps: AppDeps): AppStore {
             waiting: meta.waiting,
             pendingMore: meta.pendingMore,
             host: host
-              ? {
+              ? hostWith({
                   deadline: host.deadline,
                   submitted: host.submitted,
                   expired: host.expired || (passed && meta.closeMessage === ''),
-                }
+                })
               : null,
           }),
           toast: meta.notice ? toast(meta.notice, 6000) : s.toast,
@@ -601,11 +608,11 @@ export function createAppStore(deps: AppDeps): AppStore {
             closed,
             closeMessage: meta.closeMessage,
             host: host
-              ? {
+              ? hostWith({
                   deadline: host.deadline,
                   submitted,
                   expired: host.expired || (passed && meta.closeMessage === ''),
-                }
+                })
               : (s.link?.host ?? null),
           }),
         });

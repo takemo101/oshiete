@@ -280,6 +280,7 @@ rikai のように、**AI が質問を大量に投げ、答えを見て、次の
 | --- | --- | --- |
 | **配布** | `"distribute"` | おのおのが、**匿名**で回答する（回答者ごとに 1 つの回答）。管理者が、集計と回答一覧を見る |
 | **共同回答** | `"collaborate"` | 1 つのアンケートの**回答を 1 つだけ**持ち、集まった全員で、同時に編集する（実装済み。下の「共同回答（フェーズ 2）」） |
+| **招待**（アクセス方式 `access:"invite"`） | `"distribute"` | 招待した人の**名前ごと**に、専用の URL を発行する（パスワードは使わない）。URL を知っている本人だけが、期限まで、答えて・直して・再提出できる。**記名**（回答は、名前に結びつく）。下の「招待モード（invite）」 |
 
 管理者は **Basic 認証**（または Cloudflare Access。「管理者の認証の方式」）、回答者は **アンケートごとの秘密のパスワード**で入る。AI の往復（質問を足す）は、このモードでは使わない（静的なアンケート）。ローカルの AI モード・オフラインモードは、変えない。**フェーズ 1**＝土台・配布・管理画面・集計・CLI。**フェーズ 2**＝共同回答（どちらも実装済み。実際の Cloudflare は、どちらも未確認）。
 
@@ -396,10 +397,15 @@ D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`res
 | `oshiete host init [--dir oshiete-host] [--name <worker 名>] [--force]` | `<root>/oshiete-host/` を作る（上の構成）。次の手順を出す。すでにあるときは断る。`--force` は、`worker.js`・`schema.sql`・`public/` を新しい版にする（`wrangler.jsonc`・`.gitignore` は、残す。ただし、残した `wrangler.jsonc` に `ROOM` の設定が足りなければ、足す。下の「既存のデプロイを更新する」） |
 | `oshiete host deploy [--dir …] [--auth basic\|access] [--access-team <名前>] [--access-aud <値>] [--admins-file <path>] [--dry-run]` | `wrangler.jsonc` に `ROOM` の設定が足りなければ足す（下の「既存のデプロイを更新する」）。認証の変数を `vars` に書く（上の「管理者の認証の方式」）→ `npx --yes wrangler` で、D1 の作成（`database_id` が空のときだけ。`wrangler.jsonc` に書く）→ `schema.sql` の適用 → シークレットの設定（`OSHIETE_ADMINS`＝`--admins-file` か環境変数 `OSHIETE_ADMINS`。設定済みなら省ける。ただし、認証の方式を切り替えたときは、渡し直す。`OSHIETE_SESSION_SECRET`＝なければ、ランダムに作る）→ `wrangler deploy`。URL を `.oshiete/host.json` に保存（`auth` も、`access` のとき・指定したとき・すでにあるときだけ書く）。`--dry-run` は、実行するコマンドだけを出す（秘密は伏せる。`wrangler.jsonc` の補完・`vars` の更新は「足す予定です」「書く予定です」と出すだけで、書かない）。wrangler は同梱しない |
 | `oshiete host dev [--port N]` | Node で、同じアプリをローカルで動かす（保存はファイル `.oshiete/host-dev/`。管理者は環境変数 `OSHIETE_ADMINS`。方式は環境変数 `OSHIETE_AUTH`・`OSHIETE_ACCESS_TEAM`・`OSHIETE_ACCESS_AUD`。`OSHIETE_ACCESS_JWKS_FILE`＝手元で作った公開鍵の JWKS ファイル：**`host dev` の試し・デモ用で、Worker は使わない**）。試す・テストする用 |
-| `oshiete host publish <survey.json> --share distribute\|collaborate [--password … \| --no-password] [--deadline <ISO>] [--force]` | 定義を検査し（`check` と同じ）、画像を埋め込んで、管理者 API に送る。回答用の URL と、パスワード（作ったとき）を出す |
+| `oshiete host publish <survey.json> --share distribute\|collaborate [--access password\|invite] [--password … \| --no-password] [--deadline <ISO>] [--force]` | 定義を検査し（`check` と同じ）、画像を埋め込んで、管理者 API に送る。回答用の URL と、パスワード（作ったとき）を出す。**`--access invite`**（招待。`--share distribute` とだけ）は、パスワードを使わず（`--password`・`--no-password` は、エラー）、URL も、パスワードも、出ない（出力に `next`：招待者の追加） |
 | `oshiete host status [<id>]` | 一覧、または 1 つの人数・状態 |
 | `oshiete host pull <id> [--out <dir>] [--csv <file>]` | 回答を `<out>/<rid>.md`（回答ファイル）で書き出す（**そのまま `oshiete collect <out>` に渡せる**）。`--csv` で、全員分の表も書く。出力は JSON（人数・ファイル） |
 | `oshiete host export <id> [--html] [-o <file>] [--force]` | 公開済みの定義（`intent` つき）、または `--html`＝オフライン用の単体 HTML を、手元へ書き出す（上の「定義の書き出し」） |
+| `oshiete host invite add <id> (--name <名前> … \| --names-file <file>) [--expires <ISO>] --out <file> [--force]` | 招待者を足し、**URL を `--out` のファイルにだけ**書く（`名前<TAB>URL`。権限 600。既存なら `--force` なしで失敗）。1 回に 200 人まで。名前の重複は、1 人も作らずに断る。出力 `{ok, id, count, out, names, expiresAt?, note}`（URL を含まない） |
+| `oshiete host invite list <id>` | 招待者の一覧（名前・状態・開封・提出・期限。URL なし）。`{ok, id, total, counts, invites}` |
+| `oshiete host invite reissue <id> <名前\|inv_…> --out <file> [--force]` | URL を再発行する（古い URL は、すぐ無効。回答は、残る）。URL は `--out` にだけ |
+| `oshiete host invite revoke\|remove <id> <名前\|inv_…>` | URL を無効にする（回答は残る）／招待者と回答を消す |
+| `oshiete host invite expire <id> <名前\|inv_…> (--at <ISO> \| --clear)`・`invite rename <id> <名前\|inv_…> --to <新しい名前>` | 招待者の期限を変える・なくす／名前を変える。名前は一意なので、名前でも指せる |
 | `oshiete host close <id> [--message …]` / `host hide <id>` / `host open <id> [--deadline <ISO>\|none]` / `host password <id> [--password … \| --no-password]` | 参照のみにする（公開停止）／閲覧禁止にする／公開に戻す／パスワードを変える |
 | `oshiete host destroy [--dir …] (--backup <dir> \| --no-backup) --confirm <Worker 名> [--keep-data] [--dry-run]` | デプロイした Worker と D1 を消す（**取り返しがつかない**。下の「ホスト型を消す」）。`--dry-run` は、予定のコマンドだけを出す（通信しない） |
 
@@ -475,3 +481,70 @@ type RoomEvent = { kind: 'change'; rev: number; changes: { qid; entry: AnswerEnt
   - 「完了」は、誰が押しても提出（`POST submit`。「◯◯さんが提出しました」を全員に出す）。提出後も、締め切りまでは、編集できる。参照のみ・期限切れ・閲覧禁止は、配布と同じ。
 - **作らないもの**：複数の部屋・文字単位の同時編集（OT・CRDT）・ロック・履歴・巻き戻し（undo）。カーソルの位置は、共有しない。管理画面からの部屋のリセットも、作っていない。
 - **確かめたこと**：自動テスト（実際の HTTP と SSE を含む）・`wrangler dev --local`（本物の Durable Objects を、HTTP で）・`oshiete host dev`（Node）＋ 実際の Chrome の 2 つの窓。**未確認**：実際の Cloudflare・Safari・Firefox・実機のタッチ・Durable Objects の上限と課金（大勢が同時に入るとき）。
+
+### 招待モード（invite）— 名前ごとの専用 URL で、本人だけが答える
+
+**利用者の決定**（2026-12-07）：メールでは招待しない（URL の送り方は、管理者が決める）／**記名**（回答は、招待した名前に結びつく。管理者は、誰が何と答えたか見られる。回答者の画面にも、明記する）／提出後も、**期限までは、同じ URL で見直して直せる**（再提出できる）／**URL だけで入れる**（パスワードは使わない）。配布（password）・共同回答は、**そのまま残す**（挙動は変えない）。
+
+- **用語**：アクセス方式 `access`＝`password`（既定。これまでの方式）｜`invite`（招待）。`share` とは別の軸。**`invite` は `distribute` とだけ組み合わせる**（`collaborate` と組み合わせると、公開の時点で `400`）。公開のときに決め、**あとから変えられない**（違えば `409` `access-changed`）。
+- **招待者**（invitee）：`id`（`inv_`＋ランダムな 32 桁。ブランド型 `InviteId`）・`name`（前後の空白を除いて 1〜60 文字・制御文字なし・**アンケートの中で一意**）・URL の秘密（`token`）・`createdAt`・`expiresAt`（任意）・`firstOpenedAt`・`lastOpenedAt`・`openCount`・`submittedAt`・`revokedAt`。
+
+**D1 のスキーマ（新しい表だけ）**：`schema.sql` に、`survey_access`（`survey_id`・`access`〔`CHECK (access IN ('invite'))`〕。**行があれば招待**、なければ password）と、`invites`（`id`・`survey_id`・`name`・`token_hash`〔`UNIQUE`〕・`token_version`・`created_at`・`expires_at`・`first_opened_at`・`last_opened_at`・`open_count`・`revoked_at`・`UNIQUE (survey_id, name)`）＋索引 `invites_by_survey` を足す（`CREATE TABLE IF NOT EXISTS`。何度流しても、同じ結果）。**既存の表（`surveys`・`responses`・`attempts`）は、変えない**（D1 の `CHECK` は、あとから変えられないため。既存の回答は、更新で消えない）。招待のアンケートの `surveys.password_hash` には、**誰も知らないランダムなハッシュ**を入れる（古い Worker に戻したとき、「パスワードなし＝誰でも開ける」にならないための保険）。`HostRepository`（メモリ・ファイル・D1）に、同じ振る舞いの招待者の操作を足す。
+
+**秘密の扱い**
+
+- `token`：32 バイトの乱数（`crypto.getRandomValues`）を base64url にした 43 文字。**D1 には、SHA-256 のハッシュだけ**を保存する（平文は、サーバーに残らない）。照合は、ハッシュで引く。
+- 平文の URL（`{origin}/s/{id}/i/{token}`。token はパスに置き、クエリには置かない）が出るのは、**招待者の追加・再発行の応答だけ（1 回）**。一覧・状態・ログ・エラー文には、出さない。失くしたときは、**再発行**しかない。
+- クッキーの署名は、既存のシークレット `OSHIETE_SESSION_SECRET`。
+
+**URL の交換（回答者の入口）**
+
+| 経路 | 内容 |
+| --- | --- |
+| `GET /s/:id/i/:token` | 有効なら、署名つきクッキー `oshiete_i_<surveyId>`（`HttpOnly`・`SameSite=Lax`・`Path=/`・`Secure` は **https のときだけ**。中身は、招待者の `id` と `tokenVersion`。期限は、その人の実効の期限〔下〕か、30 日の短いほう）を付けて、**`303` で `/s/:id`（token の無い URL）へ送る**（アドレスバー・履歴に、token を残さない）。応答に `Cache-Control: no-store`・`Referrer-Policy: no-referrer`。**知らない token・形の不正・別のアンケートの token は、どれも同じ中立の `404`**（「このリンクは使えません」。存在しないのか、取り消されたのかを、区別しない）。取り消された招待の token だけ、専用ページ（`403`）。token の失敗は、**IP ごとに、10 分で 5 回まで**（超えたら `429`。パスワードの失敗と同じ上限。合っていても受けない） |
+| `GET /s/:id`（招待のアンケート） | 有効なクッキーがあれば、回答の画面（配布と同じ）。**ないときは、パスワードの画面ではなく、中立の案内ページ**（`200`。「招待されたリンクから開いてください」。フォームなし） |
+| `POST /s/:id/unlock` | 招待のアンケートでは、存在しないものと同じ（`404`） |
+| `/api/s/:id/*` | 毎回、**D1 の招待者の行で、`tokenVersion`・取り消し・期限を確かめる**（再発行・取り消しが、すぐ効く。無効なら `401`）。回答は、`responses.pid`＝招待者の `id`（ランダムな `pid` ではなく）で、動く。`GET/PUT state`・`submit` は、配布と同じ |
+
+**回答の結びつき（記名）**：招待のアンケートの回答は、招待者の `id` に結びつく。管理者の API・`pull`・CSV・集計に、**名前**が出る。管理者の回答一覧の `rid` は、**`id` 全体**（`inv_…`）で、行に `name` が付く。`host pull` の回答ファイルは `<rid>.md`（先頭に `名前: …`）。CSV には、`名前` の列が付く（招待のときだけ）。`host destroy --backup` は、アンケートごとに、招待者の一覧 `invites.csv`（名前・状態・開封・提出。**URL・token は含まない**）も書く。配布（password）は、これまでどおり匿名。
+
+**招待者の状態（導出。最初に当てはまるもの）**
+
+| 状態 | 条件 |
+| --- | --- |
+| `revoked`（取り消し） | `revokedAt` がある |
+| `submitted`（提出済み） | 提出済み（**期限が過ぎても `submitted`**：誰が出したかを、見失わない） |
+| `expired`（期限切れ） | その人の実効の期限が過ぎた |
+| `answering`（回答中） | 回答を始めた（保存された回答がある）・未提出 |
+| `opened`（開いた） | URL を開いた（`firstOpenedAt` あり）・まだ書いていない |
+| `unopened`（未開封） | まだ開いていない |
+
+**期限の組み合わせ**：その人の**実効の期限**＝アンケートの期限と、招待者の期限（`expiresAt`）の、**早いほう**（片方だけなら、それ。どちらもなければ、期限なし）。招待者の期限は、人ごとに、設定・変更・解除（`null`＝アンケートの期限に従う）できる。**招待者の期限が過ぎたら、その人だけ、参照のみ**：画面は出る（`meta.expired:true`。自分の回答を読める）が、`PUT state`・`submit` は `409`。提出後も、期限までは、同じ URL で、見直して直して、再提出できる。アンケートの `closed` は、全員が参照のみ。`hidden` は、`404`。**取り消し・再発行をすると、以前のクッキーも、すぐ効かなくなる**（`/s/:id` は案内ページ、API は `401`）。
+
+**管理 API**（`/api/admin/…`。認証は、既存どおり）：
+
+| メソッド・パス | 内容 |
+| --- | --- |
+| `PUT /surveys/:id`（公開） | 本文に `access?: "password" \| "invite"`（既定 `password`）。`invite` のとき、`password`・`noPassword` は無視し、`share` は `distribute` のみ。応答に `access` を含む。`url` は、アンケートの入口（`/s/:id`）で、**招待の URL ではない** |
+| `GET /surveys`・`GET /surveys/:id`（単体） | `access` と、招待のとき `invites: {total, unopened, opened, answering, submitted, revoked, expired}` |
+| `GET /surveys/:id/invites` | `{invites: [{id, name, status, createdAt, expiresAt, firstOpenedAt, lastOpenedAt, openCount, submittedAt, revokedAt}]}`（作成順。**token・URL を含まない**） |
+| `POST /surveys/:id/invites` | 本文 `{names: string[], expiresAt?: string \| null}` → `201 {invites: [{id, name, url, expiresAt}]}`（**URL は、この応答だけ**）。1 回に 200 人まで・1 アンケートに 1000 人まで（超えたら `409` `invite-limit`）。`expiresAt` は、その要求の全員に同じ値。名前の重複（本文の中・既存との間）は `409` `duplicate-name`（`names` に、重複した名前）で、**1 人も作らない**。名前の不正は `400` `invalid-name`（`names`） |
+| `POST /surveys/:id/invites/:inviteId/reissue` | → `{id, name, url}`。古い URL は、すぐ無効（`tokenVersion` を上げ、取り消しを外し、開封の記録をリセットする）。**回答は、残る** |
+| `POST /surveys/:id/invites/:inviteId/revoke` | → `{ok: true}`。URL を無効にする。**回答は、残る** |
+| `PATCH /surveys/:id/invites/:inviteId` | 本文 `{name?, expiresAt?}` → `{ok: true}`。`expiresAt: null` で、アンケートの期限に従う |
+| `DELETE /surveys/:id/invites/:inviteId` | → `{ok: true}`。**その人の回答も、消える** |
+
+- 招待者がいない：`404` `invite-not-found`。password のアンケートに招待の API：`409` `not-invite-survey`。招待のアンケートで `POST …/password`：`409` `not-password-survey`。
+- **エラーの形**：`{ok: false, kind, error, message, errors, names?}`（`kind`＝機械が読む名前。`error`・`message`＝日本語の文。`errors`＝文の配列。`names`＝名前の不正・重複のとき）。
+
+**画面（管理者）**：公開の手順 2「モード」は、**配布／共同回答／招待**の 3 択。「招待」では、パスワードの手順が、「招待では、パスワードは使いません。公開したあと、招待者を追加します」の 1 文になる。公開後は、そのアンケートの「招待」タブへ移る。招待のアンケートのタブは、「集計／**招待**／回答一覧／設定」。招待のタブ：統計（招待 n・未開封・回答中・提出済み）・一覧（名前・状態のチップ・最終アクセスと開封の回数・提出日時・期限）・行の操作（「URL を再発行」「取り消し」「期限を変える」「名前を直す」「削除…」。削除は、回答も消えると確認する）・「招待者を追加」（名前を 1 行に 1 人で貼る欄・期限は任意）。**追加・再発行の直後に、URL の一覧を 1 回だけ出す**（1 つずつコピー・名前と URL を、まとめてコピー・ファイルとして保存）。閉じると、二度と出ない。回答一覧・集計に、名前が出る。
+
+**画面（回答者）**：記名であることを、導入画面と、ヘッダーの小さな表示（「◯◯さんとして回答中」）で言う。導入画面：「◯◯さんとして回答しています。この URL は、あなた専用です。ほかの人に教えないでください。回答は、お名前と結びついて記録されます」。`#oshiete-live` の `respondent` は、`{kind: "invite", name}`（password では `{kind: "anonymous"}`）。配布（匿名）の文言は、そのまま。取り消し・案内・使えないリンクは、サーバーの簡素なページ。
+
+**CLI**（詳しくは「CLI（ホスト型）」）：`host publish <survey.json> --share distribute --access invite`。`host invite add|list|reissue|revoke|remove|expire|rename`。**URL は、画面（標準出力・標準エラー・エラー文）に出さず、`--out` のファイル（権限 600。既存なら `--force` なしで失敗）にだけ書く**（`名前<TAB>URL` を 1 行ずつ）。出力の JSON は、URL・token を含まない。AI のコンテキストに、URL を返さないための設計（MCP は、まだ作っていない）。
+
+**既知の限界**
+
+- **URL を知っている人は、その人として回答できる。** 転送された URL を、サーバーは、防げない（URL そのものが、秘密）。管理者は、**開封の回数・最終アクセス**で気づき、**再発行**で、古い URL を無効にできる。
+- メールなどの送信は、しない（URL を本人に渡すのは、管理者）。招待者の自己登録・開封の通知も、作っていない。
+- **確かめたこと**：自動テスト（`app/test/host/invite.test.ts` ほか）と、手元（`oshiete host dev`・`wrangler dev --local`）での、実際の Chrome の通し（公開→招待者の追加→URL〔`303`・token が消える〕→回答・提出・再開→再発行で旧 URL が `404`→取り消し〔`403`〕→期限切れで参照のみ→管理画面の一覧・URL の 1 回表示・CSV の名前・`pull` の名前）。**未確認**：実際の Cloudflare・実際の D1 での `UNIQUE` 制約の挙動・Cloudflare Access モードとの組み合わせ。

@@ -10,6 +10,8 @@ export interface AdminContext {
   readonly navigate: (route: Route, notice?: string) => void;
   /** 短い知らせ（数秒で消える。読み上げられる） */
   readonly toast: (message: string) => void;
+  /** 文字をファイルとして保存する（ブラウザのダウンロード。招待の URL の一覧を、手元に残すとき） */
+  readonly saveText: (filename: string, text: string) => void;
   /** 回答者の URL（このオリジンの `/s/<id>`） */
   readonly respondentUrl: (id: string) => string;
 }

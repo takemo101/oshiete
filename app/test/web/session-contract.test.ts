@@ -104,7 +104,14 @@ describe('ホスト型のサーバーの応答の形', () => {
       submittedAt: '2026-12-07T00:00:00.000Z',
     },
   };
-  const host = { mode: 'host', session: 's', api: '/api/s/s', share: 'distribute', deadline: null } as const;
+  const host = {
+    mode: 'host',
+    session: 's',
+    api: '/api/s/s',
+    share: 'distribute',
+    deadline: null,
+    respondent: { kind: 'anonymous' },
+  } as const;
 
   it('GET state の meta（参照のみ・管理者の一言・締め切り・提出済み）が、そのまま、画面に届く。AI の往復の項目は、既定の値', async () => {
     vi.stubGlobal(

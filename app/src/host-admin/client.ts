@@ -1,14 +1,20 @@
 // 管理 API の呼び出し（同じオリジン。Basic 認証は、ブラウザが付ける）。失敗は `Result`、ネットワークの異常はここで受けて失敗にする。
 import { fail, ok, type Result } from '../shared/result';
 import {
+  type Access,
   type AggregateResult,
+  type Invitee,
+  type IssuedInvite,
   isRecord,
   type PasswordResult,
   type PublishResult,
   parseAck,
   parseAggregate,
+  parseInvitees,
+  parseIssuedList,
   parsePasswordResult,
   parsePublishResult,
+  parseReissued,
   parseResponses,
   parseSurveyList,
   parseWhoami,
@@ -24,6 +30,8 @@ export interface Failure {
   readonly status: number | undefined;
   /** 画面に出す文（サーバーが理由を返したときは、その全部） */
   readonly messages: readonly string[];
+  /** 該当した名前（招待者の名前の重複・不正のとき） */
+  readonly names?: readonly string[];
 }
 
 export type ApiResult<T> = Result<T, Failure>;
@@ -31,6 +39,8 @@ export type ApiResult<T> = Result<T, Failure>;
 export interface PublishRequest {
   readonly survey: unknown;
   readonly share: Share;
+  /** 招待のとき `invite`（share は distribute）。省略は、パスワード */
+  readonly access?: Access;
   readonly password?: string;
   readonly noPassword?: true;
   readonly deadline?: string;
@@ -39,6 +49,18 @@ export interface PublishRequest {
 export interface PasswordRequest {
   readonly password?: string;
   readonly noPassword?: true;
+}
+
+/** 招待者の追加：`expiresAt`＝ISO（なければ、アンケートの期限に従う） */
+export interface AddInvitesRequest {
+  readonly names: readonly string[];
+  readonly expiresAt?: string;
+}
+
+/** 招待者の変更：`expiresAt`＝ISO で変える・`null` でアンケートの期限に従う */
+export interface UpdateInviteRequest {
+  readonly name?: string;
+  readonly expiresAt?: string | null;
 }
 
 export interface AdminClient {
@@ -55,6 +77,15 @@ export interface AdminClient {
   aggregate(id: string): Promise<ApiResult<AggregateResult>>;
   responses(id: string): Promise<ApiResult<readonly ResponseRow[]>>;
   deleteResponse(id: string, rid: string): Promise<ApiResult<true>>;
+  invitees(id: string): Promise<ApiResult<readonly Invitee[]>>;
+  /** 追加：URL は、この応答にだけ出る（1 回だけ見せて、捨てる） */
+  addInvites(id: string, request: AddInvitesRequest): Promise<ApiResult<readonly IssuedInvite[]>>;
+  /** 再発行：古い URL は、すぐ無効になる */
+  reissueInvite(id: string, inviteId: string): Promise<ApiResult<IssuedInvite>>;
+  revokeInvite(id: string, inviteId: string): Promise<ApiResult<true>>;
+  updateInvite(id: string, inviteId: string, request: UpdateInviteRequest): Promise<ApiResult<true>>;
+  /** 回答も、消える */
+  deleteInvite(id: string, inviteId: string): Promise<ApiResult<true>>;
   /** 全員分の表（CSV）の URL。`<a download>` で開く */
   csvHref(id: string): string;
   /** 定義（JSON・intent を含む管理者用の全体）の URL。`<a download>` で開く */
@@ -81,12 +112,20 @@ function messagesOf(status: number, body: unknown): string[] {
     return typeof body.error === 'string' && body.error !== '' ? [AUTH_UNAVAILABLE, body.error] : [AUTH_UNAVAILABLE];
   }
   if (isRecord(body)) {
+    if (typeof body.message === 'string' && body.message !== '') return [body.message];
     const listed = Array.isArray(body.errors) ? body.errors.filter((e): e is string => typeof e === 'string') : [];
     if (listed.length > 0) return listed;
     if (typeof body.error === 'string' && body.error !== '') return [body.error];
     if (isRecord(body.error) && typeof body.error.message === 'string') return [body.error.message];
   }
   return [`サーバーが、エラー（${status}）を返しました。`];
+}
+
+/** 該当の名前（`names`）。ない・形が違うときは、なし */
+function namesOf(body: unknown): readonly string[] | undefined {
+  if (!isRecord(body) || !Array.isArray(body.names)) return undefined;
+  const names = body.names.filter((n): n is string => typeof n === 'string' && n !== '');
+  return names.length > 0 ? names : undefined;
 }
 
 function parseJson(text: string): { readonly value: unknown } | undefined {
@@ -125,7 +164,9 @@ export function createAdminClient(fetchFn: typeof fetch): AdminClient {
       );
     }
     const json = parseJson(text);
-    if (status < 200 || status >= 300) return fail(failure('http', status, ...messagesOf(status, json?.value)));
+    if (status < 200 || status >= 300) {
+      return fail({ ...failure('http', status, ...messagesOf(status, json?.value)), names: namesOf(json?.value) });
+    }
     const parsed = json === undefined ? undefined : parse(json.value);
     return parsed === undefined ? fail(failure('shape', status, 'サーバーの応答の形が、想定と違います。')) : ok(parsed);
   }
@@ -146,6 +187,16 @@ export function createAdminClient(fetchFn: typeof fetch): AdminClient {
     responses: (id) => call('GET', `${survey(id)}/responses`, undefined, parseResponses),
     deleteResponse: (id, rid) =>
       call('DELETE', `${survey(id)}/responses/${encodeURIComponent(rid)}`, undefined, parseAck),
+    invitees: (id) => call('GET', `${survey(id)}/invites`, undefined, parseInvitees),
+    addInvites: (id, request) => call('POST', `${survey(id)}/invites`, request, parseIssuedList),
+    reissueInvite: (id, inviteId) =>
+      call('POST', `${survey(id)}/invites/${encodeURIComponent(inviteId)}/reissue`, {}, parseReissued),
+    revokeInvite: (id, inviteId) =>
+      call('POST', `${survey(id)}/invites/${encodeURIComponent(inviteId)}/revoke`, {}, parseAck),
+    updateInvite: (id, inviteId, request) =>
+      call('PATCH', `${survey(id)}/invites/${encodeURIComponent(inviteId)}`, request, parseAck),
+    deleteInvite: (id, inviteId) =>
+      call('DELETE', `${survey(id)}/invites/${encodeURIComponent(inviteId)}`, undefined, parseAck),
     csvHref: (id) => `${survey(id)}/table.csv`,
     definitionHref: (id) => `${survey(id)}/definition`,
     htmlHref: (id) => `${survey(id)}/html`,

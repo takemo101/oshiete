@@ -17,6 +17,7 @@ import type {
   AiMessage,
   ApiFailure,
   PendingMore,
+  Respondent,
   ServerSnapshot,
   SessionApi,
   SurveyUpdate,
@@ -90,6 +91,8 @@ export interface RoomLink {
 
 /** ホスト型のときだけ持つ、サーバーとの関係 */
 export interface HostLink {
+  /** 回答者：招待された人（記名）か、匿名 */
+  readonly respondent: Respondent;
   /** 締め切り（ISO 8601）。なければ null */
   readonly deadline: string | null;
   /** 提出した（締め切りまでは、直して、出し直せる） */
@@ -288,7 +291,7 @@ export interface AppDeps {
   /** サーバーとつなぐとき（AI モード・ホスト型の配布）だけ。共同回答は `collab` */
   readonly api: SessionApi | null;
   /** ホスト型のとき（`api` か `collab` と一緒に）：`#oshiete-live` の締め切り */
-  readonly host: { readonly deadline: string | null } | null;
+  readonly host: { readonly deadline: string | null; readonly respondent?: Respondent } | null;
   /** 共同回答（`share:"collaborate"`）のとき：部屋との通信と、自分の名前の置き場 */
   readonly collab?: { readonly api: RoomApi; readonly names: NameStore } | null;
   readonly now?: () => Date;

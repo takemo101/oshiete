@@ -52,6 +52,8 @@ export interface Mounted {
   readonly app: AdminApp;
   readonly root: HTMLElement;
   readonly copied: string[];
+  /** 「ファイルとして保存」で渡された、ファイル名と中身 */
+  readonly saved: { readonly filename: string; readonly text: string }[];
 }
 
 /** 画面を立ち上げる（最初のハッシュを決めて、描き終わるまで待つ） */
@@ -61,16 +63,18 @@ export async function mount(fetch: typeof globalThis.fetch, hash = '#/', copyOk 
   const root = document.createElement('div');
   document.body.append(root);
   const copied: string[] = [];
+  const saved: { filename: string; text: string }[] = [];
   const app = mountAdmin(root, {
     fetch,
     copyText: async (text) => {
       if (copyOk) copied.push(text);
       return copyOk;
     },
+    saveText: (filename, text) => void saved.push({ filename, text }),
     window,
   });
   await app.ready();
-  return { app, root, copied };
+  return { app, root, copied, saved };
 }
 
 /** ハッシュを変えて、移った先が描き終わるまで待つ */

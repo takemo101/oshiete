@@ -211,6 +211,8 @@ export async function startHostMockServer(options: {
   survey: Record<string, unknown>;
   mermaidFile: string;
   deadline?: string | null;
+  /** 招待（記名）のとき：`#oshiete-live` の `respondent`。なければ（匿名）書かない */
+  respondent?: { kind: 'invite'; name: string } | { kind: 'anonymous' };
 }): Promise<HostMockServer> {
   const session = String(options.survey.id);
   const api = `/api/s/${session}`;
@@ -248,7 +250,14 @@ export async function startHostMockServer(options: {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       return res.end(
         pageHtml(options.outDir, options.survey, {
-          live: { session, api, mode: 'host', share: 'distribute', deadline },
+          live: {
+            session,
+            api,
+            mode: 'host',
+            share: 'distribute',
+            deadline,
+            ...(options.respondent ? { respondent: options.respondent } : {}),
+          },
         }),
       );
     }

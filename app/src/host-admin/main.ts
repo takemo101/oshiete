@@ -11,9 +11,19 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/** 文字を、ファイルとして保存する（Blob のダウンロード。使い終わったら、すぐ破棄する） */
+function saveText(filename: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/tab-separated-values;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 // 保存された外観（ライト・ダーク・自動）を、描く前に反映する（ちらつき防止）
 startBrowserTheme();
 
 const root = document.getElementById('admin');
 if (root === null) throw new Error('#admin がありません');
-mountAdmin(root, { fetch: (input, init) => window.fetch(input, init), copyText, window });
+mountAdmin(root, { fetch: (input, init) => window.fetch(input, init), copyText, saveText, window });

@@ -89,6 +89,27 @@ const SHARE_OPT: Opt = {
   flag: '--share <distribute|collaborate>',
   text: 'distribute＝おのおのが匿名で回答（集計する）。collaborate＝全員で 1 つの回答を編集。作ったあと、変えられない',
 };
+const ACCESS_OPT: Opt = {
+  flag: '--access <password|invite>',
+  text: 'password＝パスワードで入る・匿名（既定）。invite＝招待した人だけが、その人専用の URL で入る（記名。--share distribute とだけ。--password・--no-password は、使えない）。公開したあと、host invite add で招待者を足す',
+};
+const NAME_INVITE_OPT: Opt = {
+  flag: '--name <名前>',
+  text: '招待する名前（何度でも書ける。1〜60 文字・アンケートの中で一意・制御文字なし）',
+};
+const NAMES_FILE_OPT: Opt = { flag: '--names-file <file>', text: '招待する名前の一覧（1 行に 1 人。空行は、飛ばす）' };
+const EXPIRES_OPT: Opt = {
+  flag: '--expires <ISO>',
+  text: '招待者の期限（時刻とタイムゾーンつきの ISO 8601）。省くと、アンケートの期限に従う',
+};
+const INVITE_OUT_OPT: Opt = {
+  flag: '--out <file>',
+  text: '招待の URL を書くファイル（名前<TAB>URL を 1 行ずつ。権限 600。必須。URL は、画面に出さない）。既にあれば、--force がなければ、失敗',
+};
+const INVITE_FORCE_OPT: Opt = { flag: '--force', text: '--out のファイルが既にあるとき、上書きする' };
+const INVITE_AT_OPT: Opt = { flag: '--at <ISO>', text: 'expire：招待者の期限（時刻とタイムゾーンつきの ISO 8601）' };
+const INVITE_CLEAR_OPT: Opt = { flag: '--clear', text: 'expire：招待者の期限をなくす（アンケートの期限に従う）' };
+const INVITE_TO_OPT: Opt = { flag: '--to <新しい名前>', text: 'rename：新しい名前' };
 const PASSWORD_OPT: Opt = {
   flag: '--password <文字>',
   text: '回答者のパスワード（省くと、ランダムに作って、1 回だけ出す）',
@@ -241,14 +262,16 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
     synopsis: 'host publish <survey.json>',
     summary: '定義を検査して、ホストに公開（更新）する',
     usage:
-      'host publish <survey.json> --share distribute|collaborate [--password … | --no-password] [--deadline <ISO>] [--force]',
+      'host publish <survey.json> --share distribute|collaborate [--access password|invite] [--password … | --no-password] [--deadline <ISO>] [--force]',
     detail: [
       '定義を検査し（check と同じ）、画像を埋め込んで、ホストへ送る。同じ id なら、更新（回答は残る）。回答用の URL を出す。',
       'パスワードを省くと、ランダムに作り、この出力に 1 回だけ出す（--no-password で、パスワードなし）。回答者に、URL とパスワードを伝える。',
       '回答のあるアンケートの定義が変わると、409 で断る（--force で上書き）。share は、作ったあと変えられない。',
+      '--access invite は、招待モード（記名）。パスワードは、使わない。出力に回答用の URL は、出ない：公開したあと、host invite add で招待者を足して、URL をファイルに受け取る。',
     ],
     options: [
       SHARE_OPT,
+      ACCESS_OPT,
       PASSWORD_OPT,
       NO_PASSWORD_OPT,
       DEADLINE_OPT,
@@ -259,7 +282,7 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
       ROOT_OPT,
     ],
     output: [
-      '{"ok", "id", "share", "created", "url", "hash", "password"?, "questions", "images", "warnings": []}',
+      '{"ok", "id", "share", "access", "created", "url", "hash", "password"?, "questions", "images", "warnings": []}   --access invite は、url・password が付かず、next（招待者の追加）が付く',
       FAIL,
     ],
     examples: [
@@ -370,6 +393,70 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
     options: [PASSWORD_OPT, NO_PASSWORD_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "noPassword", "password"?, "note"}', FAIL],
     examples: [{ note: '作り直す', cmd: ['oshiete host password hearing'] }],
+  },
+  invite: {
+    synopsis: 'host invite <サブコマンド>',
+    summary: '招待者を管理する（招待モード：名前ごとの専用 URL で、本人だけが答える）',
+    usage: 'host invite <add|list|reissue|revoke|remove|expire|rename> <id> …',
+    detail: [
+      '招待モード（host publish --access invite）のアンケートの、招待者を管理する。招待者は、名前（1〜60 文字・アンケートの中で一意）と、専用の URL を持つ。回答は、名前に結びつく（記名）。URL を知っている本人だけが、期限まで、答えて・直して・再提出できる。',
+      '**URL は、画面（標準出力・標準エラー・エラー文）に、出さない**。add・reissue は、--out <file>（権限 600）にだけ書く（名前<TAB>URL を 1 行ずつ）。出力の JSON に、URL・token は含まれない。安全な場所で扱い、本人にだけ渡す。',
+      '招待者は、名前でも、inv_… の id でも指せる（host invite list <id> で見られる）。',
+      '',
+      '  host invite add <id> (--name <名前> … | --names-file <file>) [--expires <ISO>] --out <file> [--force]  — 招待者を足し、URL を --out に書く（1 回に 200 人まで。名前の重複は、1 人も作らずに断る）',
+      '  host invite list <id>  — 招待者の一覧（名前・状態・開封・提出・期限。URL なし）',
+      '  host invite reissue <id> <名前|inv_…> --out <file> [--force]  — URL を再発行する（古い URL は、すぐ無効。回答は、残る）',
+      '  host invite revoke <id> <名前|inv_…>  — URL を無効にする（回答は、残る）',
+      '  host invite remove <id> <名前|inv_…>  — 招待者と、その人の回答を消す',
+      '  host invite expire <id> <名前|inv_…> (--at <ISO> | --clear)  — 招待者の期限を変える／なくす',
+      '  host invite rename <id> <名前|inv_…> --to <新しい名前>  — 名前を変える',
+      '',
+      '状態：unopened（未開封）・opened（開いた）・answering（回答中）・submitted（提出済み）・expired（期限切れ）・revoked（取り消し）。',
+    ],
+    options: [
+      NAME_INVITE_OPT,
+      NAMES_FILE_OPT,
+      EXPIRES_OPT,
+      INVITE_OUT_OPT,
+      INVITE_FORCE_OPT,
+      INVITE_AT_OPT,
+      INVITE_CLEAR_OPT,
+      INVITE_TO_OPT,
+      URL_OPT,
+      USER_OPT,
+      CONN_AUTH_OPT,
+      ROOT_OPT,
+    ],
+    output: [
+      'add：{"ok", "id", "count", "out", "names": [], "expiresAt"?, "note"}／reissue：{"ok", "id", "inviteId", "name", "out", "note"}',
+      'list：{"ok", "id", "total", "counts": {状態: 人数}, "invites": [{id, name, status, createdAt, expiresAt, firstOpenedAt, lastOpenedAt, openCount, submittedAt, revokedAt}]}',
+      'revoke・remove・expire・rename：{"ok", "id", "action", "inviteId", "name", "note"?, "expiresAt"? | "followsSurveyDeadline"?, "newName"?}',
+      FAIL,
+    ],
+    examples: [
+      {
+        note: '公開して、招待者を足す（URL は、ファイルにだけ）',
+        cmd: [
+          'oshiete host publish survey.json --share distribute --access invite',
+          'oshiete host invite add hearing --name "山田 太郎" --name "鈴木 花子" --out urls.txt',
+        ],
+      },
+      {
+        note: '名前の一覧から、期限つきで',
+        cmd: [
+          'oshiete host invite add hearing --names-file names.txt --expires 2026-12-31T23:59:00+09:00 --out urls.txt',
+        ],
+      },
+      {
+        note: '状況を見る・URL を作り直す・取り消す',
+        cmd: [
+          'oshiete host invite list hearing',
+          'oshiete host invite reissue hearing "山田 太郎" --out new.txt',
+          'oshiete host invite revoke hearing "山田 太郎"',
+        ],
+      },
+    ],
+    see: 'host publish・host pull',
   },
   destroy: {
     synopsis: 'host destroy',

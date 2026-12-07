@@ -8,8 +8,8 @@ import type { SurveyIssue } from '../survey';
 import { hashSurvey, parseSurvey } from '../survey';
 import { utf8 } from './encoding';
 import type { HostError } from './errors';
-import { SHARES } from './ids';
-import { generatePassword, hashPassword, PASSWORD_MAX } from './password';
+import { ACCESSES, SHARES } from './ids';
+import { generatePassword, hashPassword, PASSWORD_MAX, unknownPasswordHash } from './password';
 import type { HostCore } from './ports';
 import type { StoredSurvey } from './types';
 import { effectiveStatus } from './types';
@@ -38,7 +38,7 @@ function parsePasswordChoice(body: Readonly<Record<string, unknown>>): Result<Pa
 }
 
 /** ISO 8601 の日時を、正規の形（UTC）にする。`null` は、期限なし */
-function parseDeadline(v: unknown, path: string): Result<string | null, HostError> {
+export function parseDeadline(v: unknown, path: string): Result<string | null, HostError> {
   if (v === null) return ok(null);
   if (!isString(v) || !/^\d{4}-\d{2}-\d{2}/.test(v))
     return invalid(path, 'ISO 8601 の日時（例: 2026-12-31T23:59:00+09:00）か null にしてください');
@@ -79,6 +79,7 @@ export interface Published {
  * 公開・更新。body `{survey, share, password?, noPassword?, deadline?}`。
  * 回答がある定義が変わる（hash が違う）ときは、`force` がなければ失敗。`share` は、作ったあと変えられない。
  * パスワード：作るときは、省略するとランダムに作る（`noPassword` で、なし）。更新では、指定したときだけ変える。
+ * `access`（`password` 既定・`invite`）：作ったあと変えられない。`invite` は `distribute` とだけ組み合わせ、`password`・`noPassword` は、使わない（無視する）。
  */
 export async function publishSurvey(
   core: HostCore,
@@ -90,7 +91,13 @@ export async function publishSurvey(
   if (!body.ok) return body;
   const share = SHARES.find((s) => s === body.value.share);
   if (share === undefined) return invalid('share', `${SHARES.join(' か ')} のどちらかにしてください`);
-  const choice = parsePasswordChoice(body.value);
+  const access = body.value.access === undefined ? undefined : ACCESSES.find((a) => a === body.value.access);
+  if (body.value.access !== undefined && access === undefined)
+    return invalid('access', `${ACCESSES.join(' か ')} のどちらかにしてください`);
+  if (access === 'invite' && share !== 'distribute')
+    return invalid('access', '招待（invite）は、配布（share: distribute）とだけ組み合わせられます');
+  // 招待では、パスワードを使わない：指定されても、読まない
+  const choice = access === 'invite' ? ok(undefined) : parsePasswordChoice(body.value);
   if (!choice.ok) return choice;
   const deadline = body.value.deadline === undefined ? ok(undefined) : parseDeadline(body.value.deadline, 'deadline');
   if (!deadline.ok) return deadline;
@@ -112,21 +119,28 @@ export async function publishSurvey(
       id,
       title: survey.title,
       share,
+      access: access ?? 'password',
       definition,
       hash,
       status: 'open',
       closeMessage: '',
       deadline: deadline.value ?? null,
-      passwordHash: await passwordHashOf(effective, core),
+      passwordHash: access === 'invite' ? unknownPasswordHash(core.random) : await passwordHashOf(effective, core),
       passwordVersion: 1,
       createdAt: now,
       updatedAt: now,
     };
     await core.repo.putSurvey(stored);
-    return ok({ survey: stored, created: true, ...(password !== undefined ? { password } : {}) });
+    return ok({
+      survey: stored,
+      created: true,
+      ...(password !== undefined && access !== 'invite' ? { password } : {}),
+    });
   }
 
   if (existing.share !== share) return fail({ kind: 'share-changed', current: existing.share });
+  if (access !== undefined && existing.access !== access)
+    return fail({ kind: 'access-changed', current: existing.access });
   if (existing.hash !== hash && !opts.force) {
     const { total } = await core.repo.countResponses(id);
     if (total > 0) return fail({ kind: 'definition-changed', responses: total });
@@ -137,7 +151,7 @@ export async function publishSurvey(
     definition,
     hash,
     deadline: deadline.value === undefined ? existing.deadline : deadline.value,
-    ...(choice.value
+    ...(choice.value && existing.access === 'password'
       ? { passwordHash: await passwordHashOf(choice.value, core), passwordVersion: existing.passwordVersion + 1 }
       : {}),
     updatedAt: now,
@@ -163,6 +177,7 @@ export async function changePassword(
   if (!choice.ok) return choice;
   const found = await existingOf(core, id);
   if (!found.ok) return found;
+  if (found.value.access === 'invite') return fail({ kind: 'not-password-survey' });
   const { effective, generated: password } = withGenerated(choice.value, core);
   const changed: StoredSurvey = {
     ...found.value,
@@ -244,6 +259,7 @@ export async function removeSurvey(
 
 /** 公開の状態の要約（応答に付ける） */
 export const publishState = (s: StoredSurvey, now: string) => ({
+  access: s.access,
   status: s.status,
   effectiveStatus: effectiveStatus(s, now),
   deadline: s.deadline,

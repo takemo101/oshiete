@@ -3,12 +3,18 @@
 import {
   type AttemptLog,
   type HostRepository,
+  type InviteId,
   invariant,
+  inviteFromRow,
+  inviteToRow,
   type Pid,
   type RespondentCounts,
+  type ResponseMark,
   type ResponseRow,
   responseFromRow,
+  responseMarkFromRow,
   responseToRow,
+  type StoredInvite,
   type StoredResponse,
   type StoredSurvey,
   type SurveyId,
@@ -30,6 +36,13 @@ export interface D1Like {
 
 /** 古い試行の記録を残す期間（ms）。`record` のたびに、これより古いものを消す */
 const ATTEMPTS_KEEP_MS = 24 * 60 * 60 * 1000;
+
+/** アンケートの行に、`survey_access`（あれば invite）を足して読む（既存の表は、変えない） */
+const SURVEY_SELECT = `SELECT s.*, a.access AS access FROM surveys s LEFT JOIN survey_access a ON a.survey_id = s.id`;
+
+/** 一意の制約（名前・token のハッシュ）に触れた失敗か */
+const isUniqueViolation = (fault: unknown): boolean =>
+  fault instanceof Error && /UNIQUE constraint failed/i.test(`${fault.message} ${String(fault.cause ?? '')}`);
 
 class D1AttemptLog implements AttemptLog {
   constructor(private readonly db: D1Like) {}
@@ -60,18 +73,18 @@ export class D1HostRepository implements HostRepository {
   }
 
   async getSurvey(id: SurveyId): Promise<StoredSurvey | undefined> {
-    const row = await this.db.prepare('SELECT * FROM surveys WHERE id = ?').bind(id).first();
+    const row = await this.db.prepare(`${SURVEY_SELECT} WHERE s.id = ?`).bind(id).first();
     return row === null || row === undefined ? undefined : surveyFromRow(row);
   }
 
   async listSurveys(): Promise<readonly StoredSurvey[]> {
-    const { results } = await this.db.prepare('SELECT * FROM surveys ORDER BY created_at DESC, id ASC').all();
+    const { results } = await this.db.prepare(`${SURVEY_SELECT} ORDER BY s.created_at DESC, s.id ASC`).all();
     return results.map(surveyFromRow);
   }
 
   async putSurvey(s: StoredSurvey): Promise<void> {
     const r = surveyToRow(s);
-    await this.db
+    const upsert = this.db
       .prepare(
         `INSERT INTO surveys (id, title, share, definition, hash, status, close_message, deadline, password_hash, password_version, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -94,13 +107,19 @@ export class D1HostRepository implements HostRepository {
         r.password_version,
         r.created_at,
         r.updated_at,
-      )
-      .run();
+      );
+    const access =
+      r.access === 'invite'
+        ? this.db.prepare(`INSERT OR REPLACE INTO survey_access (survey_id, access) VALUES (?, 'invite')`).bind(r.id)
+        : this.db.prepare('DELETE FROM survey_access WHERE survey_id = ?').bind(r.id);
+    await this.db.batch([upsert, access]);
   }
 
   async deleteSurvey(id: SurveyId): Promise<void> {
     await this.db.batch([
       this.db.prepare('DELETE FROM responses WHERE survey_id = ?').bind(id),
+      this.db.prepare('DELETE FROM invites WHERE survey_id = ?').bind(id),
+      this.db.prepare('DELETE FROM survey_access WHERE survey_id = ?').bind(id),
       this.db.prepare('DELETE FROM surveys WHERE id = ?').bind(id),
     ]);
   }
@@ -146,5 +165,113 @@ export class D1HostRepository implements HostRepository {
 
   async deleteResponse(id: SurveyId, pid: Pid): Promise<void> {
     await this.db.prepare('DELETE FROM responses WHERE survey_id = ? AND pid = ?').bind(id, pid).run();
+  }
+
+  async listResponseMarks(id: SurveyId): Promise<readonly ResponseMark[]> {
+    const { results } = await this.db
+      .prepare(
+        'SELECT pid, started_at, submitted_at FROM responses WHERE survey_id = ? ORDER BY started_at ASC, pid ASC',
+      )
+      .bind(id)
+      .all();
+    return results.map(responseMarkFromRow);
+  }
+
+  /* ---- 招待者 ---- */
+
+  async listInvites(id: SurveyId): Promise<readonly StoredInvite[]> {
+    const { results } = await this.db
+      .prepare('SELECT * FROM invites WHERE survey_id = ? ORDER BY created_at ASC, rowid ASC')
+      .bind(id)
+      .all();
+    return results.map(inviteFromRow);
+  }
+
+  async getInvite(id: SurveyId, invite: InviteId): Promise<StoredInvite | undefined> {
+    const row = await this.db.prepare('SELECT * FROM invites WHERE survey_id = ? AND id = ?').bind(id, invite).first();
+    return row === null || row === undefined ? undefined : inviteFromRow(row);
+  }
+
+  async findInviteByTokenHash(tokenHash: string): Promise<StoredInvite | undefined> {
+    const row = await this.db.prepare('SELECT * FROM invites WHERE token_hash = ?').bind(tokenHash).first();
+    return row === null || row === undefined ? undefined : inviteFromRow(row);
+  }
+
+  /** 1 つの batch（トランザクション）：どれかが一意の制約に触れたら、全部、取り消される */
+  async addInvites(invites: readonly StoredInvite[]): Promise<boolean> {
+    const statements = invites.map((i) => {
+      const r = inviteToRow(i);
+      return this.db
+        .prepare(
+          `INSERT INTO invites (id, survey_id, name, token_hash, token_version, created_at, expires_at, first_opened_at, last_opened_at, open_count, revoked_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          r.id,
+          r.survey_id,
+          r.name,
+          r.token_hash,
+          r.token_version,
+          r.created_at,
+          r.expires_at,
+          r.first_opened_at,
+          r.last_opened_at,
+          r.open_count,
+          r.revoked_at,
+        );
+    });
+    try {
+      await this.db.batch(statements);
+      return true;
+    } catch (fault) {
+      if (isUniqueViolation(fault)) return false;
+      throw fault;
+    }
+  }
+
+  async updateInvite(invite: StoredInvite): Promise<boolean> {
+    const r = inviteToRow(invite);
+    try {
+      await this.db
+        .prepare(
+          `UPDATE invites SET name = ?, token_hash = ?, token_version = ?, expires_at = ?, first_opened_at = ?,
+             last_opened_at = ?, open_count = ?, revoked_at = ? WHERE survey_id = ? AND id = ?`,
+        )
+        .bind(
+          r.name,
+          r.token_hash,
+          r.token_version,
+          r.expires_at,
+          r.first_opened_at,
+          r.last_opened_at,
+          r.open_count,
+          r.revoked_at,
+          r.survey_id,
+          r.id,
+        )
+        .run();
+      return true;
+    } catch (fault) {
+      if (isUniqueViolation(fault)) return false;
+      throw fault;
+    }
+  }
+
+  async recordInviteOpen(id: SurveyId, invite: InviteId, at: string): Promise<void> {
+    await this.db
+      .prepare(
+        `UPDATE invites SET first_opened_at = COALESCE(first_opened_at, ?), last_opened_at = ?, open_count = open_count + 1
+         WHERE survey_id = ? AND id = ?`,
+      )
+      .bind(at, at, id, invite)
+      .run();
+  }
+
+  async deleteInvite(id: SurveyId, invite: InviteId): Promise<void> {
+    // 招待者の回答の `pid` は、招待者の ID
+    await this.db.batch([
+      this.db.prepare('DELETE FROM responses WHERE survey_id = ? AND pid = ?').bind(id, invite),
+      this.db.prepare('DELETE FROM invites WHERE survey_id = ? AND id = ?').bind(id, invite),
+    ]);
   }
 }

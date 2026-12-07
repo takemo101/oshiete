@@ -2,12 +2,13 @@
 
 **多人数・外部の回答者・集計が要る**ときに使う。ユーザー自身の Cloudflare アカウントに、Worker（D1 に保存）を 1 回デプロイし、アンケートを足していく。回答者は、アンケートごとのパスワードで入る。管理者は `<URL>/admin`（Basic 認証。希望すれば Cloudflare Access：§5）で、集計・回答・状態を見る。**AI の往復（`apply`）はない**（静的なアンケート）。同席で質問を足したいなら、AI モード（`live.md`）。
 
-配り方（`--share`）は、アンケートごとに 2 つ。**公開のときに決めて、あとから変えられない**（変えるなら、新しい `id` で作り直す）。
+配り方は、アンケートごとに 3 つ（`--share` と `--access`）。**公開のときに決めて、あとから変えられない**（変えるなら、新しい `id` で作り直す）。
 
 | 選ぶとき | `--share` | 回答 |
 |---|---|---|
 | 大勢の**一人ひとりの意見**を集めたい（顧客調査・満足度・要望） | `distribute`（配布） | 各自が匿名で、1 人 1 つ。集計・個別の回答を見る |
 | **グループで 1 つの結論**を出したい（チームの方針・会議での合意・みんなで 1 枚を埋める） | `collaborate`（共同回答） | 集まった全員で、**1 つの回答**を同時に編集する。「いま n 人」「◯◯さんが編集中」が出る |
+| **誰が何と答えたかを知りたい**（名前を決めて、一人ずつ招待する） | `distribute` ＋ `--access invite`（招待） | 招待者の名前ごとの**専用 URL**（パスワードなし）。**記名**で、本人だけが答える。提出後も、期限までは、直せる。§2 の「招待モード」 |
 
 迷ったら、ユーザーに「回答者の意見を、人数で数えたいか。1 つにまとめたいか」を聞く。数えたいなら配布。
 
@@ -78,6 +79,34 @@ oshiete host publish survey.json --share collaborate                            
 - 共同回答の限り：**管理画面から、部屋をリセットできない**（管理画面の「削除」は、共同回答では効かない。やり直すなら、新しい `id` で公開し直す）。複数の部屋・文字単位の同時編集・ロック・履歴・巻き戻しは、ない。**実際の Cloudflare は、未確認**。
 - 定義の中身は、回答者が見られる。`intent` などは、取り除かれる。**秘密を書かない。**
 - 回答者に伝えるもの：`url` と `password`。
+
+### 招待モード（`host invite`）
+
+`--access invite` は、**`--share distribute` とだけ**組み合わせる（`collaborate` は `400`）。パスワードは使わない（`--password`・`--no-password` は、エラー）。**記名**：回答は、招待者の名前に結びつく。**メールは送らない**（URL は、ユーザーが本人に渡す）。
+
+```bash
+oshiete host publish survey.json --share distribute --access invite      # 公開。URL もパスワードも、出ない。出力の next に、招待者の追加が出る
+oshiete host invite add <id> --name "山田 太郎" --name "鈴木 花子" --out urls.txt          # 名前ごとの URL を、--out のファイルにだけ書く
+oshiete host invite add <id> --names-file names.txt --expires 2026-12-31T23:59:00+09:00 --out urls.txt   # 名前の一覧（1 行に 1 人）。期限つき
+oshiete host invite list <id>                                            # 状況（URL は出ない）
+oshiete host invite reissue <id> "山田 太郎" --out new.txt               # URL を再発行（古い URL は、すぐ無効。回答は残る）
+oshiete host invite revoke <id> "山田 太郎"                              # URL を無効にする（回答は残る）
+oshiete host invite remove <id> "山田 太郎"                              # 招待者と、その人の回答を消す
+oshiete host invite expire <id> "山田 太郎" --at <ISO>                   # その人の期限（--clear で、アンケートの期限に従う）
+oshiete host invite rename <id> "山田 太郎" --to "山田 太朗"             # 名前を変える
+```
+
+- **名前**：1〜60 文字・アンケートの中で一意・制御文字なし。名前でも、`inv_…` の id（`list` に出る）でも、指せる。1 回に 200 人まで（1 アンケートに 1000 人まで）。**名前の重複は、1 人も作らずに断られる。**
+- **URL（秘密）の扱い**：`add`・`reissue` は、**URL を、画面（標準出力・標準エラー・エラー文）に出さず、`--out` のファイルにだけ書く**（`名前<TAB>URL`。権限 600。`--out` は必須。既存なら `--force` なしで失敗）。出力の JSON は、`{ok, id, count, out, names, expiresAt?, note}`（URL・token を含まない）。**あなたは、その URL を、読まない・チャットに貼らない・要約に書かない**。ユーザーに、「`urls.txt` に書きました。安全な場所で扱い、本人にだけ渡してください」と、**ファイルの場所だけ**を伝える。
+- 状態（`list`）：`unopened`（未開封）・`opened`（開いた）・`answering`（回答中）・`submitted`（提出済み）・`expired`（期限切れ）・`revoked`（取り消し）。出力：`{ok, id, total, counts, invites: [{id, name, status, createdAt, expiresAt, firstOpenedAt, lastOpenedAt, openCount, submittedAt, revokedAt}]}`。
+- **期限**：その人の実効の期限＝アンケートの期限（`publish --deadline`）と、招待者の期限（`--expires`・`expire --at`）の、早いほう。過ぎると、**その人だけ**参照のみ。**提出したあとも、期限までは、同じ URL で、見直して直せる。**
+- **取り消し**と**削除**は、別：`revoke` は、回答を残す。`remove` は、**回答も消す**（元に戻せない。ユーザーの依頼があるときだけ）。URL の転送・紛失は、`reissue`。
+- **回答の取り出し**：`host pull`・CSV に、名前が出る（回答ファイルの先頭に `名前: …`。ファイル名の `rid` は、`inv_…`）。
+- **アンケートの `description`・質問文に、「匿名で」「個人は特定されません」などと書かない。** 記名と食い違う（回答者の画面には、「◯◯さんとして回答しています。…回答は、お名前と結びついて記録されます」と出る）。
+- 管理画面（`<URL>/admin`）の「招待」タブでも、同じ操作ができる（URL は、追加・再発行の直後に、1 回だけ出る。**ユーザーが操作する**）。
+- **限り：URL を知っている人は、その人として回答できる**（転送された URL を、防げない）。開封の回数・最終アクセスで気づき、`reissue` で、古い URL を無効にできる。ユーザーに、そう伝える。
+- **確かめた範囲**：自動テストと、手元（`host dev`・`wrangler dev --local`）での、実際の Chrome の通し。**実際の Cloudflare・実際の D1（`UNIQUE` 制約の挙動）・Access モードとの組み合わせは、未確認。**
+- 古い（招待より前の）デプロイは、`oshiete host init --force` → `oshiete host deploy` で更新する（`schema.sql` は、新しい表 `survey_access`・`invites` を足すだけ。既存の回答は、消えない。実際の Cloudflare では、未確認）。
 
 ## 3. 状態を変える・見る
 
@@ -194,6 +223,11 @@ Basic の代わりに、管理者のログインを Cloudflare Access にでき�
 | `管理者の一覧がありません` | `--admins-file` か、環境変数 `OSHIETE_ADMINS` を渡す |
 | すべての要求が `503`（「ROOM（Durable Objects）が設定されていません」） | `wrangler.jsonc` に `durable_objects`（`ROOM`）がない。`host deploy` は、足りなければ足すので、古い `worker.js` と `wrangler.jsonc` で、`wrangler deploy` を直接実行した可能性が高い。`oshiete host init --force` → `oshiete host deploy` をやり直す |
 | 管理画面で、共同回答の「削除」が、失敗する | できない（作っていない。`response-not-found`）。やり直すなら、新しい `id` で公開し直す |
+| 招待の URL が `404`（「このリンクは使えません」） | 知らない・形が不正・別のアンケートの URL、または**再発行で古くなった URL**。同じ中立の `404` で、区別されない。`host invite list` で状態を見て、必要なら `reissue` して、新しい URL を `--out` に書く |
+| 招待の URL が `403`（「取り消されました」） | その招待者が `revoke` されている。もう一度招待するなら、`reissue`（取り消しが外れる） |
+| 招待の URL が `429` | token の失敗が多すぎる（IP ごとに、10 分で 5 回）。しばらく待つ |
+| `host invite add`：`--out` が必要／既存のファイルで断る | `--out <file>` を付ける。既存なら、ユーザーに確かめて、別のファイルか `--force` |
+| `host invite add`：名前の重複（`409`）／名前の不正（`400`） | 重複した名前（本文の中・既存との間）が、出力に出る。1 人も作られていない。直して、やり直す |
 | `export` が、既存のファイルで断る | 元の定義を失わないため、上書きしない。ユーザーに確かめて、別の `-o` か `--force` を使う |
 | `deploy` が、wrangler で止まる | `npx wrangler login` 済みか（または `CLOUDFLARE_API_TOKEN`）。出力の `errors` を、ユーザーに見せる。**実際の Cloudflare は、未確認** |
 | `host destroy`：`--confirm が、wrangler.jsonc の name と一致しません` | 何も実行していない。消す Worker の名前を、ユーザーに、打ち直してもらう |
@@ -218,6 +252,8 @@ Basic の代わりに、管理者のログインを Cloudflare Access にでき�
 - **Access は、管理者の経路（`/admin*`・`/api/admin/*`）だけ。** 回答者の `/s/…` を Access の対象にしない（ホスト全体を保護しようとしているユーザーには、止めて、§5 を伝える）。
 - 公開・状態の変更（特に `hide`・`close`・`--force`・パスワードの作り直し）は、回答者に影響する。**ユーザーの依頼があるときだけ**する。
 - **`host destroy`（Worker と D1 を消す）は、取り返しがつかない。ユーザーの明示の依頼があるときだけ実行する**（AI が、勝手に実行しない・提案のついでに実行しない）。**`--confirm` に使う Worker の名前は、ユーザーに打ってもらう**（`wrangler.jsonc` から読んで、あなたが補わない）。**`--no-backup` を、あなたが選ばない**（回答を失ってよいと、ユーザーが言ったときだけ）。`--dry-run`（バックアップは `--backup <dir>`）で、対象を見せるのは、よい。後片づけ（Access・Durable Objects・シークレット・カスタムドメイン）は、`next` を、ユーザーに伝える（ダッシュボードは、ユーザーが操作する）。
+- **招待の URL は、AI の画面・会話に、出さない。** `host invite add`・`reissue` の URL は、`--out` のファイルにだけ書かれる。**ファイルを開いて、中身を、チャットに貼らない・要約に書かない・コミットしない**（`urls.txt` を、`.gitignore` に足す）。ユーザーが頼まない限り、URL を出力する抜け道（ほかのコマンドでの表示・`curl` での管理 API の呼び出しなど）を、作らない。ユーザーが、URL を見たいときは、ユーザー自身が、ファイルを開く・管理画面で見る。
+- `host invite remove`（招待者と回答を消す）・`revoke`・`reissue`・`--force` は、**ユーザーの依頼があるときだけ**。招待の URL が、転送された疑いがあるときは、`reissue` を、ユーザーに提案する。
 - 回答は、Worker（ユーザーの Cloudflare）に送られる。**第三者のサービスには、送らない。**
 - **共同回答の回答者は、名前（表示用・任意）を入力する**。名前は、回答と一緒に保存され、管理者に見える。名前を、本人の確認に使わない。
 - `wrangler` は、同梱していない（`npx --yes wrangler`）。ほかのコマンドで、Cloudflare を操作しない。

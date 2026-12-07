@@ -32,13 +32,33 @@ export interface BootFailure {
 
 const meta = z.object({ hash: z.optional(z.string()), prefill: z.optional(z.unknown()) });
 const aiLive = z.object({ session: z.string(), api: z.string(), mode: z.optional(z.literal('ai')) });
-const hostLive = z.object({
-  session: z.string(),
-  api: z.string(),
-  mode: z.literal('host'),
-  share: z.enum(['distribute', 'collaborate']),
-  deadline: z.nullable(z.string()),
-});
+/** 招待された人の名前：1〜60 文字・制御文字なし（サーバーと同じ規則）。表示は、文字として（`textContent`・React のテキスト） */
+const inviteeName = z.string().check(
+  z.minLength(1),
+  z.maxLength(60),
+  z.refine((name) => !/\p{Cc}/u.test(name), '名前に制御文字があります'),
+);
+const respondent = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('invite'), name: inviteeName }),
+  z.object({ kind: z.literal('anonymous') }),
+]);
+const hostLive = z
+  .object({
+    session: z.string(),
+    api: z.string(),
+    mode: z.literal('host'),
+    share: z.enum(['distribute', 'collaborate']),
+    deadline: z.nullable(z.string()),
+    /** 招待のアンケートは、`kind:'invite'`。なければ（配布・共同回答）匿名 */
+    respondent: z._default(respondent, { kind: 'anonymous' }),
+  })
+  // 招待（記名）は、配布とだけ組み合わせる。共同回答で名前が来たら、設定の誤り
+  .check(
+    z.refine(
+      (live) => live.respondent.kind === 'anonymous' || live.share === 'distribute',
+      '招待は、配布とだけ組み合わせられます',
+    ),
+  );
 const declaresHost = z.object({ mode: z.literal('host') });
 
 /** `#oshiete-live`：なければ（null）オフライン。ホスト型と宣言していて読めないものは、AI モードやオフラインにせず、失敗にする */

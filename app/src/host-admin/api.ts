@@ -4,6 +4,10 @@
 export const SHARES = ['distribute', 'collaborate'] as const;
 export type Share = (typeof SHARES)[number];
 
+/** アクセス方式：password＝パスワードで入る（既定）・invite＝招待者ごとの専用 URL（記名） */
+export const ACCESSES = ['password', 'invite'] as const;
+export type Access = (typeof ACCESSES)[number];
+
 export const STATUSES = ['open', 'closed', 'hidden'] as const;
 export type Status = (typeof STATUSES)[number];
 
@@ -13,10 +17,23 @@ export interface RespondentCounts {
   readonly partial: number;
 }
 
+export interface InviteCounts {
+  readonly total: number;
+  readonly unopened: number;
+  readonly opened: number;
+  readonly answering: number;
+  readonly submitted: number;
+  readonly revoked: number;
+  readonly expired: number;
+}
+
 export interface SurveySummary {
   readonly id: string;
   readonly title: string;
   readonly share: Share;
+  readonly access: Access;
+  /** 招待のアンケートだけ */
+  readonly invites: InviteCounts | undefined;
   readonly status: Status;
   /** 回答者から見た状態（期限切れは `closed`） */
   readonly effectiveStatus: Status;
@@ -137,6 +154,8 @@ export interface ResponseRow {
   readonly doc: ResponseDoc;
   /** 共同回答：書いた人の名前（新しい順・重複なし）。配布では、空 */
   readonly contributors: readonly string[];
+  /** 招待のアンケートだけ：招待した名前（記名） */
+  readonly name: string | undefined;
 }
 
 // ---------- parse の部品 ----------
@@ -200,6 +219,26 @@ export function parseWhoami(v: unknown): Whoami | undefined {
 
 // ---------- 一覧・公開・パスワード ----------
 
+function parseInviteCounts(v: unknown): InviteCounts | undefined {
+  if (!isRecord(v)) return undefined;
+  const total = asCount(v.total);
+  const unopened = asCount(v.unopened);
+  const opened = asCount(v.opened);
+  const answering = asCount(v.answering);
+  const submitted = asCount(v.submitted);
+  const revoked = asCount(v.revoked);
+  const expired = asCount(v.expired);
+  return total === undefined ||
+    unopened === undefined ||
+    opened === undefined ||
+    answering === undefined ||
+    submitted === undefined ||
+    revoked === undefined ||
+    expired === undefined
+    ? undefined
+    : { total, unopened, opened, answering, submitted, revoked, expired };
+}
+
 function parseSurveySummary(v: unknown): SurveySummary | undefined {
   if (!isRecord(v)) return undefined;
   const id = asString(v.id);
@@ -212,10 +251,15 @@ function parseSurveySummary(v: unknown): SurveySummary | undefined {
   const createdAt = asString(v.createdAt);
   const updatedAt = asString(v.updatedAt);
   const respondents = parseCounts(v.respondents);
+  // 古い応答（access なし）は、password
+  const access = v.access === undefined ? 'password' : oneOf(ACCESSES, v.access);
+  const invites = v.invites === undefined ? undefined : parseInviteCounts(v.invites);
   if (
     id === undefined ||
     title === undefined ||
     share === undefined ||
+    access === undefined ||
+    (v.invites !== undefined && invites === undefined) ||
     status === undefined ||
     effectiveStatus === undefined ||
     deadline === undefined ||
@@ -232,6 +276,8 @@ function parseSurveySummary(v: unknown): SurveySummary | undefined {
     id,
     title,
     share,
+    access,
+    invites,
     status,
     effectiveStatus,
     expired: v.expired,
@@ -507,9 +553,89 @@ function parseResponseRow(v: unknown): ResponseRow | undefined {
     submittedAt === undefined ||
     doc === undefined
     ? undefined
-    : { rid, status, updatedAt, submittedAt, doc, contributors };
+    : { rid, status, updatedAt, submittedAt, doc, contributors, name: asString(v.name) };
 }
 
 export function parseResponses(v: unknown): readonly ResponseRow[] | undefined {
   return isRecord(v) ? parseList(v.responses, parseResponseRow) : undefined;
 }
+
+// ---------- 招待者 ----------
+
+export const INVITE_STATUSES = ['revoked', 'expired', 'submitted', 'answering', 'opened', 'unopened'] as const;
+export type InviteStatus = (typeof INVITE_STATUSES)[number];
+
+/** 招待者の 1 人（URL・token は、含まない） */
+export interface Invitee {
+  readonly id: string;
+  readonly name: string;
+  readonly status: InviteStatus;
+  readonly createdAt: string;
+  readonly expiresAt: string | null;
+  readonly firstOpenedAt: string | null;
+  readonly lastOpenedAt: string | null;
+  readonly openCount: number;
+  readonly submittedAt: string | null;
+  readonly revokedAt: string | null;
+}
+
+/** 無い・null は `null`、文字列は文字列、それ以外（形が違う）は `undefined` */
+const nullableString = (v: unknown): string | null | undefined =>
+  v === undefined || v === null ? null : typeof v === 'string' ? v : undefined;
+
+function parseInvitee(v: unknown): Invitee | undefined {
+  if (!isRecord(v)) return undefined;
+  const id = asString(v.id);
+  const name = asString(v.name);
+  const status = oneOf(INVITE_STATUSES, v.status);
+  const createdAt = asString(v.createdAt);
+  const expiresAt = nullableString(v.expiresAt);
+  const firstOpenedAt = nullableString(v.firstOpenedAt);
+  const lastOpenedAt = nullableString(v.lastOpenedAt);
+  const openCount = asCount(v.openCount);
+  const submittedAt = nullableString(v.submittedAt);
+  const revokedAt = nullableString(v.revokedAt);
+  return id === undefined ||
+    name === undefined ||
+    status === undefined ||
+    createdAt === undefined ||
+    expiresAt === undefined ||
+    firstOpenedAt === undefined ||
+    lastOpenedAt === undefined ||
+    openCount === undefined ||
+    submittedAt === undefined ||
+    revokedAt === undefined
+    ? undefined
+    : { id, name, status, createdAt, expiresAt, firstOpenedAt, lastOpenedAt, openCount, submittedAt, revokedAt };
+}
+
+export function parseInvitees(v: unknown): readonly Invitee[] | undefined {
+  return isRecord(v) ? parseList(v.invites, parseInvitee) : undefined;
+}
+
+/** 発行・再発行の応答の 1 人（URL は、この応答にだけ出る） */
+export interface IssuedInvite {
+  readonly id: string;
+  readonly name: string;
+  readonly url: string;
+  readonly expiresAt: string | null;
+}
+
+function parseIssued(v: unknown): IssuedInvite | undefined {
+  if (!isRecord(v)) return undefined;
+  const id = asString(v.id);
+  const name = asString(v.name);
+  const url = asString(v.url);
+  const expiresAt = nullableString(v.expiresAt);
+  return id === undefined || name === undefined || url === undefined || url === '' || expiresAt === undefined
+    ? undefined
+    : { id, name, url, expiresAt };
+}
+
+/** `201 {invites:[{id,name,url,expiresAt}]}` */
+export function parseIssuedList(v: unknown): readonly IssuedInvite[] | undefined {
+  return isRecord(v) ? parseList(v.invites, parseIssued) : undefined;
+}
+
+/** 再発行の応答 `{id,name,url}` */
+export const parseReissued = parseIssued;

@@ -1,6 +1,6 @@
 // ホスト型の失敗（Error：想定内で、呼び出し元が対処する）。文字ではなく、判別共用体で持つ。
 import type { InputIssue } from '../session';
-import type { Share } from './ids';
+import type { Access, Share } from './ids';
 
 export type HostError =
   /** アンケートがない、または閲覧禁止（区別しない） */
@@ -19,7 +19,21 @@ export type HostError =
   | { readonly kind: 'too-large'; readonly bytes: number; readonly max: number }
   /** 削除の確認（`?confirm=<id>`）が、合わない */
   | { readonly kind: 'confirm-required'; readonly id: string }
-  | { readonly kind: 'response-not-found' };
+  | { readonly kind: 'response-not-found' }
+  /** 入り方（パスワード・招待）は、作ったあと変えられない */
+  | { readonly kind: 'access-changed'; readonly current: Access }
+  /** 招待者の名前が、重なる（本文の中・すでにいる人との間）。1 人も作らない */
+  | { readonly kind: 'duplicate-name'; readonly names: readonly string[] }
+  /** 招待者の名前が、不正（空・長すぎる・制御文字）。`names`＝該当の名前 */
+  | { readonly kind: 'invalid-name'; readonly names: readonly string[] }
+  | { readonly kind: 'invite-not-found' }
+  /** 招待のアンケートではない（招待者の操作） */
+  | { readonly kind: 'not-invite-survey' }
+  /** 招待のアンケートには、パスワードがない */
+  | { readonly kind: 'not-password-survey' }
+  | { readonly kind: 'invite-limit'; readonly max: number }
+  /** 取り消された招待の URL（回答者に、専用のページを出す） */
+  | { readonly kind: 'invite-revoked' };
 
 export function describeHostError(e: HostError): readonly string[] {
   switch (e.kind) {
@@ -45,5 +59,23 @@ export function describeHostError(e: HostError): readonly string[] {
       return [`削除するには、?confirm=${e.id} を付けてください（回答も消えます）`];
     case 'response-not-found':
       return ['その回答は、ありません'];
+    case 'access-changed':
+      return [`入り方（access）は、作ったあと変えられません（いまは ${e.current}）`];
+    case 'duplicate-name':
+      return [`名前が重なっています（1 人も作っていません）: ${e.names.join('、')}`];
+    case 'invalid-name':
+      return [
+        `名前が正しくありません（1〜60 文字。制御文字は使えません）: ${e.names.map((n) => JSON.stringify(n)).join('、')}`,
+      ];
+    case 'invite-not-found':
+      return ['その招待者は、いません'];
+    case 'not-invite-survey':
+      return ['招待のアンケートではありません（招待者は、招待のアンケートだけに作れます）'];
+    case 'not-password-survey':
+      return ['招待のアンケートには、パスワードはありません'];
+    case 'invite-revoked':
+      return ['この招待は、取り消されました'];
+    case 'invite-limit':
+      return [`招待者は、1 つのアンケートに ${e.max} 人までです`];
   }
 }

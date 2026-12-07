@@ -68,6 +68,12 @@ export const canSendToAi = (s: Pick<AppState, 'link' | 'unsent'>): boolean =>
 export const canSubmit = (s: Pick<AppState, 'link' | 'missing' | 'invalid'>): boolean =>
   isHost(s) && s.link !== null && !s.link.closed && !s.link.submitting && canFinish(s);
 
+/** 招待された人の名前（記名のとき）。匿名・ホスト型でないときは null */
+export function inviteeName(s: Pick<AppState, 'link'>): string | null {
+  const respondent = s.link?.host?.respondent;
+  return respondent?.kind === 'invite' ? respondent.name : null;
+}
+
 /** 締め切りを過ぎた（読めない日時は、過ぎていない） */
 export function deadlinePassed(deadline: string | null, at: Date): boolean {
   if (deadline === null) return false;

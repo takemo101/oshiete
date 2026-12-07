@@ -9,7 +9,7 @@ description: 顧客・利用者に聞きたいことを、選択式を中心に�
 
 - **オフラインモード**：アンケートを**単体 HTML 1 つ**にする。相手はファイルを開いて答え（途中でやめても、ブラウザに残る）、**回答ファイル（.md）**を書き出して返す。サーバーもネットも要らない。Google フォームや Excel が使えない顧客向け。
 - **AI モード**：`oshiete open` で、127.0.0.1 の小さなサーバーと画面を起動する。同席の相手が答えて「AI に送る」を押すと、あなたが受け取り（待ち方は、環境で違う：手順 3-B）、**答えに応じた次の質問を `apply` で足す**。対面・画面共有のヒアリング向け。
-- **ホスト型**：ユーザー自身の Cloudflare に、Worker を 1 回デプロイし（`oshiete host deploy`）、アンケートごとの URL とパスワードを、回答者に伝える。**多人数・外部の回答者・集計が要るとき**向け。管理画面（`/admin`）で集計を見て、`oshiete host pull` で回答を取り出し、`collect` で読む。質問を足す往復（`apply`）は、ない。手順は `references/host.md`。配り方（`--share`）は 2 つ：**配布**（`distribute`。各自が匿名で、1 人 1 つの回答）と、**共同回答**（`collaborate`。集まった全員で、**1 つの回答**を同時に編集する）。**実際の Cloudflare へのデプロイは、確かめていない（未確認）。**
+- **ホスト型**：ユーザー自身の Cloudflare に、Worker を 1 回デプロイし（`oshiete host deploy`）、アンケートごとの URL を、回答者に伝える。**多人数・外部の回答者・集計が要るとき**向け。管理画面（`/admin`）で集計を見て、`oshiete host pull` で回答を取り出し、`collect` で読む。質問を足す往復（`apply`）は、ない。手順は `references/host.md`。配り方は 3 つ：**配布**（`--share distribute`。パスワードで入り、各自が匿名で、1 人 1 つの回答）・**共同回答**（`collaborate`。集まった全員で、**1 つの回答**を同時に編集する）・**招待**（`--share distribute --access invite`。名前ごとの専用 URL で、本人だけが**記名**で答える）。**実際の Cloudflare へのデプロイは、確かめていない（未確認）。**
 
 画面は、どれも同じ。質問には、Markdown（表・画像・Mermaid の図・draw.io の図）を書ける。**デザイン・案の比較（`compare`）**では、画像・UI のモック・図のプレビューを並べて選んでもらい、気になる位置へのピン付きコメントも受け取れる。
 
@@ -58,7 +58,7 @@ Bash の呼び出しごとに関数が残らないことがある。`oshiete: co
 | `oshiete followup survey.json answers.md -o next.json` | 未回答・わからない・途中だけの、次回用の定義を作る |
 | `oshiete open survey.json` | AI モードを始める（URL を出す） |
 | `oshiete poll <session>` / `watch` / `pull` / `apply` / `status` / `stop` | AI モードのループ（`references/live.md`）。待ち方は、環境で違う（手順 3-B） |
-| `oshiete host <init\|deploy\|dev\|publish\|status\|pull\|export\|close\|hide\|open\|password\|destroy>` | ホスト型（Cloudflare）。`references/host.md`。`destroy`（Worker と D1 を消す）は、取り返しがつかない：ユーザーの明示の依頼があるときだけ |
+| `oshiete host <init\|deploy\|dev\|publish\|status\|pull\|export\|close\|hide\|open\|password\|invite\|destroy>` | ホスト型（Cloudflare）。`references/host.md`。`invite`＝招待者の管理（URL は `--out` のファイルにだけ出る。**あなたは、読まない・貼らない**）。`destroy`（Worker と D1 を消す）は、取り返しがつかない：ユーザーの明示の依頼があるときだけ |
 
 出力は、どれも JSON 1 つ。`ok: false` のときは `errors` を読んで直す。
 
@@ -128,6 +128,7 @@ oshiete open survey.json            # {url} が出る。ユーザーに URL を�
 - **共同回答は、配布と、答え方が違う**：回答は 1 つで、全員が同じ画面を同時に編集する（名前を 1 回聞く・「いま n 人」・「◯◯さんが編集中」。同じ質問は、あとに送った人の内容が残る）。回答者に、そう伝える。個人の意見の集計（`collect` の人数・割合）が欲しいなら、配布にする。
 - **共同回答より前の版でデプロイ済みのユーザー**：`oshiete host deploy`（と `host init --force`）が、`oshiete-host/wrangler.jsonc` に、`durable_objects`（`ROOM`）と `migrations` を、足りなければ**自動で足す**（出力の `notes` に出る。`--dry-run` は「足す予定です」と出すだけ）。ユーザー自身の `durable_objects`／`migrations` があって、コメントが消えた警告（`warnings`）が出たときだけ、`wrangler.jsonc` を確かめてもらう。手順は `references/host.md` §1。
 - 共同回答の限り：管理画面から部屋をリセットできない（やり直すなら、新しい `id` で公開し直す）。複数の部屋・文字単位の同時編集・ロック・履歴はない。実際の Cloudflare は、未確認。
+- **招待**（誰が何と答えたかを知りたい・名前を決めて一人ずつ渡す）：`oshiete host publish survey.json --share distribute --access invite` → `oshiete host invite add <id> --name "…" --out urls.txt`。**URL は、画面に出ない（`--out` のファイルにだけ）。あなたは、そのファイルを開いて、中身を、チャットに貼らない・要約に書かない。** ユーザーに、ファイルの場所だけを伝える（本人にだけ渡してもらう）。回答は**記名**：アンケートの `description` に「匿名で」と書かない。提出後も、期限までは、同じ URL で直せる。URL を知っている人は、その人として回答できる（転送は防げない。`reissue` で無効にできる）。手順は `references/host.md` §2「招待モード」。実際の Cloudflare・実際の D1 は、未確認。
 - **管理者のログインを Cloudflare Access にしたい**ユーザー：`references/host.md` §5（2 回に分けてデプロイする。Cloudflare のダッシュボードでの Access の設定は、ユーザーが行う。実際の Access は、未確認）。
 
 ### 4. 回答を読んで考える

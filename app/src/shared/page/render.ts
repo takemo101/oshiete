@@ -42,6 +42,8 @@ export type PageLive =
       readonly share: 'distribute' | 'collaborate';
       /** 締め切り（ISO 8601）。なければ null */
       readonly deadline: string | null;
+      /** 回答者：招待（記名。名前つき）か、匿名か */
+      readonly respondent: { readonly kind: 'invite'; readonly name: string } | { readonly kind: 'anonymous' };
     };
 
 export interface PageInput {

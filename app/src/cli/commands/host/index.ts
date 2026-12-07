@@ -6,6 +6,7 @@ import { destroy } from './destroy';
 import { dev } from './dev';
 import { hostExport } from './export';
 import { init } from './init';
+import { invite } from './invite';
 import { publish } from './publish';
 import { pull } from './pull';
 import { close, hide, open, password } from './state';
@@ -27,6 +28,7 @@ const HANDLERS: Record<HostSub, Handler> = {
   hide,
   open,
   password,
+  invite,
   destroy,
 };
 

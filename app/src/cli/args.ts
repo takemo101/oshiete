@@ -25,6 +25,14 @@ export interface Flags {
   readonly message?: string;
   readonly backup?: string;
   readonly confirm?: string;
+  // 招待（`host publish --access`・`host invite …`）
+  readonly access?: string;
+  readonly namesFile?: string;
+  readonly expires?: string;
+  readonly at?: string;
+  readonly to?: string;
+  /** `--name` を、書いた順に、すべて（`host invite add` は、何度でも書ける。`name` は、最後の 1 つ） */
+  readonly names: readonly string[];
   readonly noOpen: boolean;
   readonly html: boolean;
   readonly reset: boolean;
@@ -33,6 +41,7 @@ export interface Flags {
   readonly noPassword: boolean;
   readonly noBackup: boolean;
   readonly keepData: boolean;
+  readonly clear: boolean;
   readonly help: boolean;
   readonly version: boolean;
 }
@@ -64,7 +73,12 @@ type ValueFlag =
   | 'deadline'
   | 'message'
   | 'backup'
-  | 'confirm';
+  | 'confirm'
+  | 'access'
+  | 'namesFile'
+  | 'expires'
+  | 'at'
+  | 'to';
 type BooleanFlag =
   | 'noOpen'
   | 'html'
@@ -74,6 +88,7 @@ type BooleanFlag =
   | 'noPassword'
   | 'noBackup'
   | 'keepData'
+  | 'clear'
   | 'help'
   | 'version';
 
@@ -87,6 +102,7 @@ const BOOLEAN_FLAGS: Readonly<Record<string, BooleanFlag>> = {
   'no-password': 'noPassword',
   'no-backup': 'noBackup',
   'keep-data': 'keepData',
+  clear: 'clear',
   help: 'help',
   version: 'version',
 };
@@ -114,6 +130,11 @@ const VALUE_FLAGS: Readonly<Record<string, ValueFlag>> = {
   message: 'message',
   backup: 'backup',
   confirm: 'confirm',
+  access: 'access',
+  'names-file': 'namesFile',
+  expires: 'expires',
+  at: 'at',
+  to: 'to',
 };
 /** 短い形：`-h` ＝ `--help`、`-v` ＝ `--version`、`-o 値` ＝ `--out 値` */
 const SHORT_FLAGS: Readonly<Record<string, string>> = { '-h': 'help', '-v': 'version', '-o': 'out' };
@@ -129,10 +150,12 @@ export function parseArgs(argv: readonly string[]): Result<Args, string> {
     noPassword: false,
     noBackup: false,
     keepData: false,
+    clear: false,
     help: false,
     version: false,
   };
   const values: Partial<Record<ValueFlag, string>> = {};
+  const names: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const given = argv[i] ?? '';
     if (given === '--') {
@@ -155,9 +178,10 @@ export function parseArgs(argv: readonly string[]): Result<Args, string> {
       const value = eq >= 0 ? a.slice(eq + 1) : argv[++i];
       if (value === undefined) return fail(`--${name} には、値が必要です`);
       values[valued] = value;
+      if (valued === 'name') names.push(value);
     } else {
       return fail(`未知のオプションです: --${name}（--help で、使えるオプションを確かめてください）`);
     }
   }
-  return ok({ pos, flags: { ...values, ...booleans } });
+  return ok({ pos, flags: { ...values, ...booleans, names } });
 }

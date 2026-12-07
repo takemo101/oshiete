@@ -220,6 +220,7 @@ AI は `oshiete read` で回答を要約（`digest`）にして読み、**回答
 |---|---|---|---|
 | **配布** | `distribute` | おのおのが、匿名で答える（1 人に 1 つの回答）。管理者が集計する | 大勢の**一人ひとりの意見**を集めたい |
 | **共同回答** | `collaborate` | 集まった全員で、**1 つの回答を、同時に編集する** | **グループで 1 つの結論**を出したい（チームの方針・合議） |
+| **招待** | `distribute` ＋ `--access invite` | 招待した人の**名前ごと**に、専用の URL を発行する（パスワードなし）。**記名**で、本人だけが答える | **誰が何と答えたかを、知りたい**（名前を決めて、一人ずつ招待する） |
 
 ### 流れ
 
@@ -263,6 +264,26 @@ oshiete host publish survey.json --share collaborate   # 配布と同じく、UR
 - **管理画面から、部屋をリセット（回答を消してやり直す）することは、できません。** 管理画面の「削除」は、共同回答では効きません。やり直すときは、新しい `id` で、公開し直します。
 - 作っていないもの：複数の部屋・文字単位の同時編集（同じ質問の文字を、同時に書き合うことはできません。後勝ちです）・ロック・履歴・巻き戻し。
 - 確かめたのは、自動テスト（実際の HTTP と SSE を含む）・ローカルの Worker（`wrangler dev --local`。本物の Durable Objects）・手元の Node（`oshiete host dev`）＋ 実際の Chrome の 2 つの窓です。**実際の Cloudflare・Safari・Firefox・実機のタッチ・Durable Objects の上限と課金（大勢が同時に入るとき）は、確かめていません。**
+
+### 招待モードで公開する
+
+**名前を決めて、一人ずつ、専用の URL を渡す**ときの形です（記名）。メールは送りません。URL は、あなたが、本人に渡します。
+
+```bash
+oshiete host publish survey.json --share distribute --access invite     # 公開する（URL もパスワードも、まだ出ません）
+oshiete host invite add hearing --name "山田 太郎" --name "鈴木 花子" --out urls.txt   # 招待者を足す。URL は、ファイルにだけ書かれます
+oshiete host invite list hearing                                         # 状況：未開封・開いた・回答中・提出済み・期限切れ・取り消し
+```
+
+- **URL は、画面に出ません。** `--out` のファイル（`名前<TAB>URL`。権限 600）にだけ書かれます。**安全な場所で扱い、本人にだけ渡してください。** 失くしたら、再発行します。
+- 回答者は、URL を開くだけで入れます（パスワードは使いません）。**回答は、名前に結びつきます**。回答者の画面にも、「◯◯さんとして回答しています。この URL は、あなた専用です。ほかの人に教えないでください」と出ます。
+- **提出したあとも、期限までは、同じ URL で、見直して直せます。** 期限は、アンケートの期限と、招待者ごとの期限（`--expires`）の、早いほうです。過ぎると、その人だけ、読むだけになります。
+- 管理画面の「招待」タブでも、同じことができます（追加・URL の再発行・取り消し・期限と名前の変更・削除）。**URL は、追加・再発行の直後に、1 回だけ**出ます。
+- **再発行**（`host invite reissue`）は、古い URL を、すぐ使えなくします（回答は、残ります）。**取り消し**（`revoke`）も、回答は残ります。**削除**（`remove`）は、その人の回答も消します。
+- 管理画面・`oshiete host pull`・CSV に、名前が出ます。
+- **限り：URL を知っている人は、その人として回答できます。** 転送された URL を、防ぐことはできません。開封の回数・最終アクセスで気づき、再発行で、古い URL を無効にできます。
+- 配布（パスワード）・共同回答とは、**別のモード**です。招待は、配布（`--share distribute`）とだけ組み合わせます。**作ったあと、変えられません。** アンケートの説明（`description`）に、「匿名で」と書かないでください（記名と食い違います）。
+- 確かめたのは、自動テストと、手元（`oshiete host dev`・`wrangler dev --local`）での、実際の Chrome の通しです。**実際の Cloudflare・実際の D1 は、確かめていません。** 手順は [docs/deploy.md](docs/deploy.md#3-5-招待モード名前ごとの専用-url) です。
 
 ### 以前のデプロイを更新する
 
@@ -329,6 +350,7 @@ oshiete host status
 
 - 管理者は **Basic 認証**（既定）、または **Cloudflare Access** です（上の節）。回答者は、**アンケートごとのパスワード**で入ります（誤りが続くと、止まります）。
 - 回答者は**匿名**です。サーバーは、ランダムな ID だけで区別し、IP アドレスを回答と結びつけて保存しません。
+- **招待モード**では、回答は**記名**です（招待者の名前と結びつきます）。URL の秘密は、サーバーに、ハッシュだけが保存されます。URL は、`oshiete host invite` の出力（画面）には出ず、`--out` のファイルにだけ書かれます。
 - 共同回答では、回答者が入力した**表示名**（任意）が、回答と一緒に保存され、管理者に見えます。IP アドレスは、結びつけません。
 - 書き込みは、**同じオリジン**から（独自のヘッダーと `Origin` を検査）だけ受けます。
 - 回答は、**あなたの Cloudflare アカウントの Worker にだけ**送られます。第三者には、送りません。
@@ -357,6 +379,7 @@ OSHIETE_HOST_PASSWORD=secret node skills/oshiete/oshiete.js host publish skills/
 - **共同回答**（`--share collaborate`）の限りは、上の「共同回答で公開する」にあります（部屋のリセットは、できません。複数の部屋・文字単位の同時編集・ロック・履歴は、ありません。共同回答より前の版でデプロイした人は、`host deploy` が `wrangler.jsonc` に `ROOM` の設定を足します：「以前のデプロイを更新する」）。
 - **管理者のログインの Cloudflare Access**：実際の Cloudflare では、確かめていません（上の節）。
 - **`oshiete host destroy`**（Worker と D1 を消す）：実際の Cloudflare では、確かめていません（偽の wrangler を使う自動テストで確かめました）。手順は [docs/deploy.md](docs/deploy.md#7-片づける) です。
+- **招待モード**：実際の Cloudflare・実際の D1 では、確かめていません（上の節）。
 - 契約は [docs/design.md](docs/design.md#ホスト型cloudflare-workers)、AI への手順は [references/host.md](skills/oshiete/references/host.md) です。
 
 ## エージェントなしで試す
@@ -398,9 +421,10 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 | `status [session]` | セッションの状態（未処理の送信・進み具合・URL） |
 | `stop` | サーバーを止める |
 | `host init` / `host deploy` / `host dev` | ホスト型：`oshiete-host/` を作る／Cloudflare にデプロイする（`--auth access --access-team … --access-aud …` で、管理者のログインを Cloudflare Access に）／手元で試す |
-| `host publish <survey.json> --share distribute\|collaborate` | アンケートを、ホストに公開（更新）する。URL とパスワードが出る。`distribute`＝配布、`collaborate`＝共同回答 |
+| `host publish <survey.json> --share distribute\|collaborate [--access password\|invite]` | アンケートを、ホストに公開（更新）する。URL とパスワードが出る。`distribute`＝配布、`collaborate`＝共同回答、`--access invite`＝招待（URL もパスワードも出ない。`host invite add` で招待者を足す） |
 | `host status` / `host pull <id>` | 一覧と人数／回答を、回答ファイル（と CSV）にして取り出す |
 | `host export <id> [--html] [-o file] [--force]` | 公開済みの定義（`intent` つき）、または `--html`＝オフライン用の単体 HTML を、手元へ取り出す |
+| `host invite add\|list\|reissue\|revoke\|remove\|expire\|rename <id> …` | 招待モード：招待者を足す（URL は `--out` のファイルにだけ）・一覧・URL の再発行・取り消し・削除・期限の変更・名前の変更 |
 | `host destroy (--backup <dir> \| --no-backup) --confirm <Worker 名> [--keep-data] [--dry-run]` | デプロイした Worker と D1 を消す（**取り返しがつきません**）。バックアップの指定が必須で、`--confirm` が `wrangler.jsonc` の `name` と一致しないと、何もしません。手元のファイルは、消しません。手順は [docs/deploy.md](docs/deploy.md#7-片づける) |
 | `host close` / `host hide` / `host open` / `host password` | 参照のみにする／閲覧禁止にする／公開に戻す／回答者のパスワードを変える |
 

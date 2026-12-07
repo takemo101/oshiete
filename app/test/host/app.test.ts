@@ -321,7 +321,14 @@ describe('顧客に渡さないキー', () => {
 
     const html = responses[0] ?? '';
     const live = jsonScript(html, 'oshiete-live');
-    expect(live).toEqual({ session: 'ops', api: '/api/s/ops', mode: 'host', share: 'distribute', deadline: null });
+    expect(live).toEqual({
+      session: 'ops',
+      api: '/api/s/ops',
+      mode: 'host',
+      share: 'distribute',
+      deadline: null,
+      respondent: { kind: 'anonymous' },
+    });
     expect(jsonScript(html, 'oshiete-survey')).toMatchObject({ id: 'ops' });
 
     const admin = await (await h.admin('/api/admin/surveys/ops/responses')).text();

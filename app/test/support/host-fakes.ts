@@ -58,12 +58,30 @@ export function makeHostTemplate(dir: string): string {
 
 export interface FakeResponseRow {
   readonly rid: string;
+  /** 招待のアンケートだけ：招待者の名前（記名） */
+  readonly name?: string;
   readonly status: 'submitted' | 'partial';
   readonly doc: AnswersDoc;
 }
 
+/** 偽のホストが持つ招待者（`token` は、URL の秘密：応答は、発行・再発行のときだけ返す） */
+export interface FakeInvite {
+  id: string;
+  name: string;
+  token: string;
+  createdAt: string;
+  expiresAt: string | null;
+  firstOpenedAt: string | null;
+  lastOpenedAt: string | null;
+  openCount: number;
+  submittedAt: string | null;
+  revokedAt: string | null;
+}
+
 interface FakeSurvey {
   id: string;
+  access: 'password' | 'invite';
+  invites: FakeInvite[];
   share: 'distribute' | 'collaborate';
   definition: unknown;
   hash: string;
@@ -84,6 +102,9 @@ export interface SeenRequest {
 
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+/** 招待まわりのエラー本文：`{ok:false, kind, error, message, errors, names?}` */
+const inviteError = (status: number, kind: string, text: string, names?: string[]): Response =>
+  json(status, { ok: false, kind, error: text, message: text, errors: [text], ...(names ? { names } : {}) });
 const failBody = (status: number, error: string): Response => json(status, { ok: false, error, errors: [error] });
 
 /** 管理者 API（design.md の「経路」）の、メモリ内の偽物 */
@@ -145,8 +166,19 @@ export class FakeHostApi {
   private summary(s: FakeSurvey): unknown {
     const expired = s.status === 'open' && s.deadline !== null && Date.parse(s.deadline) <= this.now;
     const submitted = s.responses.filter((r) => r.status === 'submitted').length;
+    const counts: Record<string, number> = {
+      unopened: 0,
+      opened: 0,
+      answering: 0,
+      submitted: 0,
+      revoked: 0,
+      expired: 0,
+    };
+    for (const i of s.invites) counts[this.inviteStatus(i)] = (counts[this.inviteStatus(i)] ?? 0) + 1;
     return {
       id: s.id,
+      access: s.access,
+      ...(s.access === 'invite' ? { invites: { total: s.invites.length, ...counts } } : {}),
       title: String((s.definition as { title?: unknown }).title ?? ''),
       share: s.share,
       status: s.status,
@@ -159,6 +191,102 @@ export class FakeHostApi {
       updatedAt: '2026-12-02T00:00:00.000Z',
       respondents: { total: s.responses.length, submitted, partial: s.responses.length - submitted },
     };
+  }
+
+  inviteStatus(i: FakeInvite): string {
+    if (i.revokedAt) return 'revoked';
+    if (i.submittedAt) return 'submitted';
+    if (i.expiresAt !== null && Date.parse(i.expiresAt) <= this.now) return 'expired';
+    if (i.firstOpenedAt) return 'opened';
+    return 'unopened';
+  }
+
+  /** 偽のホストの招待者（テストが、状態を作る） */
+  invitesOf(id: string): FakeInvite[] {
+    const s = this.surveys.get(id);
+    if (!s) throw new Error(`偽のホストに ${id} がありません`);
+    return s.invites;
+  }
+
+  private nextInviteId = 1;
+
+  private invitesRoute(
+    s: FakeSurvey,
+    req: SeenRequest,
+    origin: string,
+    rest: string | undefined,
+    b: Record<string, unknown>,
+  ): Response {
+    if (s.access !== 'invite') return inviteError(409, 'not-invite-survey', '招待のアンケートではありません');
+    const url = (i: FakeInvite): string => `${origin}/s/${s.id}/i/${i.token}`;
+    if (rest === undefined && req.method === 'GET')
+      return json(200, {
+        invites: s.invites.map((i) => ({
+          id: i.id,
+          name: i.name,
+          status: this.inviteStatus(i),
+          createdAt: i.createdAt,
+          expiresAt: i.expiresAt,
+          firstOpenedAt: i.firstOpenedAt,
+          lastOpenedAt: i.lastOpenedAt,
+          openCount: i.openCount,
+          submittedAt: i.submittedAt,
+          revokedAt: i.revokedAt,
+        })),
+      });
+    if (rest === undefined && req.method === 'POST') {
+      const names = Array.isArray(b.names) ? b.names.map(String) : [];
+      const bad = names.filter((n) => n.trim() === '' || [...n].length > 60 || /\p{Cc}/u.test(n));
+      if (bad.length > 0) return inviteError(400, 'invalid-name', '名前が、使えません', bad);
+      const dup = names.filter((n, k) => names.indexOf(n) !== k || s.invites.some((i) => i.name === n));
+      if (dup.length > 0) return inviteError(409, 'duplicate-name', '名前が、重複しています', dup);
+      const made = names.map((name): FakeInvite => {
+        const n = this.nextInviteId++;
+        return {
+          id: `inv_${String(n).padStart(4, '0')}`,
+          name,
+          token: `TOKEN${crypto.randomBytes(16).toString('hex')}`,
+          createdAt: '2026-12-07T00:00:00.000Z',
+          expiresAt: typeof b.expiresAt === 'string' ? b.expiresAt : null,
+          firstOpenedAt: null,
+          lastOpenedAt: null,
+          openCount: 0,
+          submittedAt: null,
+          revokedAt: null,
+        };
+      });
+      s.invites.push(...made);
+      return json(201, { invites: made.map((i) => ({ id: i.id, name: i.name, url: url(i), expiresAt: i.expiresAt })) });
+    }
+    const m = /^([^/]+)(?:\/(reissue|revoke))?$/.exec(rest ?? '');
+    const invite = s.invites.find((i) => i.id === m?.[1]);
+    if (!invite) return inviteError(404, 'invite-not-found', '招待者が見つかりません');
+    if (req.method === 'POST' && m?.[2] === 'reissue') {
+      invite.token = `TOKEN${crypto.randomBytes(16).toString('hex')}`;
+      invite.revokedAt = null;
+      invite.firstOpenedAt = null;
+      invite.lastOpenedAt = null;
+      invite.openCount = 0;
+      return json(200, { id: invite.id, name: invite.name, url: url(invite) });
+    }
+    if (req.method === 'POST' && m?.[2] === 'revoke') {
+      invite.revokedAt = '2026-12-07T01:00:00.000Z';
+      return json(200, { ok: true });
+    }
+    if (req.method === 'PATCH') {
+      if (typeof b.name === 'string') {
+        if (s.invites.some((i) => i.name === b.name && i !== invite))
+          return inviteError(409, 'duplicate-name', '名前が、重複しています', [String(b.name)]);
+        invite.name = b.name;
+      }
+      if ('expiresAt' in b) invite.expiresAt = typeof b.expiresAt === 'string' ? b.expiresAt : null;
+      return json(200, { ok: true });
+    }
+    if (req.method === 'DELETE') {
+      s.invites = s.invites.filter((i) => i !== invite);
+      return json(200, { ok: true });
+    }
+    return failBody(404, 'not found');
   }
 
   private change(s: FakeSurvey): Response {
@@ -183,6 +311,8 @@ export class FakeHostApi {
 
     if (req.method === 'PUT' && action === undefined) return this.put(id, s, b, req, origin);
     if (!s) return failBody(404, 'アンケートがありません');
+    if (action === 'invites' || action?.startsWith('invites/'))
+      return this.invitesRoute(s, req, origin, action === 'invites' ? undefined : action.slice('invites/'.length), b);
     if (req.method === 'GET' && action === 'responses')
       return json(200, {
         survey: s.definition,
@@ -190,6 +320,7 @@ export class FakeHostApi {
         share: s.share,
         responses: s.responses.map((r) => ({
           rid: r.rid,
+          ...(r.name === undefined ? {} : { name: r.name }),
           status: r.status,
           updatedAt: '2026-12-03T00:00:00.000Z',
           submittedAt: r.status === 'submitted' ? '2026-12-03T00:00:00.000Z' : null,
@@ -215,10 +346,15 @@ export class FakeHostApi {
         { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } },
       );
     if (req.method === 'GET' && action === 'table.csv')
-      return new Response(`rid,status\n${s.responses.map((r) => `${r.rid},${r.status}`).join('\n')}\n`, {
-        status: 200,
-        headers: { 'content-type': 'text/csv' },
-      });
+      return new Response(
+        s.access === 'invite'
+          ? `rid,名前,status\n${s.responses.map((r) => `${r.rid},${r.name ?? ''},${r.status}`).join('\n')}\n`
+          : `rid,status\n${s.responses.map((r) => `${r.rid},${r.status}`).join('\n')}\n`,
+        {
+          status: 200,
+          headers: { 'content-type': 'text/csv' },
+        },
+      );
     if (req.method === 'POST' && action === 'password') {
       if (typeof b.password === 'string') s.password = b.password;
       else if (b.noPassword === true) s.password = null;
@@ -253,12 +389,18 @@ export class FakeHostApi {
   ): Response {
     const hash = crypto.createHash('sha256').update(JSON.stringify(b.survey)).digest('hex').slice(0, 16);
     const share = b.share === 'collaborate' ? 'collaborate' : 'distribute';
+    const access = b.access === 'invite' ? 'invite' : 'password';
+    if (access === 'invite' && share === 'collaborate')
+      return inviteError(400, 'invalid-access', '招待は、配布とだけ組み合わせられます');
+    if (existing && existing.access !== access) return failBody(409, 'access は、作ったあと変えられません');
     if (existing && existing.share !== share) return failBody(409, 'share は、作ったあと変えられません');
     if (existing && existing.responses.length > 0 && existing.hash !== hash && req.query.force !== '1')
       return failBody(409, '回答のある定義が、変わります');
     let password: string | undefined;
     const s: FakeSurvey = existing ?? {
       id,
+      access,
+      invites: [],
       share,
       definition: undefined,
       hash,
@@ -272,13 +414,14 @@ export class FakeHostApi {
     if (typeof b.deadline === 'string') s.deadline = b.deadline;
     if (typeof b.password === 'string') s.password = b.password;
     else if (b.noPassword === true) s.password = null;
-    else if (!existing) {
+    else if (!existing && access === 'password') {
       s.password = this.generatedPassword;
       password = this.generatedPassword;
     }
     this.surveys.set(id, s);
     return json(200, {
       ok: true,
+      access,
       url: `${origin}/s/${id}`,
       hash,
       created: existing === undefined,

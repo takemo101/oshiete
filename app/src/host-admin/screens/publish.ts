@@ -47,6 +47,9 @@ const readFile = (file: File): Promise<string> =>
 const alertText = (message: string): HTMLElement =>
   failureBanner({ kind: 'shape', status: undefined, messages: [message] });
 
+/** 公開のモード。招待は、share＝distribute・access＝invite で送る */
+type PublishMode = Share | 'invite';
+
 export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
   const fileInput = el('input', { type: 'file', accept: '.json,application/json', class: 'sr-only' });
   const dropTitle = el('span', { class: 'drop-title' }, 'アンケートの JSON を選ぶ');
@@ -59,7 +62,7 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
     el('span', { class: 'drop-text' }, dropTitle, dropHint),
   );
   const fileNote = el('div', { class: 'panel-message', role: 'status' });
-  const share = segmented<Share>({
+  const share = segmented<PublishMode>({
     name: 'share',
     legend: 'モード',
     value: 'distribute',
@@ -76,6 +79,12 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
         note: '全員で 1 つの回答を編集します（まだ使えません。公開はできます）。公開したあとは、変えられません。',
         icon: 'people',
       },
+      {
+        value: 'invite',
+        title: '招待',
+        note: '名前を入れた招待者ごとに、専用の URL を作ります。本人だけが、記名で答えます（パスワードは使いません）。公開したあとは、変えられません。',
+        icon: 'mail',
+      },
     ],
   });
   const password = passwordField('publish-password');
@@ -83,6 +92,17 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
   const message = el('div', { class: 'panel-message' });
   const submit = el('button', { type: 'submit', class: 'btn primary lg', disabled: true }, '公開する');
   const ready = el('p', { class: 'hint' }, '先に、アンケートの JSON を選んでください。');
+
+  const passwordCard = settingCard({ no: 3, title: 'パスワードを決める' }, password.node);
+  const inviteNote = settingCard(
+    { no: 3, title: 'パスワード' },
+    el('p', {}, '招待では、パスワードは使いません。公開したあと、招待者を追加します。'),
+  );
+  inviteNote.hidden = true;
+  share.onChange((mode) => {
+    passwordCard.hidden = mode === 'invite';
+    inviteNote.hidden = mode !== 'invite';
+  });
 
   let loaded: LoadedSurvey | undefined;
 
@@ -99,7 +119,8 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
       fileNote,
     ),
     settingCard({ no: 2, title: 'モードを決める' }, share.node),
-    settingCard({ no: 3, title: 'パスワードを決める' }, password.node),
+    passwordCard,
+    inviteNote,
     settingCard({ no: 4, title: '締め切りを決める' }, deadline.node),
     message,
     el('div', { class: 'publish-bar' }, ready, submit),
@@ -182,7 +203,10 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
   const send = (force: boolean): void => {
     if (loaded === undefined) return;
     const target = loaded;
-    const pass = password.read();
+    const mode = share.value();
+    const invite = mode === 'invite';
+    // 招待では、パスワードを使わない（入力は、読まない）
+    const pass = invite ? ({ ok: true, choice: {} } as const) : password.read();
     if (!pass.ok) {
       message.replaceChildren(alertText(pass.message));
       return;
@@ -190,7 +214,8 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
     const limit = deadline.read();
     const request: PublishRequest = {
       survey: target.json,
-      share: share.value(),
+      share: mode === 'invite' ? 'distribute' : mode,
+      ...(invite ? { access: 'invite' as const } : {}),
       ...pass.choice,
       ...(typeof limit === 'string' ? { deadline: limit } : {}),
     };
@@ -200,6 +225,13 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
     void ctx.client.publish(target.id, request, force).then((result) => {
       submit.removeAttribute('aria-busy');
       submit.disabled = false;
+      if (result.ok && invite) {
+        // 招待：URL は、まだ無い。招待者を追加する画面へ
+        return ctx.navigate(
+          { kind: 'invites', id: target.id },
+          `「${target.title}」を公開しました。招待者を追加してください。`,
+        );
+      }
       if (result.ok) {
         return showResult(
           target,

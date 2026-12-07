@@ -4,7 +4,7 @@ import type { AdminContext } from '../context';
 import { agoLabel, formatDateTime } from '../datetime';
 import { el, on } from '../element';
 import { icon } from '../icons';
-import { answerStatusLabel, contributorsLabel, isCollaborative } from '../labels';
+import { answerStatusLabel, contributorsLabel, isCollaborative, isInvite } from '../labels';
 import { confirmPanel } from '../parts/confirm-panel';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
@@ -105,10 +105,12 @@ export async function mountResponses(
   const rows = responses.value;
   const panelHost = el('div', { class: 'stack-sm' });
 
+  /** 回答の呼び名：招待は、招待した名前（記名）。それ以外は、匿名の ID */
+  const nameOf = (row: ResponseRow): string => row.name ?? row.rid;
   const askDelete = (row: ResponseRow): void => {
     panelHost.replaceChildren(
       confirmPanel({
-        heading: collaborative ? '共同回答を削除する' : `回答 ${row.rid} を削除する`,
+        heading: collaborative ? '共同回答を削除する' : `回答 ${nameOf(row)} を削除する`,
         warning: collaborative
           ? 'みんなで書いた共同回答を削除します。元に戻せません。'
           : 'この回答を削除します。元に戻せません。',
@@ -118,7 +120,7 @@ export async function mountResponses(
         done: () =>
           ctx.navigate(
             { kind: 'responses', id },
-            collaborative ? '共同回答を削除しました。' : `回答 ${row.rid} を削除しました。`,
+            collaborative ? '共同回答を削除しました。' : `回答 ${nameOf(row)} を削除しました。`,
           ),
         cancel: () => panelHost.replaceChildren(),
       }),
@@ -139,7 +141,11 @@ export async function mountResponses(
         { class: 'crumb-back' },
         el('a', { href: hrefOf({ kind: 'responses', id }) }, icon('back', 16), '回答の一覧'),
       ),
-      el('h3', { class: 'detail-title' }, collaborative ? '共同回答' : `回答 ${rid}`),
+      el(
+        'h3',
+        { class: 'detail-title' },
+        collaborative ? '共同回答' : row?.name !== undefined ? `${row.name} さんの回答` : `回答 ${rid}`,
+      ),
       panelHost,
       detail,
     );
@@ -160,7 +166,9 @@ export async function mountResponses(
           { class: 'response-head' },
           collaborative
             ? el('strong', { class: 'response-id' }, '共同回答')
-            : el('code', { class: 'code response-id' }, row.rid),
+            : row.name !== undefined
+              ? el('strong', { class: 'response-id' }, row.name)
+              : el('code', { class: 'code response-id' }, row.rid),
           statusChip(row),
           el('span', { class: 'muted num' }, agoLabel(row.updatedAt)),
         ),
@@ -181,7 +189,12 @@ export async function mountResponses(
   };
   const listNode =
     rows.length === 0
-      ? emptyState('まだ、回答がありません', '回答者に URL とパスワードを伝えると、ここに並びます。')
+      ? emptyState(
+          'まだ、回答がありません',
+          summary !== undefined && isInvite(summary)
+            ? '招待した人が提出すると、名前つきで、ここに並びます。'
+            : '回答者に URL とパスワードを伝えると、ここに並びます。',
+        )
       : el('ul', { class: 'stack-list' }, ...rows.map(rowOf));
   host.replaceChildren(header, panelHost, listNode);
 }

@@ -16,7 +16,9 @@ export function writeAnswerFiles(out: string, body: ResponsesBody): string[] {
   const files: string[] = [];
   for (const r of body.responses) {
     const name = `${r.rid}.md`;
-    writeOutputFile(path.join(out, name), toAnswersFile(survey, r.doc));
+    // 招待のアンケートは、記名：先頭に、招待者の名前（回答ファイルの構造化データは、そのまま。collect で読める）
+    const named = r.name === undefined ? '' : `名前: ${r.name}\n\n`;
+    writeOutputFile(path.join(out, name), `${named}${toAnswersFile(survey, r.doc)}`);
     files.push(name);
   }
   return files;

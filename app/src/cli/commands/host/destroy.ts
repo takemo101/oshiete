@@ -4,7 +4,7 @@
 //   - `--backup <dir>`（全アンケートを書き出してから消す。1 つでも失敗したら、消さない）か、`--no-backup`
 // 手元のファイル（`oshiete-host/`・管理者の一覧・バックアップ）は、消さない。
 import path from 'node:path';
-import { parseSurveyId } from '../../../shared';
+import { encodeCsv, parseSurveyId } from '../../../shared';
 import type { Args } from '../../args';
 import { type CliContext, failure, type Output, projectRoot } from '../../context';
 import { readInputText, writeOutputFile } from '../../prepare';
@@ -13,6 +13,7 @@ import { connect } from './connect';
 import type { ProcessOutcome } from './env';
 import { DEFAULT_DIR } from './init';
 import { writeAnswerFiles } from './pull';
+import type { Invite } from './schemas';
 import { readDestroyTargets } from './wrangler-config';
 import { tail, WRANGLER } from './wrangler-output';
 
@@ -34,6 +35,21 @@ interface BackupSummary {
   readonly dir: string;
   readonly surveys: readonly { readonly id: string; readonly respondents: number }[];
 }
+
+const invitesCsv = (invites: readonly Invite[]): string =>
+  encodeCsv([
+    ['id', '名前', '状態', '期限', '最初の開封', '最後の開封', '開封回数', '提出'],
+    ...invites.map((i) => [
+      i.id,
+      i.name,
+      i.status,
+      i.expiresAt ?? '',
+      i.firstOpenedAt ?? '',
+      i.lastOpenedAt ?? '',
+      String(i.openCount),
+      i.submittedAt ?? '',
+    ]),
+  ]);
 
 /** 全アンケートを `<dir>/<id>/` に書き出す（`<rid>.md`・`definition.survey.json`・`table.csv`）。1 つでも失敗したら、失敗 */
 async function backupAll(
@@ -60,6 +76,12 @@ async function backupAll(
     writeAnswerFiles(out, responses.value);
     writeOutputFile(path.join(out, 'definition.survey.json'), definition.value);
     writeOutputFile(path.join(out, 'table.csv'), csv.value);
+    if (s.access === 'invite') {
+      // 招待の一覧（名前・状態・開封・提出・期限）。URL・token は、サーバーが、返さない（一覧に、含まれない）
+      const invites = await client.listInvites(id.value);
+      if (!invites.ok) return { ok: false, errors: invites.errors };
+      writeOutputFile(path.join(out, 'invites.csv'), invitesCsv(invites.value));
+    }
     surveys.push({ id: id.value, respondents: responses.value.responses.length });
   }
   return { ok: true, backup: { dir, surveys } };
