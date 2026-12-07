@@ -274,3 +274,16 @@
 | 管理画面の幅 | 幅 360・390・600・768・1024・1280・1536px の全 6 画面（42 通り）で、ヘッダーと本文の左右の端を計測 | 不一致 0。幅の変数（`--admin-max` など）とブレークポイント（640・960）を 1 つの体系にした。公開の画面で、右端が揃うことを実 Chrome で確認 |
 
 確認していない範囲：**実際の Cloudflare Access（Zero Trust）**・実際の JWKS・ダッシュボードの手順の文言。`wrangler dev`。実機のタッチ。
+
+### 2026-12-07：`but` だけの流れ（エージェントのセッション）
+
+`commit` ヘルパー・raw の `git commit`・`git push` を使わず、`but` だけで、実際のリポジトリで通した（PR #16）。
+
+| 操作 | 観測 |
+|---|---|
+| `but branch new docs/but-flow`（`main` の clean な状態から） | HEAD が、その branch になった |
+| 2 つのファイルを編集 → `but status --json` の `uncommittedChanges[].cliId` を、まとめて `but commit -b docs/but-flow -m … <ID> <ID>` | 1 つのコミットになった |
+| `but pr new docs/but-flow -F <file>` | branch を push して、PR #16 を作った |
+| `gh pr merge 16 --merge`（`--delete-branch` なし）→ `gh api -X DELETE …/refs/heads/docs/but-flow` → `but pull` | merge できた。`but pull` が「docs/but-flow - integrated」。HEAD は `main`（merge 後の `860affd`）に戻り、`but status` は clean |
+
+確認していない範囲：複数 branch の並行・積んだ PR・衝突（使い捨ての clone では、確認した）。`but` の更新（0.23.2 → 0.23.5 の案内が出ている。更新は、していない）。
