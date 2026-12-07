@@ -88,13 +88,18 @@ describe('パスワードの変更（新しいパスワードは 1 回だけ）'
     );
     const { root, copied, app } = await mount(fetch, '#/s/cafe/settings');
     await user.click(passwordForm(root).getByRole('button', { name: '変更する' }));
-    const field = await within(root).findByLabelText('パスワード（この 1 回だけ表示）');
-    expect(field).toHaveValue('Zx9-secret-pass');
-    expect(within(root).getByRole('note')).toHaveTextContent('もう表示できません');
+    const dialog = within(await within(root).findByRole('dialog', { name: /パスワードを変えました/ }));
+    expect(dialog.getByLabelText('パスワード（この 1 回だけ表示）')).toHaveValue('Zx9-secret-pass');
+    expect(dialog.getByRole('note')).toHaveTextContent('二度と表示されません');
     expect(calls.find((c) => c.path.endsWith('/password'))?.body).toEqual({});
-    await user.click(within(root).getByRole('button', { name: 'パスワードをコピー' }));
+    await user.click(dialog.getByRole('button', { name: 'パスワードをコピー' }));
     await waitFor(() => expect(copied).toEqual(['Zx9-secret-pass']));
-    expect(await within(root).findByText('コピーしました')).toBeInTheDocument();
+    expect(await dialog.findByText('パスワードをコピーしました')).toBeInTheDocument();
+    // コピー済みなので、確認なしで閉じられる。フォーカスは、変更のボタンへ
+    await user.click(dialog.getByRole('button', { name: '閉じる' }));
+    expect(root.querySelector('dialog')).toBeNull();
+    expect(passwordForm(root).getByRole('button', { name: '変更する' })).toHaveFocus();
+    expect(document.body.textContent).not.toContain('Zx9-secret-pass');
 
     // 画面を離れて戻っても、パスワードは出ない
     window.location.hash = '#/';
@@ -169,10 +174,16 @@ describe('設定の削除', () => {
     );
     const { root, app } = await mount(fetch, '#/s/cafe/settings');
     await user.click(within(root).getByRole('button', { name: /このアンケートを削除/ }));
-    const form = within(within(root).getByRole('form', { name: /を削除する/ }));
+    const form = within(await within(root).findByRole('dialog', { name: /を削除する/ }));
     const submit = form.getByRole('button', { name: '削除する' });
+    expect(form.getByRole('textbox')).toHaveFocus(); // 入力欄があるときは、入力欄から
     expect(submit).toBeDisabled();
-    await user.type(form.getByRole('textbox'), 'cafe');
+    await user.type(form.getByRole('textbox'), 'caf');
+    expect(submit).toBeDisabled();
+    await user.keyboard('{Enter}'); // 不一致では、Enter でも実行されない
+    expect(calls.filter((c) => c.method === 'DELETE')).toEqual([]);
+    await user.type(form.getByRole('textbox'), 'e');
+    expect(submit).toBeEnabled();
     await user.click(submit);
     await waitFor(() => expect(window.location.hash).toBe('#/'));
     await app.ready();

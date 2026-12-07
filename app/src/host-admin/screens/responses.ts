@@ -5,7 +5,7 @@ import { agoLabel, formatDateTime } from '../datetime';
 import { el, on } from '../element';
 import { icon } from '../icons';
 import { answerStatusLabel, contributorsLabel, isCollaborative, isInvite } from '../labels';
-import { confirmPanel } from '../parts/confirm-panel';
+import { openConfirm } from '../parts/confirm-modal';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
 import { skeleton } from '../parts/loading';
@@ -103,37 +103,35 @@ export async function mountResponses(
   const header = surveyHeader(id, summary, 'responses', ctx);
   if (!responses.ok) return host.replaceChildren(header, failurePanel(firstFailure(responses.errors), retry));
   const rows = responses.value;
-  const panelHost = el('div', { class: 'stack-sm' });
 
   /** 回答の呼び名：招待は、招待した名前（記名）。それ以外は、匿名の ID */
   const nameOf = (row: ResponseRow): string => row.name ?? row.rid;
-  const askDelete = (row: ResponseRow): void => {
-    panelHost.replaceChildren(
-      confirmPanel({
-        heading: collaborative ? '共同回答を削除する' : `回答 ${nameOf(row)} を削除する`,
-        warning: collaborative
-          ? 'みんなで書いた共同回答を削除します。元に戻せません。'
-          : 'この回答を削除します。元に戻せません。',
-        expected: undefined,
-        actionLabel: '削除する',
-        run: () => ctx.client.deleteResponse(id, row.rid),
-        done: () =>
-          ctx.navigate(
-            { kind: 'responses', id },
-            collaborative ? '共同回答を削除しました。' : `回答 ${nameOf(row)} を削除しました。`,
-          ),
-        cancel: () => panelHost.replaceChildren(),
-      }),
-    );
-    panelHost.querySelector<HTMLElement>('button')?.focus();
-  };
+  const askDelete = (row: ResponseRow, opener: () => HTMLElement | null | undefined): void =>
+    openConfirm({
+      heading: collaborative ? '共同回答を削除する' : `回答 ${nameOf(row)} を削除する`,
+      warning: collaborative
+        ? 'みんなで書いた共同回答を削除します。元に戻せません。'
+        : 'この回答を削除します。元に戻せません。',
+      expected: undefined,
+      actionLabel: '削除する',
+      run: () => ctx.client.deleteResponse(id, row.rid),
+      done: () =>
+        ctx.navigate(
+          { kind: 'responses', id },
+          collaborative ? '共同回答を削除しました。' : `回答 ${nameOf(row)} を削除しました。`,
+        ),
+      host,
+      opener,
+    });
 
   if (rid !== undefined) {
     const row = rows.find((r) => r.rid === rid);
     const detail =
       row === undefined
         ? emptyState('この回答は、見つかりません', '削除されたかもしれません。')
-        : renderResponseDetail(row, () => askDelete(row));
+        : renderResponseDetail(row, () =>
+            askDelete(row, () => host.querySelector<HTMLElement>('.card .danger-outline')),
+          );
     host.replaceChildren(
       header,
       el(
@@ -146,7 +144,6 @@ export async function mountResponses(
         { class: 'detail-title' },
         collaborative ? '共同回答' : row?.name !== undefined ? `${row.name} さんの回答` : `回答 ${rid}`,
       ),
-      panelHost,
       detail,
     );
     return;
@@ -155,6 +152,8 @@ export async function mountResponses(
   const rowOf = (row: ResponseRow): HTMLElement => {
     const snippet = snippetOf(row);
     const contributors = contributorsLabel(row.contributors);
+    const deleteButton = el('button', { type: 'button', class: 'btn ghost sm danger-text' }, icon('trash', 16), '削除');
+    on(deleteButton, 'click', () => askDelete(row, () => deleteButton));
     return el(
       'li',
       { class: 'card response-row' },
@@ -179,11 +178,7 @@ export async function mountResponses(
         'div',
         { class: 'response-actions' },
         el('a', { class: 'btn outline sm', href: hrefOf({ kind: 'response', id, rid: row.rid }) }, '見る'),
-        on(
-          el('button', { type: 'button', class: 'btn ghost sm danger-text' }, icon('trash', 16), '削除'),
-          'click',
-          () => askDelete(row),
-        ),
+        deleteButton,
       ),
     );
   };
@@ -196,5 +191,5 @@ export async function mountResponses(
             : '回答者に URL とパスワードを伝えると、ここに並びます。',
         )
       : el('ul', { class: 'stack-list' }, ...rows.map(rowOf));
-  host.replaceChildren(header, panelHost, listNode);
+  host.replaceChildren(header, listNode);
 }

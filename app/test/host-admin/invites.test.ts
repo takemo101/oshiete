@@ -102,6 +102,9 @@ describe('招待のタブ（一覧・状態）', () => {
 
 describe('招待者を追加（URL は、1 回だけ）', () => {
   async function pasteNames(root: HTMLElement, user: ReturnType<typeof userEvent.setup>, text: string) {
+    if (root.querySelector('dialog') === null) {
+      await user.click(within(root).getByRole('button', { name: '招待者を追加' }));
+    }
     await user.click(within(root).getByRole('textbox', { name: /招待する人の名前/ }));
     await user.paste(text);
   }
@@ -110,7 +113,10 @@ describe('招待者を追加（URL は、1 回だけ）', () => {
     const user = userEvent.setup();
     const { fetch, calls } = fakeFetch(add(), listRoute(inviteSurvey()), inviteesRoute());
     const { root, copied, saved } = await mount(fetch, '#/s/voice/invites');
-    const form = within(within(root).getByRole('form', { name: '招待者を追加' }));
+    expect(root.querySelector('dialog')).toBeNull(); // 常設のフォームは、ない
+    await user.click(within(root).getByRole('button', { name: '招待者を追加' }));
+    const form = within(await within(root).findByRole('dialog', { name: '招待者を追加' }));
+    expect(form.getByRole('textbox', { name: /招待する人の名前/ })).toHaveFocus();
     expect(form.getByRole('button', { name: '招待者を追加' })).toBeDisabled();
     await pasteNames(root, user, '田中 次郎\n\n  伊藤 恵  \n');
     expect(form.getByText('2 人を追加します')).toBeInTheDocument();
@@ -126,8 +132,9 @@ describe('招待者を追加（URL は、1 回だけ）', () => {
     await waitFor(() => expect(copied[1]).toBe(`田中 次郎\t${URL_A}\n伊藤 恵\t${URL_B}\n`));
     await user.click(panel.getByRole('button', { name: 'ファイルとして保存' }));
     expect(saved).toEqual([{ filename: 'voice-invites.tsv', text: `田中 次郎\t${URL_A}\n伊藤 恵\t${URL_B}\n` }]);
-    // 貼った名前の欄は、空に戻る
-    expect(within(root).getByRole('textbox', { name: /招待する人の名前/ })).toHaveValue('');
+    // 同じダイアログの中身が差し替わる：名前の欄は、もうない
+    expect(within(root).queryByRole('textbox', { name: /招待する人の名前/ })).toBeNull();
+    expect(root.querySelectorAll('dialog')).toHaveLength(1);
   });
 
   test('期限（任意）は、ISO にして送る', async () => {
@@ -183,8 +190,8 @@ describe('招待者を追加（URL は、1 回だけ）', () => {
     const user = userEvent.setup();
     const { fetch, calls } = fakeFetch(listRoute(inviteSurvey()), inviteesRoute());
     const { root } = await mount(fetch, '#/s/voice/invites');
-    const send = within(root).getByRole('button', { name: /招待者を追加/ });
     await pasteNames(root, user, '田中 次郎\n田中 次郎');
+    const send = within(root.querySelector('dialog') as HTMLElement).getByRole('button', { name: /招待者を追加/ });
     expect(within(root).getByText(/貼った中で、重なっています：田中 次郎/)).toBeInTheDocument();
     expect(send).toBeDisabled();
     await user.clear(within(root).getByRole('textbox', { name: /招待する人の名前/ }));
@@ -282,13 +289,17 @@ describe('行の操作', () => {
     );
     const { root } = await mount(fetch, '#/s/voice/invites');
     await openMenu(root, user, 'inv_b', /取り消し/);
-    const form = within(within(root).getByRole('form', { name: /URL を取り消す/ }));
+    const form = within(await within(root).findByRole('dialog', { name: /URL を取り消す/ }));
     expect(form.getByText(/回答は、残ります/)).toBeInTheDocument();
+    expect(form.getByRole('button', { name: 'やめる' })).toHaveFocus();
     await user.click(form.getByRole('button', { name: 'やめる' }));
+    expect(root.querySelector('dialog')).toBeNull();
     expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
     await openMenu(root, user, 'inv_b', /取り消し/);
     await user.click(
-      within(within(root).getByRole('form', { name: /URL を取り消す/ })).getByRole('button', { name: '取り消す' }),
+      within(await within(root).findByRole('dialog', { name: /URL を取り消す/ })).getByRole('button', {
+        name: '取り消す',
+      }),
     );
     await waitFor(() => expect(post(calls, '/inv_b/revoke')).toBeDefined());
     expect(await within(root).findByText('「佐藤 花子」の URL を取り消しました。')).toBeInTheDocument();
@@ -303,7 +314,7 @@ describe('行の操作', () => {
     );
     const { root } = await mount(fetch, '#/s/voice/invites');
     await openMenu(root, user, 'inv_c', /削除/);
-    const form = within(within(root).getByRole('form', { name: /を削除する/ }));
+    const form = within(await within(root).findByRole('dialog', { name: /を削除する/ }));
     expect(form.getByText(/回答も、消えます/)).toBeInTheDocument();
     expect(calls.filter((c) => c.method === 'DELETE')).toEqual([]);
     await user.click(form.getByRole('button', { name: '削除する' }));
@@ -322,7 +333,7 @@ describe('行の操作', () => {
     );
     const { root } = await mount(fetch, '#/s/voice/invites');
     await openMenu(root, user, 'inv_d', /期限を変える/);
-    const expire = within(within(root).getByRole('form', { name: /の期限/ }));
+    const expire = within(await within(root).findByRole('dialog', { name: '期限を変える' }));
     await user.click(expire.getByRole('checkbox', { name: 'アンケートの期限に従う' }));
     await user.click(expire.getByRole('button', { name: '期限を変える' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
@@ -340,12 +351,94 @@ describe('行の操作', () => {
       409,
     );
     await openMenu(root, user, 'inv_a', /名前を直す/);
-    const rename = within(within(root).getByRole('form', { name: /の名前/ }));
+    const rename = within(await within(root).findByRole('dialog', { name: '名前を直す' }));
+    expect(rename.getByRole('textbox', { name: '新しい名前' })).toHaveFocus();
     await user.clear(rename.getByRole('textbox', { name: '新しい名前' }));
     await user.type(rename.getByRole('textbox', { name: '新しい名前' }), '  佐藤 花子 ');
     await user.click(rename.getByRole('button', { name: '名前を直す' }));
     expect(await rename.findByRole('alert')).toHaveTextContent('同じ名前の人がいます');
     expect(calls.filter((c) => c.method === 'PATCH').at(-1)?.body).toEqual({ name: '佐藤 花子' });
+  });
+});
+
+describe('招待のフォームのモーダル（やめる・失敗・二重送信）', () => {
+  const openRename = async (root: HTMLElement, user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(
+      within(root.querySelector('[data-invite="inv_a"]') as HTMLElement).getByRole('button', {
+        name: /そのほかの操作/,
+      }),
+    );
+    await user.click(
+      within(root.querySelector('[data-invite="inv_a"]') as HTMLElement).getByRole('menuitem', { name: /名前を直す/ }),
+    );
+    return within(await within(root).findByRole('dialog', { name: '名前を直す' }));
+  };
+
+  test('名前を直す：変えていなければ、やめるはすぐ閉じる。書き換えたら、確認する（戻るで残る・やめるで消える）。フォーカスは「…」へ', async () => {
+    const user = userEvent.setup();
+    const { fetch, calls } = fakeFetch(listRoute(inviteSurvey()), inviteesRoute());
+    const { root } = await mount(fetch, '#/s/voice/invites');
+    let form = await openRename(root, user);
+    await user.click(form.getByRole('button', { name: 'やめる' }));
+    expect(root.querySelector('dialog')).toBeNull();
+    form = await openRename(root, user);
+    await user.type(form.getByRole('textbox', { name: '新しい名前' }), 'さん');
+    root.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(root.querySelector('dialog')).not.toBeNull();
+    expect(form.getByRole('group', { name: '閉じる前の確認' })).toHaveTextContent('入力した内容は、消えます');
+    await user.click(form.getByRole('button', { name: '戻る' }));
+    expect(form.getByRole('textbox', { name: '新しい名前' })).toHaveValue('山田 太郎さん');
+    await user.click(root.querySelector('dialog') as HTMLElement); // 背景
+    await user.click(form.getByRole('button', { name: 'やめる（入力が消えます）' }));
+    expect(root.querySelector('dialog')).toBeNull();
+    expect(
+      within(root.querySelector('[data-invite="inv_a"]') as HTMLElement).getByRole('button', {
+        name: /そのほかの操作/,
+      }),
+    ).toHaveFocus();
+    expect(calls.filter((c) => c.method === 'PATCH')).toEqual([]);
+  });
+
+  test('名前が空・変わっていないときは、送らず、モーダルの中に理由を出す。二重に押しても、1 回しか送らない', async () => {
+    const user = userEvent.setup();
+    const { fetch, calls } = fakeFetch(
+      route('PATCH', '/api/admin/surveys/voice/invites/inv_a', json({ ok: true })),
+      listRoute(inviteSurvey()),
+      inviteesRoute(),
+    );
+    const { root } = await mount(fetch, '#/s/voice/invites');
+    const form = await openRename(root, user);
+    await user.click(form.getByRole('button', { name: '名前を直す' }));
+    expect(form.getByRole('alert')).toHaveTextContent('変わっていません');
+    await user.clear(form.getByRole('textbox', { name: '新しい名前' }));
+    await user.click(form.getByRole('button', { name: '名前を直す' }));
+    expect(form.getByRole('alert')).toHaveTextContent('名前が空です');
+    expect(calls.filter((c) => c.method === 'PATCH')).toEqual([]);
+    await user.type(form.getByRole('textbox', { name: '新しい名前' }), '山田 次郎');
+    await user.dblClick(form.getByRole('button', { name: '名前を直す' }));
+    await waitFor(() => expect(root.querySelector('dialog')).toBeNull());
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);
+  });
+
+  test('取り消し・削除の失敗は、モーダルの中に出す（閉じない）', async () => {
+    const user = userEvent.setup();
+    const { fetch } = fakeFetch(
+      route(
+        'POST',
+        '/api/admin/surveys/voice/invites/inv_b/revoke',
+        json({ ok: false, kind: 'invite-not-found', error: 'x', message: '招待者が見つかりません' }, 404),
+      ),
+      listRoute(inviteSurvey()),
+      inviteesRoute(),
+    );
+    const { root } = await mount(fetch, '#/s/voice/invites');
+    const row = within(root.querySelector('[data-invite="inv_b"]') as HTMLElement);
+    await user.click(row.getByRole('button', { name: /そのほかの操作/ }));
+    await user.click(row.getByRole('menuitem', { name: /取り消し/ }));
+    const dialog = within(await within(root).findByRole('dialog', { name: /URL を取り消す/ }));
+    await user.click(dialog.getByRole('button', { name: '取り消す' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('招待者が見つかりません');
+    expect(root.querySelector('dialog')).not.toBeNull();
   });
 });
 

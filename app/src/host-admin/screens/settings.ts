@@ -1,15 +1,17 @@
 // 設定：公開の状態・パスワード・回答用の URL・削除。
 import type { SurveySummary } from '../api';
 import type { AdminContext } from '../context';
-import { el } from '../element';
+import { el, on } from '../element';
 import { icon } from '../icons';
 import { isInvite, statusLabel } from '../labels';
-import { confirmPanel } from '../parts/confirm-panel';
+import { openConfirm } from '../parts/confirm-modal';
+import { copyRow } from '../parts/copy-row';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
+import { issuedPasswordSecret } from '../parts/issued-password';
 import { skeleton } from '../parts/loading';
 import { passwordPanel } from '../parts/password-panel';
-import { copyRow, renderSecretNotice } from '../parts/secret-notice';
+import { openSecret } from '../parts/secret-modal';
 import { settingCard } from '../parts/setting-card';
 import { statusPanel } from '../parts/status-panel';
 import { surveyHeader } from '../parts/survey-header';
@@ -18,34 +20,26 @@ import { hrefOf } from '../route';
 const section = (title: string, lead: string, ...children: readonly Node[]): HTMLElement =>
   settingCard({ title, lead }, ...children);
 
-function deleteSection(survey: SurveySummary, ctx: AdminContext): HTMLElement {
-  const host = el('div', {});
+function deleteSection(survey: SurveySummary, ctx: AdminContext, host: HTMLElement): HTMLElement {
   const open = el(
     'button',
     { type: 'button', class: 'btn outline danger-outline' },
     icon('trash', 16),
     'このアンケートを削除…',
   );
-  const show = (): void => {
-    host.replaceChildren(
-      confirmPanel({
-        heading: `「${survey.title}」を削除する`,
-        warning: '削除すると、このアンケートの回答も、すべて消えます。元に戻せません。',
-        expected: survey.id,
-        actionLabel: '削除する',
-        run: () => ctx.client.deleteSurvey(survey.id),
-        done: () => ctx.navigate({ kind: 'list' }, `「${survey.title}」を削除しました。`),
-        cancel: () => {
-          host.replaceChildren(open);
-          open.focus();
-        },
-      }),
-    );
-    host.querySelector<HTMLElement>('input')?.focus();
-  };
-  open.addEventListener('click', show);
-  host.append(open);
-  return section('削除', '回答も、すべて消えます。元に戻せません。', host);
+  on(open, 'click', () =>
+    openConfirm({
+      heading: `「${survey.title}」を削除する`,
+      warning: '削除すると、このアンケートの回答も、すべて消えます。元に戻せません。',
+      expected: survey.id,
+      actionLabel: '削除する',
+      run: () => ctx.client.deleteSurvey(survey.id),
+      done: () => ctx.navigate({ kind: 'list' }, `「${survey.title}」を削除しました。`),
+      host,
+      opener: () => open,
+    }),
+  );
+  return section('削除', '回答も、すべて消えます。元に戻せません。', open);
 }
 
 function exportSection(id: string, ctx: AdminContext): HTMLElement {
@@ -95,11 +89,9 @@ export async function mountSettings(host: HTMLElement, ctx: AdminContext, id: st
       ),
     );
   }
-  const secretHost = el('div', {});
   const label = statusLabel(survey);
   host.replaceChildren(
     header,
-    secretHost,
     el(
       'div',
       { class: 'stack' },
@@ -125,18 +117,22 @@ export async function mountSettings(host: HTMLElement, ctx: AdminContext, id: st
               ? 'いまは、パスワードがあります。'
               : 'いまは、パスワードがありません（URL を知っていれば、誰でも入れます）。',
             passwordPanel(survey, ctx, (password, noPassword) => {
-              secretHost.replaceChildren(
-                renderSecretNotice(
-                  {
-                    heading: `「${survey.title}」のパスワードを変えました`,
-                    url: undefined,
-                    password,
-                    passwordNote: noPassword ? 'パスワードなしにしました（URL を知っていれば、入れます）。' : undefined,
-                  },
-                  ctx,
-                ),
+              if (password === undefined) {
+                ctx.toast(
+                  noPassword
+                    ? 'パスワードなしにしました（URL を知っていれば、入れます）。'
+                    : 'パスワードを変えました。',
+                );
+                return;
+              }
+              openSecret(
+                {
+                  host,
+                  opener: () =>
+                    host.querySelector<HTMLElement>('form[aria-label$="のパスワード"] button[type="submit"]'),
+                },
+                issuedPasswordSecret({ heading: `「${survey.title}」のパスワードを変えました`, password }, ctx),
               );
-              secretHost.querySelector<HTMLElement>('input')?.focus();
             }),
           ),
       !isInvite(survey) &&
@@ -146,7 +142,7 @@ export async function mountSettings(host: HTMLElement, ctx: AdminContext, id: st
           copyRow('回答者の URL', ctx.respondentUrl(id), 'URL をコピー', ctx),
         ),
       exportSection(id, ctx),
-      deleteSection(survey, ctx),
+      deleteSection(survey, ctx, host),
     ),
   );
 }

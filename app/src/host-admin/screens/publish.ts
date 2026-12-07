@@ -6,10 +6,12 @@ import type { PublishRequest } from '../client';
 import type { AdminContext } from '../context';
 import { el, on } from '../element';
 import { icon } from '../icons';
+import { copyRow } from '../parts/copy-row';
 import { deadlineField } from '../parts/deadline-field';
 import { failureBanner, firstFailure } from '../parts/failure-banner';
+import { issuedPasswordSecret } from '../parts/issued-password';
 import { passwordField } from '../parts/password-field';
-import { renderSecretNotice } from '../parts/secret-notice';
+import { openSecret } from '../parts/secret-modal';
 import { segmented } from '../parts/segmented';
 import { settingCard } from '../parts/setting-card';
 import { hrefOf } from '../route';
@@ -180,14 +182,24 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
         { class: 'page-head' },
         el('h2', { class: 'page-title', tabindex: '-1' }, created ? '公開しました' : '更新しました'),
       ),
-      renderSecretNotice(
+      el(
+        'section',
         {
-          heading: `「${survey.title}」${created ? 'を公開しました' : 'を更新しました'}`,
-          url,
-          password: generated,
-          passwordNote: noPassword ? 'パスワードなしです（URL を知っていれば、入れます）。' : undefined,
+          class: 'card notice-card',
+          'aria-label': `「${survey.title}」${created ? 'を公開しました' : 'を更新しました'}`,
         },
-        ctx,
+        el(
+          'h3',
+          { class: 'with-icon' },
+          icon('check', 20),
+          `「${survey.title}」${created ? 'を公開しました' : 'を更新しました'}`,
+        ),
+        copyRow('回答者の URL', url, 'URL をコピー', ctx),
+        generated !== undefined
+          ? el('p', { class: 'muted' }, 'パスワードは、別の画面（ダイアログ）に、1 回だけ表示しています。')
+          : noPassword
+            ? el('p', { class: 'muted' }, 'パスワードなしです（URL を知っていれば、入れます）。')
+            : undefined,
       ),
       el(
         'div',
@@ -198,6 +210,12 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
       ),
     );
     host.querySelector<HTMLElement>('h2')?.focus();
+    if (generated !== undefined) {
+      openSecret(
+        { host, opener: () => host.querySelector<HTMLElement>('a.btn.primary') },
+        issuedPasswordSecret({ heading: `「${survey.title}」のパスワードを作りました`, password: generated }, ctx),
+      );
+    }
   };
 
   const send = (force: boolean): void => {

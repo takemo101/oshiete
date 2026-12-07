@@ -184,11 +184,13 @@ describe('削除（ID を打つまで押せない）', () => {
     );
     const { root } = await mount(fetch);
     await openDelete(root, user);
-    const submit = within(root).getByRole('button', { name: '削除する' });
+    const dialog = within(await within(root).findByRole('dialog', { name: /を削除する/ }));
+    const submit = dialog.getByRole('button', { name: '削除する' });
+    expect(dialog.getByRole('textbox')).toHaveFocus(); // 入力欄から
     expect(submit).toBeDisabled();
-    await user.type(within(root).getByRole('textbox'), 'caf');
+    await user.type(dialog.getByRole('textbox'), 'caf');
     expect(submit).toBeDisabled();
-    await user.type(within(root).getByRole('textbox'), 'e');
+    await user.type(dialog.getByRole('textbox'), 'e');
     expect(submit).toBeEnabled();
     await user.click(submit);
     await waitFor(() => expect(within(root).getByText(/まだ、アンケートがありません/)).toBeInTheDocument());
@@ -198,13 +200,21 @@ describe('削除（ID を打つまで押せない）', () => {
     expect(within(root).getByText('「カフェの感想」を削除しました。')).toBeInTheDocument();
   });
 
-  test('Escape で閉じる。何も送らない', async () => {
+  test('Esc・背景・「やめる」で、何も送らずに閉じる。フォーカスは、「…」のボタンに戻る', async () => {
     const user = userEvent.setup();
     const { fetch, calls } = fakeFetch(list(survey()));
     const { root } = await mount(fetch);
+    const menu = within(root).getByRole('button', { name: /そのほかの操作/ });
     await openDelete(root, user);
-    await user.keyboard('{Escape}');
-    expect(root.querySelector('form')).toBeNull();
+    root.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(root.querySelector('dialog')).toBeNull();
+    expect(menu).toHaveFocus();
+    await openDelete(root, user);
+    await user.click(root.querySelector('dialog') as HTMLElement);
+    expect(root.querySelector('dialog')).toBeNull();
+    await openDelete(root, user);
+    await user.click(within(root).getByRole('button', { name: 'やめる' }));
+    expect(root.querySelector('dialog')).toBeNull();
     expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
   });
 
@@ -223,6 +233,7 @@ describe('削除（ID を打つまで押せない）', () => {
     await user.type(within(root).getByRole('textbox'), 'cafe');
     await user.click(within(root).getByRole('button', { name: '削除する' }));
     expect(await within(root).findByRole('alert')).toHaveTextContent('削除できません');
+    expect(root.querySelector('dialog')).not.toBeNull(); // 失敗しても、閉じない
     expect(within(root).getByRole('link', { name: 'カフェの感想' })).toBeInTheDocument();
   });
 });

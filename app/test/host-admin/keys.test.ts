@@ -31,6 +31,19 @@ function expectNoSecrets(): void {
   expect(JSON.stringify({ ...localStorage })).not.toContain('SECRETKEY');
 }
 
+type User = ReturnType<typeof userEvent.setup>;
+/** 「API キーを作る」を押して、フォームのモーダルを開く */
+async function openCreate(root: HTMLElement, user: User) {
+  await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+  return within(await within(root).findByRole('dialog', { name: 'API キーを作る' }));
+}
+/** 名前を入れて「作る」まで押す */
+async function submitCreate(root: HTMLElement, user: User, name: string) {
+  const form = await openCreate(root, user);
+  await user.type(form.getByRole('textbox', { name: /キーの名前/ }), name);
+  await user.click(form.getByRole('button', { name: '作る' }));
+}
+
 describe('ナビと一覧', () => {
   test('ヘッダーに「API キー」。押すと、#/keys へ。一覧の画面からも行ける（狭い画面は、ヘッダーのリンクを隠すため）', async () => {
     const { fetch } = fakeFetch(listRoute, keysRoute());
@@ -96,19 +109,23 @@ describe('ナビと一覧', () => {
 });
 
 describe('作成（秘密は、1 回だけ）', () => {
-  test('名前・権限・期限を本文に入れて POST する（既定は 全部・90 日）。X-Requested-With つき', async () => {
+  test('[API キーを作る]でフォームのモーダルが開く（初期のフォーカスは名前）。既定は 全部・90 日。本文に、名前・権限・期限が入る。X-Requested-With つき', async () => {
     vi.setSystemTime(new Date('2026-12-07T00:00:00.000Z'));
     const user = userEvent.setup();
     const { fetch, calls } = fakeFetch(create(), keysRoute());
     const { root } = await mount(fetch, '#/keys');
-    const form = within(within(root).getByRole('form', { name: 'API キーを作る' }));
+    expect(within(root).queryByRole('form', { name: 'API キーを作る' })).toBeNull();
+    const form = await openCreate(root, user);
+    expect(form.getByRole('textbox', { name: /キーの名前/ })).toHaveFocus();
     expect(form.getByRole('radio', { name: '全部' })).toBeChecked();
     expect(form.getByRole('radio', { name: '90 日' })).toBeChecked();
     await user.type(form.getByRole('textbox'), '  手元の PC  ');
-    await user.click(form.getByRole('button', { name: 'API キーを作る' }));
+    await user.click(form.getByRole('button', { name: '作る' }));
     await within(root).findByRole('dialog', { name: /API キー「手元の PC」を作りました/ });
     expect(post(calls)?.body).toEqual({ name: '手元の PC', scope: 'full', expiresAt: '2027-03-07T00:00:00.000Z' });
     expect(post(calls)?.headers['X-Requested-With']).toBe('oshiete');
+    // 同じダイアログの中身が差し替わる（開き直さない）
+    expect(root.querySelectorAll('dialog')).toHaveLength(1);
   });
 
   test('権限（読み取りのみ）と期限（無期限・7 日・1 年）の選びが、本文に入る', async () => {
@@ -116,45 +133,77 @@ describe('作成（秘密は、1 回だけ）', () => {
     const user = userEvent.setup();
     const { fetch, calls } = fakeFetch(create(), keysRoute());
     const { root } = await mount(fetch, '#/keys');
-    const form = within(within(root).getByRole('form', { name: 'API キーを作る' }));
+    const form = await openCreate(root, user);
     await user.type(form.getByRole('textbox'), 'a');
     await user.click(form.getByRole('radio', { name: '読み取りのみ' }));
     await user.click(form.getByRole('radio', { name: '無期限' }));
-    await user.click(form.getByRole('button', { name: 'API キーを作る' }));
+    await user.click(form.getByRole('button', { name: '作る' }));
     await waitFor(() => expect(post(calls)).toBeDefined());
     expect(post(calls)?.body).toEqual({ name: 'a', scope: 'read', expiresAt: null });
 
-    await user.click(form.getByRole('radio', { name: '7 日' }));
-    await user.click(form.getByRole('radio', { name: '1 年' }));
-    await user.type(form.getByRole('textbox'), 'b');
-    await user.click(form.getByRole('button', { name: 'API キーを作る' }));
+    const again = await (async () => {
+      const dialog = root.querySelector('dialog') as HTMLElement;
+      await user.click(within(dialog).getByRole('button', { name: '閉じる' }));
+      await user.click(within(dialog).getByRole('button', { name: '閉じる（二度と表示されません）' }));
+      return openCreate(root, user);
+    })();
+    await user.click(again.getByRole('radio', { name: '7 日' }));
+    await user.click(again.getByRole('radio', { name: '1 年' }));
+    await user.type(again.getByRole('textbox'), 'b');
+    await user.click(again.getByRole('button', { name: '作る' }));
     await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2));
     expect(calls.filter((c) => c.method === 'POST')[1]?.body).toEqual({
       name: 'b',
-      scope: 'read',
+      scope: 'full',
       expiresAt: '2027-12-07T00:00:00.000Z',
     });
   });
 
-  test('空の名前・長すぎる名前は、送らない', async () => {
+  test('空の名前・長すぎる名前は、送らない。入力が（権限の変更だけでも）あるとき、やめるは確認する', async () => {
     const user = userEvent.setup();
     const { fetch, calls } = fakeFetch(create(), keysRoute());
     const { root } = await mount(fetch, '#/keys');
-    const form = within(within(root).getByRole('form', { name: 'API キーを作る' }));
-    await user.click(form.getByRole('button', { name: 'API キーを作る' }));
+    const form = await openCreate(root, user);
+    await user.click(form.getByRole('button', { name: '作る' }));
     expect(form.getByRole('alert')).toHaveTextContent('名前が空です');
     await user.type(form.getByRole('textbox'), 'あ'.repeat(61));
-    await user.click(form.getByRole('button', { name: 'API キーを作る' }));
+    await user.click(form.getByRole('button', { name: '作る' }));
     expect(form.getByRole('alert')).toHaveTextContent('60 文字まで');
     expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
+    await user.click(form.getByRole('button', { name: 'やめる' }));
+    expect(form.getByRole('group', { name: '閉じる前の確認' })).toHaveTextContent('入力した内容は、消えます');
+    expect(form.getByRole('button', { name: '戻る' })).toHaveFocus();
+    await user.click(form.getByRole('button', { name: 'やめる（入力が消えます）' }));
+    expect(root.querySelector('dialog')).toBeNull();
+    expect(within(root).getByRole('button', { name: 'API キーを作る' })).toHaveFocus();
+  });
+
+  test('入力がなければ、やめる・Esc・背景で、すぐ閉じる。二度押しても、1 回しか送らない', async () => {
+    const user = userEvent.setup();
+    const { fetch, calls } = fakeFetch(create(), keysRoute());
+    const { root } = await mount(fetch, '#/keys');
+    let form = await openCreate(root, user);
+    await user.click(form.getByRole('button', { name: 'やめる' }));
+    expect(root.querySelector('dialog')).toBeNull();
+    form = await openCreate(root, user);
+    (root.querySelector('dialog') as HTMLElement).dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(root.querySelector('dialog')).toBeNull();
+    form = await openCreate(root, user);
+    await user.click(root.querySelector('dialog') as HTMLElement);
+    expect(root.querySelector('dialog')).toBeNull();
+    form = await openCreate(root, user);
+    await user.type(form.getByRole('textbox'), 'x');
+    const submit = form.getByRole('button', { name: '作る' });
+    await user.dblClick(submit);
+    await within(root).findByRole('dialog', { name: /を作りました/ });
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
   });
 
   test('作った直後：キーを 1 回だけ出す（コピー・保存）', async () => {
     const user = userEvent.setup();
     const { fetch } = fakeFetch(create(), keysRoute());
     const { root, copied, saved } = await mount(fetch, '#/keys');
-    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
-    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    await submitCreate(root, user, '手元の PC');
     const panel = within(await within(root).findByRole('dialog', { name: /を作りました/ }));
     expect(panel.getByLabelText('API キー（この 1 回だけ表示）')).toHaveValue(SECRET);
     expect(panel.getByRole('note')).toHaveTextContent('二度と表示されません');
@@ -168,8 +217,7 @@ describe('作成（秘密は、1 回だけ）', () => {
     const user = userEvent.setup();
     const { fetch } = fakeFetch(create(), keysRoute());
     const { root } = await mount(fetch, '#/keys');
-    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
-    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    await submitCreate(root, user, '手元の PC');
     const panel = within(await within(root).findByRole('dialog', { name: /を作りました/ }));
     await user.click(panel.getByRole('button', { name: '閉じる' }));
     expect(panel.getByRole('group', { name: '閉じる前の確認' })).toHaveTextContent('二度と表示されません');
@@ -185,8 +233,7 @@ describe('作成（秘密は、1 回だけ）', () => {
     const user = userEvent.setup();
     const { fetch } = fakeFetch(create(), keysRoute(), listRoute);
     const { root, app } = await mount(fetch, '#/keys');
-    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
-    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    await submitCreate(root, user, '手元の PC');
     await within(root).findByRole('dialog', { name: /を作りました/ });
     window.location.hash = '#/';
     await new Promise((r) => setTimeout(r, 0));
@@ -204,8 +251,7 @@ describe('作成（秘密は、1 回だけ）', () => {
       keysRoute(),
     );
     const { root } = await mount(fetch, '#/keys');
-    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), 'x');
-    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    await submitCreate(root, user, 'x');
     const alert = await within(root).findByRole('alert');
     expect(alert).toHaveTextContent('API キーは、50 個までです');
     expect(alert).not.toHaveTextContent('key-limit');
@@ -213,8 +259,13 @@ describe('作成（秘密は、1 回だけ）', () => {
   });
 });
 
-describe('削除', () => {
-  test('確認してから DELETE する。やめれば、何も送らない', async () => {
+describe('削除（確認のモーダル）', () => {
+  const openDelete = async (root: HTMLElement, user: User) => {
+    await user.click(within(root).getByRole('button', { name: /「Claude Code（自分の PC）」を削除/ }));
+    return within(await within(root).findByRole('dialog', { name: /を削除する/ }));
+  };
+
+  test('開くと、初期のフォーカスは「やめる」。やめる・Esc・背景では、何も送らず、「削除…」にフォーカスが戻る。実行すると DELETE して閉じ、一覧が更新される', async () => {
     const user = userEvent.setup();
     let deleted = false;
     const { fetch, calls } = fakeFetch(
@@ -228,21 +279,29 @@ describe('削除', () => {
           : undefined,
     );
     const { root } = await mount(fetch, '#/keys');
-    await user.click(within(root).getByRole('button', { name: /「Claude Code（自分の PC）」を削除/ }));
-    const form = within(within(root).getByRole('form', { name: /を削除する/ }));
-    expect(form.getByText(/すぐ使えなくなります/)).toBeInTheDocument();
-    await user.click(form.getByRole('button', { name: 'やめる' }));
+    const trigger = within(root).getByRole('button', { name: /「Claude Code（自分の PC）」を削除/ });
+    let dialog = await openDelete(root, user);
+    expect(dialog.getByText(/すぐ使えなくなります/)).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'やめる' })).toHaveFocus();
+    await user.click(dialog.getByRole('button', { name: 'やめる' }));
+    expect(root.querySelector('dialog')).toBeNull();
+    expect(trigger).toHaveFocus();
+    await openDelete(root, user);
+    (root.querySelector('dialog') as HTMLElement).dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(root.querySelector('dialog')).toBeNull();
+    await openDelete(root, user);
+    await user.click(root.querySelector('dialog') as HTMLElement);
+    expect(root.querySelector('dialog')).toBeNull();
     expect(calls.filter((c) => c.method === 'DELETE')).toEqual([]);
-    await user.click(within(root).getByRole('button', { name: /を削除/ }));
-    await user.click(
-      within(within(root).getByRole('form', { name: /を削除する/ })).getByRole('button', { name: '削除する' }),
-    );
+    dialog = await openDelete(root, user);
+    await user.click(dialog.getByRole('button', { name: '削除する' }));
     await waitFor(() => expect(within(root).getByText('まだ、API キーがありません')).toBeInTheDocument());
+    expect(root.querySelector('dialog')).toBeNull();
     expect(calls.find((c) => c.method === 'DELETE')?.headers['X-Requested-With']).toBe('oshiete');
     expect(within(root).getByText(/を削除しました/)).toBeInTheDocument();
   });
 
-  test('404 key-not-found などの失敗は、その場に出す', async () => {
+  test('404 key-not-found などの失敗は、モーダルの中に出す（閉じない。もう一度、押せる）', async () => {
     const user = userEvent.setup();
     const { fetch } = fakeFetch(
       route(
@@ -253,11 +312,40 @@ describe('削除', () => {
       keysRoute(apiKey()),
     );
     const { root } = await mount(fetch, '#/keys');
-    await user.click(within(root).getByRole('button', { name: /を削除/ }));
-    await user.click(
-      within(within(root).getByRole('form', { name: /を削除する/ })).getByRole('button', { name: '削除する' }),
+    const dialog = await openDelete(root, user);
+    await user.click(dialog.getByRole('button', { name: '削除する' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('そのキーは、ありません');
+    expect(root.querySelector('dialog')).not.toBeNull();
+    expect(dialog.getByRole('button', { name: '削除する' })).toBeEnabled();
+    expect(dialog.getByRole('button', { name: 'やめる' })).toBeEnabled();
+  });
+
+  test('実行中は、二重に送らない（実行・やめるとも、無効）', async () => {
+    const user = userEvent.setup();
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { fetch, calls } = fakeFetch(
+      (call) => (call.method === 'DELETE' ? undefined : undefined),
+      keysRoute(apiKey()),
     );
-    expect(await within(root).findByRole('alert')).toHaveTextContent('そのキーは、ありません');
+    const slow: typeof fetch = async (input, init) => {
+      if (init?.method === 'DELETE') await gate;
+      return fetch(input, init);
+    };
+    const { root } = await mount(slow, '#/keys');
+    const dialog = await openDelete(root, user);
+    const run = dialog.getByRole('button', { name: '削除する' });
+    await user.click(run);
+    expect(run).toBeDisabled();
+    expect(run).toHaveAttribute('aria-busy', 'true');
+    expect(dialog.getByRole('button', { name: 'やめる' })).toBeDisabled();
+    await user.click(run);
+    (root.querySelector('dialog') as HTMLElement).dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(root.querySelector('dialog')).not.toBeNull(); // 実行中は、Esc でも閉じない
+    release?.();
+    await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1));
   });
 });
 
@@ -336,8 +424,7 @@ describe('接続の設定の例（推奨のエージェント 7 つ）', () => {
     const user = userEvent.setup();
     const { fetch } = fakeFetch(create(), keysRoute());
     const { root } = await mount(fetch, '#/keys');
-    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
-    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    await submitCreate(root, user, '手元の PC');
     const panel = (await within(root).findByRole('dialog', { name: /を作りました/ })) as HTMLElement;
     expect(panel.textContent).toContain('そのファイルをコミットしないでください');
     for (const label of ['omp', 'Claude Code', 'pi', 'Codex', 'opencode', 'grok']) {
@@ -353,8 +440,7 @@ describe('接続の設定の例（推奨のエージェント 7 つ）', () => {
     const user = userEvent.setup();
     const { fetch } = fakeFetch(create(), keysRoute());
     const { root } = await mount(fetch, '#/keys');
-    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
-    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    await submitCreate(root, user, '手元の PC');
     const panel = (await within(root).findByRole('dialog', { name: /を作りました/ })) as HTMLElement;
     await user.click(pickerOf(panel).getByRole('radio', { name: 'agy' }));
     const blocks = codeBlocks(panel);
@@ -368,8 +454,7 @@ describe('接続の設定の例（推奨のエージェント 7 つ）', () => {
     const user = userEvent.setup();
     const { fetch } = fakeFetch(create(), keysRoute());
     const { root, copied } = await mount(fetch, '#/keys');
-    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
-    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    await submitCreate(root, user, '手元の PC');
     const panel = (await within(root).findByRole('dialog', { name: /を作りました/ })) as HTMLElement;
     await user.click(pickerOf(panel).getByRole('radio', { name: 'Codex' }));
     await user.click(within(panel).getByRole('button', { name: '「キーを環境変数に入れる」をコピー' }));
@@ -385,8 +470,7 @@ describe('接続の設定の例（推奨のエージェント 7 つ）', () => {
     const user = userEvent.setup();
     const { fetch } = fakeFetch(create(), keysRoute());
     const { root } = await mount(fetch, '#/keys');
-    await user.type(within(root).getByRole('textbox', { name: /キーの名前/ }), '手元の PC');
-    await user.click(within(root).getByRole('button', { name: 'API キーを作る' }));
+    await submitCreate(root, user, '手元の PC');
     const panel = (await within(root).findByRole('dialog', { name: /を作りました/ })) as HTMLElement;
     await user.click(pickerOf(panel).getByRole('radio', { name: 'agy' }));
     await user.click(within(panel).getByRole('button', { name: '閉じる' }));

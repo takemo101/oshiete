@@ -13,7 +13,7 @@ import {
   sortSurveys,
   statusLabel,
 } from '../labels';
-import { confirmPanel } from '../parts/confirm-panel';
+import { openConfirm } from '../parts/confirm-modal';
 import { copyUrlButton } from '../parts/copy-url-button';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
@@ -104,7 +104,6 @@ export async function mountSurveyList(host: HTMLElement, ctx: AdminContext): Pro
   );
 
   let surveys: readonly SurveySummary[] = [];
-  let deleting: string | undefined;
 
   const reload = async (): Promise<void> => {
     const result = await ctx.client.listSurveys();
@@ -116,7 +115,6 @@ export async function mountSurveyList(host: HTMLElement, ctx: AdminContext): Pro
     draw();
   };
   const finish = (message: string): void => {
-    deleting = undefined;
     ctx.toast(message);
     void reload();
   };
@@ -148,11 +146,17 @@ export async function mountSurveyList(host: HTMLElement, ctx: AdminContext): Pro
         label: '削除…',
         icon: 'trash',
         danger: true,
-        run: () => {
-          deleting = survey.id;
-          draw();
-          body.querySelector<HTMLElement>('.panel input')?.focus();
-        },
+        run: () =>
+          openConfirm({
+            heading: `「${survey.title}」を削除する`,
+            warning: '削除すると、このアンケートの回答も、すべて消えます。元に戻せません。',
+            expected: survey.id,
+            actionLabel: '削除する',
+            run: () => ctx.client.deleteSurvey(survey.id),
+            done: () => finish(`「${survey.title}」を削除しました。`),
+            host,
+            opener: () => body.querySelector<HTMLElement>(`[data-survey="${survey.id}"] .menu button`),
+          }),
       },
     ]);
     return el(
@@ -180,19 +184,6 @@ export async function mountSurveyList(host: HTMLElement, ctx: AdminContext): Pro
           menu,
         ),
       ),
-      deleting === survey.id &&
-        confirmPanel({
-          heading: `「${survey.title}」を削除する`,
-          warning: '削除すると、このアンケートの回答も、すべて消えます。元に戻せません。',
-          expected: survey.id,
-          actionLabel: '削除する',
-          run: () => ctx.client.deleteSurvey(survey.id),
-          done: () => finish(`「${survey.title}」を削除しました。`),
-          cancel: () => {
-            deleting = undefined;
-            draw();
-          },
-        }),
     );
   };
 

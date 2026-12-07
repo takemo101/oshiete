@@ -5,26 +5,18 @@ import type { AdminContext } from '../context';
 import { el, on } from '../element';
 import { icon } from '../icons';
 import { connectionExamples } from './connection-examples';
-import { openSecretModal } from './secret-modal';
+import type { SecretSpec } from './secret-modal';
 
-export interface IssuedKeySpec {
+export interface IssuedKeyInput {
   readonly key: ApiKey;
   readonly secret: string;
-  /** ダイアログを置く先 */
-  readonly host: HTMLElement;
-  /** 閉じたあとに、フォーカスを戻す先（作成のボタン） */
-  readonly opener: () => HTMLElement | null | undefined;
-  readonly onClose?: () => void;
 }
 
-export function openIssuedKey(spec: IssuedKeySpec, ctx: AdminContext): void {
-  openSecretModal({
+export function issuedKeySecret(spec: IssuedKeyInput, ctx: AdminContext): SecretSpec {
+  return {
     heading: `API キー「${spec.key.name}」を作りました`,
-    host: spec.host,
-    opener: spec.opener,
     confirmText:
       '閉じると、この API キーは、二度と表示されません。コピーか保存は、お済みですか？ 忘れたときは、キーを作り直します。',
-    onClose: spec.onClose,
     build: (handle) => {
       let secret: string | undefined = spec.secret;
       const status = el('p', { class: 'copy-status', role: 'status' });
@@ -101,5 +93,5 @@ export function openIssuedKey(spec: IssuedKeySpec, ctx: AdminContext): void {
         connectionExamples(ctx.mcpUrl, spec.secret, ctx, 'agent-issued'),
       ];
     },
-  });
+  };
 }
