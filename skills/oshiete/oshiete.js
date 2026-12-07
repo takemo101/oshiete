@@ -31825,7 +31825,7 @@ async function watch(args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.4.2" : "0.0.0-dev";
+var VERSION = true ? "0.4.3" : "0.0.0-dev";
 
 // src/cli/help.ts
 var ROOT_OPT = {
@@ -31896,7 +31896,7 @@ var USER_OPT = {
 };
 var SHARE_OPT = {
   flag: "--share <distribute|collaborate>",
-  text: "distribute\uFF1D\u304A\u306E\u304A\u306E\u304C\u533F\u540D\u3067\u56DE\u7B54\uFF08\u96C6\u8A08\u3059\u308B\uFF09\u3002collaborate\uFF1D\u5168\u54E1\u3067 1 \u3064\u306E\u56DE\u7B54\u3092\u7DE8\u96C6\uFF08\u307E\u3060\u4F7F\u3048\u306A\u3044\uFF09\u3002\u4F5C\u3063\u305F\u3042\u3068\u3001\u5909\u3048\u3089\u308C\u306A\u3044"
+  text: "distribute\uFF1D\u304A\u306E\u304A\u306E\u304C\u533F\u540D\u3067\u56DE\u7B54\uFF08\u96C6\u8A08\u3059\u308B\uFF09\u3002collaborate\uFF1D\u5168\u54E1\u3067 1 \u3064\u306E\u56DE\u7B54\u3092\u7DE8\u96C6\u3002\u4F5C\u3063\u305F\u3042\u3068\u3001\u5909\u3048\u3089\u308C\u306A\u3044"
 };
 var PASSWORD_OPT = {
   flag: "--password <\u6587\u5B57>",

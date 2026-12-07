@@ -77,7 +77,7 @@ const USER_OPT: Opt = {
 };
 const SHARE_OPT: Opt = {
   flag: '--share <distribute|collaborate>',
-  text: 'distribute＝おのおのが匿名で回答（集計する）。collaborate＝全員で 1 つの回答を編集（まだ使えない）。作ったあと、変えられない',
+  text: 'distribute＝おのおのが匿名で回答（集計する）。collaborate＝全員で 1 つの回答を編集。作ったあと、変えられない',
 };
 const PASSWORD_OPT: Opt = {
   flag: '--password <文字>',

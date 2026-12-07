@@ -1,4 +1,4 @@
-// oshiete ホスト型の Wrangler 設定の雛形。`oshiete host init` が、__WORKER_NAME__ を置き換えて wrangler.jsonc にする。
+// oshiete ホスト型の Wrangler 設定の雛形。`oshiete host init` が、Worker 名（プレースホルダー）を置き換えて wrangler.jsonc にする。
 // パスワード・秘密（OSHIETE_ADMINS・OSHIETE_SESSION_SECRET）は、ここに書かない（Worker のシークレット）。
 // vars は、秘密ではない設定。管理者の認証の方式は OSHIETE_AUTH（basic｜access）。access のときだけ、チーム名と AUD タグを入れる（oshiete host deploy --auth access）。
 {
