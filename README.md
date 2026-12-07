@@ -285,6 +285,16 @@ oshiete host invite list hearing                                         # 状�
 - 配布（パスワード）・共同回答とは、**別のモード**です。招待は、配布（`--share distribute`）とだけ組み合わせます。**作ったあと、変えられません。** アンケートの説明（`description`）に、「匿名で」と書かないでください（記名と食い違います）。
 - 確かめたのは、自動テストと、手元（`oshiete host dev`・`wrangler dev --local`）での、実際の Chrome の通しです。**実際の Cloudflare・実際の D1 は、確かめていません。** 手順は [docs/deploy.md](docs/deploy.md#3-5-招待モード名前ごとの専用-url) です。
 
+### AI から使う（MCP）
+
+デプロイした Worker は、**MCP サーバー**（`https://<ホスト>/mcp`）にもなります。**API キー**（管理画面の「API キー」か、`oshiete host key add --name … --out key.txt`）を、AI（Claude Code・Cursor・Codex など）に渡すと、AI が、アンケートの**追加・編集・削除・結果の読み取り**をできます。接続は、`Authorization: Bearer <キー>` だけです。
+
+- ツールは 19 個（読み取り 8・書き込み 11）。キーには、**全部**と**読み取りのみ**の権限があり、**期限**（無期限もあります）をつけられます。**削除すると、すぐ使えなくなります。**
+- **定義の差し替えは、回答が 0 件のときだけ**です。**削除は、確認の引数を渡さないと、何もしません。** 招待の URL は、AI に返りません。結果は、AI が**読む**だけです（回答ファイルを入れることは、できません）。
+- キーは、パスワードと同じ秘密です（キーの秘密は、画面に出ません。`--out` のファイルにだけ書かれます）。記名（招待）の回答は、個人情報です。
+- 確かめたのは、自動テストと、手元の Node・`wrangler dev --local`・実際の Chrome・**実際の Claude Code** です。**実際の Cloudflare・Access のバイパス・Claude Code 以外のクライアントは、確かめていません。** 使い方・接続の例・ツール一覧・Access のときの設定は、[docs/mcp.md](docs/mcp.md) です。
+
+
 ### 以前のデプロイを更新する
 
 共同回答の部屋は、Cloudflare の **Durable Objects** です。Worker は、設定 `ROOM` がないと、**配布も管理画面も含めて、すべての要求が `503` になります**（「ROOM（Durable Objects）が設定されていません」）。
@@ -354,6 +364,7 @@ oshiete host status
 - 共同回答では、回答者が入力した**表示名**（任意）が、回答と一緒に保存され、管理者に見えます。IP アドレスは、結びつけません。
 - 書き込みは、**同じオリジン**から（独自のヘッダーと `Origin` を検査）だけ受けます。
 - 回答は、**あなたの Cloudflare アカウントの Worker にだけ**送られます。第三者には、送りません。
+- **API キー（MCP）**は、`/mcp` だけに入れます。管理 API（`/api/admin/*`）には入れません。キーの秘密は、サーバーに、ハッシュだけが保存されます。
 - パスワードは、コマンドの引数にも、出力にも、`host.json` にも、残りません。管理者のパスワードは、環境変数 `OSHIETE_HOST_PASSWORD` だけです（Access のときの、サービストークンも、環境変数 `OSHIETE_HOST_ACCESS_CLIENT_ID`・`OSHIETE_HOST_ACCESS_CLIENT_SECRET` だけです）。
 - `intent`（なぜ聞くか）など、AI 専用の項目は、回答者に渡りません。定義の中身は、回答者が見られます。秘密は書かないでください。
 
@@ -380,6 +391,7 @@ OSHIETE_HOST_PASSWORD=secret node skills/oshiete/oshiete.js host publish skills/
 - **管理者のログインの Cloudflare Access**：実際の Cloudflare では、確かめていません（上の節）。
 - **`oshiete host destroy`**（Worker と D1 を消す）：実際の Cloudflare では、確かめていません（偽の wrangler を使う自動テストで確かめました）。手順は [docs/deploy.md](docs/deploy.md#7-片づける) です。
 - **招待モード**：実際の Cloudflare・実際の D1 では、確かめていません（上の節）。
+- **MCP（API キー）**：実際の Cloudflare・Access のバイパス・Claude Code 以外のクライアントは、確かめていません（上の節）。
 - 契約は [docs/design.md](docs/design.md#ホスト型cloudflare-workers)、AI への手順は [references/host.md](skills/oshiete/references/host.md) です。
 
 ## エージェントなしで試す
@@ -425,6 +437,7 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 | `host status` / `host pull <id>` | 一覧と人数／回答を、回答ファイル（と CSV）にして取り出す |
 | `host export <id> [--html] [-o file] [--force]` | 公開済みの定義（`intent` つき）、または `--html`＝オフライン用の単体 HTML を、手元へ取り出す |
 | `host invite add\|list\|reissue\|revoke\|remove\|expire\|rename <id> …` | 招待モード：招待者を足す（URL は `--out` のファイルにだけ）・一覧・URL の再発行・取り消し・削除・期限の変更・名前の変更 |
+| `host key add\|list\|delete` | MCP の API キー：作る（秘密は `--out` のファイルにだけ。権限 `--scope full\|read`・期限 `--days`／`--expires`）・一覧・削除（すぐ無効）。使い方は [docs/mcp.md](docs/mcp.md) |
 | `host destroy (--backup <dir> \| --no-backup) --confirm <Worker 名> [--keep-data] [--dry-run]` | デプロイした Worker と D1 を消す（**取り返しがつきません**）。バックアップの指定が必須で、`--confirm` が `wrangler.jsonc` の `name` と一致しないと、何もしません。手元のファイルは、消しません。手順は [docs/deploy.md](docs/deploy.md#7-片づける) |
 | `host close` / `host hide` / `host open` / `host password` | 参照のみにする／閲覧禁止にする／公開に戻す／回答者のパスワードを変える |
 

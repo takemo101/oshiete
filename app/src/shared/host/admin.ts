@@ -173,6 +173,35 @@ export async function adminResponses(
   });
 }
 
+/** 回答の 1 ページ。`after`＝前のページの最後の `rid`（`nextCursor`）。`nextCursor` があれば、続きがある */
+export async function adminResponsePage(
+  core: HostCore,
+  rooms: Pick<RoomPort, 'snapshot'>,
+  id: SurveyId,
+  opts: { readonly limit: number; readonly after?: string },
+): Promise<Result<{ responses: readonly AdminResponse[]; nextCursor?: string; total: number }, HostError>> {
+  const all = await adminResponses(core, rooms, id);
+  if (!all.ok) return all;
+  const list = all.value.responses;
+  let start = 0;
+  if (opts.after !== undefined) {
+    const at = list.findIndex((r) => r.rid === opts.after);
+    if (at < 0)
+      return fail({
+        kind: 'invalid-input',
+        issues: [{ path: 'cursor', message: '続きの位置（cursor）が、正しくありません' }],
+      });
+    start = at + 1;
+  }
+  const page = list.slice(start, start + opts.limit);
+  const last = page.at(-1);
+  return ok({
+    responses: page,
+    total: list.length,
+    ...(last !== undefined && start + opts.limit < list.length ? { nextCursor: last.rid } : {}),
+  });
+}
+
 const countsOf = (responses: readonly AdminResponse[]): RespondentCounts => {
   const submitted = responses.filter((r) => r.status === 'submitted').length;
   return { total: responses.length, submitted, partial: responses.length - submitted };

@@ -166,6 +166,23 @@ oshiete host destroy --no-backup --keep-data --confirm <Worker 名>   # Worker �
 - **`next` に出る後片づけは、ユーザーが手で行う**：Access のアプリケーション・サービストークン（ダッシュボード）、Durable Objects・シークレット・カスタムドメインの残り（確かめていない）。D1 を消したあと、もう一度デプロイするなら、`wrangler.jsonc` の `"database_id"` を、空 `""` に戻す。
 - **未確認**：偽の wrangler を使う自動テストで確かめた。実際の Cloudflare では、実行していない。
 
+### MCP の API キー（`host key`）
+
+ホストの `/mcp`（MCP サーバー）に、**ユーザーの AI クライアント**が、`Authorization: Bearer <キー>` で接続するための、API キーを管理する。キーの作り方・接続の例・ツールは、`docs/mcp.md`（人間向け）にある。
+
+```bash
+oshiete host key add --name "Claude Code" --scope read --days 30 --out key.txt     # 作る。秘密は、--out のファイルにだけ
+oshiete host key list                                                                # 名前・prefix・権限・期限・最終使用・状態（秘密は出ない）
+oshiete host key delete "Claude Code"                                                # 消す（すぐ無効）。名前が複数に一致したら失敗：id（key_…）で指す
+```
+
+- **`--out` が必須**。**秘密（`osk_…`）は、画面（標準出力・標準エラー・エラー文）に出さず、ファイル（権限 600。既存なら `--force` なしで失敗）にだけ書く**。出力：`{ok, id, name, prefix, scope, expiresAt | unlimited:true, out, note}`（秘密を含まない）。
+- 権限 `--scope full`（既定。全部）／`read`（読み取りだけ）。期限 `--days`（1〜3650）か `--expires <ISO>`。省くと無期限（`unlimited: true`）。読み取りだけでよいとき・期限を決められるときは、`read`・期限つきにするよう、ユーザーに提案する。
+- **あなたは、キーのファイルを開いて、中身を、チャットに貼らない・要約に書かない・コミットしない**（`key.txt` を、`.gitignore` に足す）。ユーザーに、「`key.txt` に書きました。MCP のクライアントに、`Authorization: Bearer <キー>` で渡してください」と、**ファイルの場所だけ**を伝える。MCP のクライアントの設定（`claude mcp add …`）も、**ユーザーが**自分の端末で実行する。
+- **キーでは、`/api/admin/*` に入れない**（`401`）。キーの管理は、管理画面と、この CLI だけ（`/mcp` のツールにはない）。`host destroy` のバックアップには、キーは含まれない。
+- Access のデプロイでは、`/mcp` を Access の対象外にする（Destinations を `/admin*`・`/api/admin/*` の 2 つだけにしていれば、対象外）。実際の Access は、未確認。
+- **MCP のツール**（`oshiete_…`。19 個）：読み取り 8・書き込み 11。**定義の差し替え（`oshiete_update_survey`）は、回答が 0 件のときだけ**。**削除（`oshiete_delete_survey`・`oshiete_remove_invite`）は、確認の引数を渡さないと、何もしない**。招待の URL は、返らない。**確かめた範囲**：自動テストと、手元（`host dev`・`wrangler dev --local`）・実際の Claude Code。**実際の Cloudflare・Access のバイパス・ほかのクライアントは、未確認。**
+
 ## 5. 管理者のログインを Cloudflare Access にする
 
 Basic の代わりに、管理者のログインを Cloudflare Access にできる（任意）。**Access は、管理者の経路（`/admin*`・`/api/admin/*`）だけ**。回答者は、どちらの方式でも、アンケートごとのパスワードのまま（回答者の `/s/…` は、Access の外）。Worker が、Access の JWT を、毎回、Cloudflare の公開鍵で検証する。
@@ -226,6 +243,9 @@ Basic の代わりに、管理者のログインを Cloudflare Access にでき�
 | 招待の URL が `404`（「このリンクは使えません」） | 知らない・形が不正・別のアンケートの URL、または**再発行で古くなった URL**。同じ中立の `404` で、区別されない。`host invite list` で状態を見て、必要なら `reissue` して、新しい URL を `--out` に書く |
 | 招待の URL が `403`（「取り消されました」） | その招待者が `revoke` されている。もう一度招待するなら、`reissue`（取り消しが外れる） |
 | 招待の URL が `429` | token の失敗が多すぎる（IP ごとに、10 分で 5 回）。しばらく待つ |
+| MCP が `401` | API キーが、ない・形が違う・知らない・期限切れ・削除済み（区別されない）。`host key list` で状態を見る。値は、ユーザーから聞き出さない。足りなければ、ユーザーに、新しいキーを作ってもらう |
+| MCP が `403`／`405`／`429` | `403`：`Origin` が同じオリジンでない。`405`：`POST` だけ。`429`：キーごとに 1 分 120 回、認証の失敗は接続元ごとに 10 分 20 回を超えた。しばらく待つ |
+| MCP のツールが `isError`：`read-only-key`／`has-responses`／`confirm-mismatch` | `read` のキーで書いた（`full` のキーが要る）／回答があるので定義を差し替えられない（新しい `id` で公開し直すか、`pull` で取ってから削除する）／削除の確認の引数が違う（何も消えていない） |
 | `host invite add`：`--out` が必要／既存のファイルで断る | `--out <file>` を付ける。既存なら、ユーザーに確かめて、別のファイルか `--force` |
 | `host invite add`：名前の重複（`409`）／名前の不正（`400`） | 重複した名前（本文の中・既存との間）が、出力に出る。1 人も作られていない。直して、やり直す |
 | `export` が、既存のファイルで断る | 元の定義を失わないため、上書きしない。ユーザーに確かめて、別の `-o` か `--force` を使う |
@@ -254,6 +274,8 @@ Basic の代わりに、管理者のログインを Cloudflare Access にでき�
 - **`host destroy`（Worker と D1 を消す）は、取り返しがつかない。ユーザーの明示の依頼があるときだけ実行する**（AI が、勝手に実行しない・提案のついでに実行しない）。**`--confirm` に使う Worker の名前は、ユーザーに打ってもらう**（`wrangler.jsonc` から読んで、あなたが補わない）。**`--no-backup` を、あなたが選ばない**（回答を失ってよいと、ユーザーが言ったときだけ）。`--dry-run`（バックアップは `--backup <dir>`）で、対象を見せるのは、よい。後片づけ（Access・Durable Objects・シークレット・カスタムドメイン）は、`next` を、ユーザーに伝える（ダッシュボードは、ユーザーが操作する）。
 - **招待の URL は、AI の画面・会話に、出さない。** `host invite add`・`reissue` の URL は、`--out` のファイルにだけ書かれる。**ファイルを開いて、中身を、チャットに貼らない・要約に書かない・コミットしない**（`urls.txt` を、`.gitignore` に足す）。ユーザーが頼まない限り、URL を出力する抜け道（ほかのコマンドでの表示・`curl` での管理 API の呼び出しなど）を、作らない。ユーザーが、URL を見たいときは、ユーザー自身が、ファイルを開く・管理画面で見る。
 - `host invite remove`（招待者と回答を消す）・`revoke`・`reissue`・`--force` は、**ユーザーの依頼があるときだけ**。招待の URL が、転送された疑いがあるときは、`reissue` を、ユーザーに提案する。
+- **API キーの秘密（`osk_…`）を、表示・保存しない・チャットに貼らない**：`host key add` は、`--out` のファイルにだけ書く。ファイルを開いて中身を出さない・コミットしない。値は、ユーザーから聞き出さない。MCP のクライアントへの設定は、ユーザーが行う。`host key delete`・`--scope full` のキーの作成・期限なしのキーは、**ユーザーの依頼があるときだけ**。
+- **MCP のツールで、削除（`oshiete_delete_survey`・`oshiete_remove_invite`）・定義の差し替え（`oshiete_update_survey`）・状態の変更（`oshiete_set_status`）をするのは、ユーザーの明示の依頼があるときだけ。** 確認の引数（`confirmId`・`confirmResponses`・`confirmName`）は、**ユーザーが言った値**を使い、あなたが補って通さない。記名（招待）の回答・集計は、個人情報として扱う（要約・保存・ほかへの送信に、注意する）。
 - 回答は、Worker（ユーザーの Cloudflare）に送られる。**第三者のサービスには、送らない。**
 - **共同回答の回答者は、名前（表示用・任意）を入力する**。名前は、回答と一緒に保存され、管理者に見える。名前を、本人の確認に使わない。
 - `wrangler` は、同梱していない（`npx --yes wrangler`）。ほかのコマンドで、Cloudflare を操作しない。

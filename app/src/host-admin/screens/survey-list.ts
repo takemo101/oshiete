@@ -93,7 +93,13 @@ function metaRow(survey: SurveySummary): HTMLElement {
 export async function mountSurveyList(host: HTMLElement, ctx: AdminContext): Promise<void> {
   const body = el('div', { class: 'stack' }, skeleton(3));
   host.replaceChildren(
-    el('div', { class: 'page-head' }, el('h2', { class: 'page-title', tabindex: '-1' }, 'アンケート')),
+    el(
+      'div',
+      { class: 'page-head' },
+      el('h2', { class: 'page-title', tabindex: '-1' }, 'アンケート'),
+      // 狭い画面では、ヘッダーのリンクを隠す。ここからも行ける
+      el('a', { class: 'btn ghost sm', href: hrefOf({ kind: 'keys' }) }, icon('lock', 16), 'API キー（AI の接続）'),
+    ),
     body,
   );
 

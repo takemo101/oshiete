@@ -6,12 +6,16 @@ import { type AnswersDoc, fail, ok, parseAnswersDoc, type Result } from '../../.
 import { ACCESS_CLIENT_ID_ENV, ACCESS_CLIENT_SECRET_ENV, type AuthMode } from './auth';
 import type { FetchLike } from './env';
 import {
+  type CreatedKey,
+  CreatedKeySchema,
   ErrorBodySchema,
   type Invite,
   InviteListSchema,
   type IssuedInvite,
   IssuedInviteSchema,
   IssuedListSchema,
+  KeyListSchema,
+  type ListedKey,
   OkSchema,
   PasswordResultSchema,
   type PublishResult,
@@ -107,6 +111,9 @@ const INVITE_ERRORS: Readonly<Record<string, string>> = {
   'not-invite-survey':
     'このアンケートは、招待モードではありません（host publish --access invite で公開したものだけ、招待者を使えます）',
   'invite-not-found': '招待者が見つかりません（host invite list <id> で確かめてください）',
+  'key-limit':
+    'API キーが、上限（1 つのホストに 50 個）に達しています。使わないキーを、host key delete で消してください',
+  'key-not-found': 'API キーが見つかりません（host key list で確かめてください）',
 };
 
 const ACCESS_TOKEN_HINT = `サービストークンの ID・Secret（環境変数 ${ACCESS_CLIENT_ID_ENV}・${ACCESS_CLIENT_SECRET_ENV}）と、Access のアプリケーションの Service Auth ポリシーを確かめてください`;
@@ -269,6 +276,30 @@ export class HttpHostClient {
       path: `/api/admin/surveys/${encodeURIComponent(id)}/html`,
       what: `アンケート ${id}`,
     });
+  }
+
+  listKeys(): Api<readonly ListedKey[]> {
+    return this.#json({ method: 'GET', path: '/api/admin/keys', what: 'API キーの一覧' }, KeyListSchema).then((r) =>
+      r.ok ? ok(r.value.keys) : r,
+    );
+  }
+
+  /** API キーを作る。応答の `secret` は、呼んだ側が、ファイルにだけ書く（画面・ログに出さない） */
+  createKey(body: {
+    readonly name: string;
+    readonly scope: 'full' | 'read';
+    readonly expiresAt?: string;
+  }): Api<CreatedKey> {
+    return this.#json({ method: 'POST', path: '/api/admin/keys', body, what: 'API キーの作成' }, CreatedKeySchema);
+  }
+
+  /** API キーを消す（すぐ使えなくなる） */
+  async deleteKey(id: string): Api<undefined> {
+    const r = await this.#json(
+      { method: 'DELETE', path: `/api/admin/keys/${encodeURIComponent(id)}`, what: `API キー ${id}` },
+      OkSchema,
+    );
+    return r.ok ? ok(undefined) : r;
   }
 
   listInvites(id: string): Api<readonly Invite[]> {

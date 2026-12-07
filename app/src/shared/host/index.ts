@@ -20,6 +20,7 @@ export {
   type AdminSurveyRow,
   adminAggregate,
   adminDefinition,
+  adminResponsePage,
   adminResponses,
   adminRow,
   adminTable,
@@ -44,10 +45,14 @@ export { describeHostError, type HostError } from './errors';
 export {
   ACCESSES,
   type Access,
+  type ApiKeyId,
   type InviteId,
+  KEY_SCOPES,
+  type KeyScope,
   type Pid,
   PUBLISH_STATUSES,
   type PublishStatus,
+  parseApiKeyId,
   parseInviteId,
   parsePid,
   parseRid,
@@ -59,7 +64,6 @@ export {
   SHARES,
   type Share,
 } from './ids';
-export { INVITE_NAME_MAX, parseInviteName } from './invite-name';
 export {
   INVITE_STATUSES,
   type InviteStatus,
@@ -87,6 +91,22 @@ export {
   revokeInvite,
   surveyForInvite,
 } from './invites';
+export {
+  type AdminKey,
+  API_KEYS_MAX,
+  authenticateApiKey,
+  type CreatedKey,
+  createKey,
+  deleteKey,
+  hashApiKey,
+  isApiKeySecret,
+  type KeyStatus,
+  keyStatus,
+  listKeys,
+  MCP_RATE_LIMIT,
+  MCP_RATE_WINDOW_MS,
+} from './keys';
+export { LABEL_MAX, parseLabel } from './label';
 export {
   countOf,
   InMemoryAttemptLog,
@@ -117,8 +137,13 @@ export {
   publishSurvey,
   removeSurvey,
   reopenSurvey,
+  replaceDefinition,
+  setDeadline,
 } from './publish';
 export {
+  type ApiKeyRow,
+  apiKeyFromRow,
+  apiKeyToRow,
   type InviteRow,
   inviteFromRow,
   inviteToRow,
@@ -170,6 +195,7 @@ export {
   effectiveStatus,
   isExpired,
   type ResponseMark,
+  type StoredApiKey,
   type StoredInvite,
   type StoredResponse,
   type StoredSurvey,

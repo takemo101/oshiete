@@ -5,6 +5,7 @@ import { createAccessKeys } from './access-keys';
 import { createHostApp } from './app';
 import { D1HostRepository, type D1Like } from './d1-repository';
 import type { HostAssets } from './deps';
+import { EMBEDDED_GUIDES, EMBEDDED_VERSION } from './embedded';
 import { type DurableNamespaceLike, DurableRoomPort } from './room-proxy';
 
 // Wrangler が、この名前で、クラスを見つける（`durable_objects.bindings` の `class_name`）
@@ -57,6 +58,8 @@ export default {
         admins: env.OSHIETE_ADMINS,
       }),
       accessKeys: createAccessKeys({ nowMs: () => Date.now() }),
+      guides: EMBEDDED_GUIDES,
+      version: EMBEDDED_VERSION,
     });
     return app.fetch(request, env);
   },

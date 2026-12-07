@@ -1,5 +1,5 @@
 // 画面に出す名前（状態・モード・回答の状態）。
-import type { InviteStatus, Share, SurveySummary } from './api';
+import type { InviteStatus, KeyScope, Share, SurveySummary } from './api';
 import type { IconName } from './icons';
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'neutral';
@@ -76,3 +76,6 @@ export const INVITE_STATUS_LABEL: Readonly<Record<InviteStatus, Label>> = {
   opened: { text: '開封済み', tone: 'neutral', icon: 'open', meaning: '開きました。まだ書いていません' },
   unopened: { text: '未開封', tone: 'neutral', icon: 'mail', meaning: 'まだ、開いていません' },
 };
+
+/** API キーの権限 */
+export const KEY_SCOPE_LABEL: Readonly<Record<KeyScope, string>> = { full: '全部', read: '読み取りのみ' };

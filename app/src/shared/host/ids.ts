@@ -45,3 +45,13 @@ export type Share = (typeof SHARES)[number];
 /** 'open' 公開中・'closed' 参照のみ（公開停止）・'hidden' 閲覧禁止 */
 export const PUBLISH_STATUSES = ['open', 'closed', 'hidden'] as const;
 export type PublishStatus = (typeof PUBLISH_STATUSES)[number];
+
+/** API キーの ID（`key_` ＋ ランダムな 16 バイトの 16 進）。キーの秘密（`osk_…`）とは、別のもの */
+export type ApiKeyId = Brand<string, 'ApiKeyId'>;
+const API_KEY_ID = /^key_[0-9a-f]{32}$/;
+export const parseApiKeyId = (s: unknown): Result<ApiKeyId, string> =>
+  typeof s === 'string' && API_KEY_ID.test(s) ? ok(s as ApiKeyId) : fail('key_ ＋ 32 桁の 16 進');
+
+/** 'full' 全部できる（既定）・'read' 読み取りだけ */
+export const KEY_SCOPES = ['full', 'read'] as const;
+export type KeyScope = (typeof KEY_SCOPES)[number];

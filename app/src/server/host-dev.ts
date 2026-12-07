@@ -8,6 +8,7 @@ import { getRequestListener } from '@hono/node-server';
 import { createAccessKeys, parseJwks } from '../host/access-keys';
 import { createHostApp } from '../host/app';
 import type { HostAssets } from '../host/deps';
+import { EMBEDDED_VERSION, type Guides } from '../host/embedded';
 import { type AccessKeys, AccessKeysUnavailable, adminAuthSetting, InMemoryRoomPort, webRandom } from '../shared';
 import { errnoOf, readJsonFile, writeFileAtomic } from './files';
 import { FileHostRepository } from './host-file-repository';
@@ -33,6 +34,8 @@ export interface HostDevOptions {
   readonly accessJwksFile?: string;
   /** app.html・admin.html・admin.js・mermaid.min.js の置き場 */
   readonly publicDir: string;
+  /** MCP が返す書き方の文書（schema.md・design-guide.md）の置き場。なければ、`<publicDir>/../../references`（配布した skill の中の位置）。なければ、文書なし */
+  readonly guidesDir?: string;
 }
 
 export interface RunningHostDev {
@@ -85,6 +88,21 @@ function fileAccessKeys(file: string): AccessKeys {
   };
 }
 
+/** 書き方の文書（MCP）。Worker はビルド時に埋め込むが、手元では、置き場から読む。どちらかがなければ、なし */
+function guidesOf(opts: HostDevOptions): Guides | undefined {
+  const dir = opts.guidesDir ?? path.join(path.resolve(opts.publicDir), '..', '..', 'references');
+  try {
+    return {
+      schema: fs.readFileSync(path.join(dir, 'schema.md'), 'utf8'),
+      design: fs.readFileSync(path.join(dir, 'design-guide.md'), 'utf8'),
+    };
+  } catch (e) {
+    // 置き場がない（skill の外で動かしている）：MCP の文書は、使えないとして扱う。ほかの失敗は、隠さない
+    if (errnoOf(e) === 'ENOENT') return undefined;
+    throw e;
+  }
+}
+
 /** 接続元（Node の ソケット）。Workers の `cf-connecting-ip` に当たる */
 function remoteAddressOf(env: unknown): string {
   if (typeof env === 'object' && env !== null && 'incoming' in env) {
@@ -111,6 +129,8 @@ export async function startHostDev(opts: HostDevOptions): Promise<RunningHostDev
       opts.accessJwksFile === undefined
         ? createAccessKeys({ nowMs: () => Date.now() })
         : fileAccessKeys(opts.accessJwksFile),
+    guides: guidesOf(opts),
+    version: EMBEDDED_VERSION,
     clientIp: (_req, env) => remoteAddressOf(env),
   });
   const server = http.createServer(getRequestListener((req, env) => app.fetch(req, env)));

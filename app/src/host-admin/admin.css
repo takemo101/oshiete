@@ -1734,6 +1734,45 @@ h2:focus {
   }
 }
 
+/* ---------- API キー・接続の設定の例 ---------- */
+.examples {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+.example {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.example-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+}
+.example-head .muted {
+  font-size: var(--fs-meta);
+}
+.example-code {
+  width: 100%;
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  overflow-x: auto;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+  border-radius: var(--r-s);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre;
+}
+.example-code code {
+  font-size: inherit;
+  overflow-wrap: normal;
+}
+
 @media (min-width: 960px) {
   .survey-card-row {
     grid-template-columns: minmax(0, 1fr) auto;

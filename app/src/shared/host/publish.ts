@@ -165,6 +165,51 @@ async function existingOf(core: HostCore, id: SurveyId): Promise<Result<StoredSu
   return found === undefined ? fail({ kind: 'not-found' }) : ok(found);
 }
 
+/**
+ * 定義の差し替え：**回答が 1 件もないときだけ**（`has-responses`）。`id`・`share`・`access`・期限・パスワードは、変えない。
+ * 招待のアンケートは、招待者がいても、回答がなければ差し替えられる。
+ */
+export async function replaceDefinition(
+  core: HostCore,
+  id: SurveyId,
+  definition: unknown,
+): Promise<Result<StoredSurvey, HostError>> {
+  const parsed = parseSurvey(definition);
+  if (!parsed.ok) return fail(surveyIssues(parsed.errors));
+  const { survey } = parsed.value;
+  if (survey.id !== id) return invalid('definition.id', `対象の id（${id}）と、定義の id（${survey.id}）が違います`);
+  const bytes = utf8(JSON.stringify(definition)).length;
+  if (bytes > DEFINITION_MAX_BYTES) return fail({ kind: 'too-large', bytes, max: DEFINITION_MAX_BYTES });
+  const found = await existingOf(core, id);
+  if (!found.ok) return found;
+  const { total } = await core.repo.countResponses(id);
+  if (total > 0) return fail({ kind: 'has-responses', responses: total });
+  const changed: StoredSurvey = {
+    ...found.value,
+    title: survey.title,
+    definition,
+    hash: hashSurvey(definition),
+    updatedAt: core.clock.now(),
+  };
+  await core.repo.putSurvey(changed);
+  return ok(changed);
+}
+
+/** 期限の変更だけ（公開の状態は、変えない）。`null` で、期限なし */
+export async function setDeadline(
+  core: HostCore,
+  id: SurveyId,
+  rawDeadline: unknown,
+): Promise<Result<StoredSurvey, HostError>> {
+  const deadline = parseDeadline(rawDeadline, 'deadline');
+  if (!deadline.ok) return deadline;
+  const found = await existingOf(core, id);
+  if (!found.ok) return found;
+  const changed: StoredSurvey = { ...found.value, deadline: deadline.value, updatedAt: core.clock.now() };
+  await core.repo.putSurvey(changed);
+  return ok(changed);
+}
+
 /** パスワードの変更（`passwordVersion` が上がり、入っていた回答者のクッキーは、無効になる）。body `{password?, noPassword?}`：どちらもなければ、ランダムに作る */
 export async function changePassword(
   core: HostCore,

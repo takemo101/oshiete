@@ -1,7 +1,7 @@
 // ホスト型の保存する値（docs/design.md「ホスト型」の `StoredSurvey`・`StoredResponse`）。
 import type { AnswerSheet } from '../answers';
 import type { SurveyHash, SurveyId } from '../ids';
-import type { Access, InviteId, Pid, PublishStatus, Share } from './ids';
+import type { Access, ApiKeyId, InviteId, KeyScope, Pid, PublishStatus, Share } from './ids';
 
 export interface StoredSurvey {
   readonly id: SurveyId;
@@ -64,4 +64,19 @@ export interface ResponseMark {
   readonly pid: Pid;
   readonly startedAt: string;
   readonly submittedAt: string | null;
+}
+
+/** API キー（`/mcp` に入る）。秘密（`osk_…`）は、ハッシュ（SHA-256 の 16 進）だけを持つ */
+export interface StoredApiKey {
+  readonly id: ApiKeyId;
+  /** 用途のメモ（1〜60 文字） */
+  readonly name: string;
+  readonly keyHash: string;
+  /** 一覧に出す、識別用の先頭（`osk_` ＋ 6 文字） */
+  readonly prefix: string;
+  readonly scope: KeyScope;
+  readonly createdAt: string;
+  /** ISO。null＝無期限 */
+  readonly expiresAt: string | null;
+  readonly lastUsedAt: string | null;
 }

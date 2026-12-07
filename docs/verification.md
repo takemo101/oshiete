@@ -331,3 +331,20 @@
 | `wrangler dev --local`（ローカルの D1）：公開→追加→URL→回答→再発行→取り消し→削除、同名の並行追加 6 回 | 通った（201 が 1 回、409 が 5 回） |
 
 確認していない範囲：実際の Cloudflare・D1 の `UNIQUE` 制約の挙動、Access モードとの組み合わせ、Safari・Firefox、招待者が 1000 人のときの重さ、「ファイルとして保存」の実際のダウンロード。
+
+### 2026-12-07：MCP サーバー（`/mcp`）と API キー（0.7.0）
+
+Worker 自身が MCP サーバーになる（Streamable HTTP・ステートレス・JSON）。認証は、API キー（`Authorization: Bearer osk_…`）。キーは、複数・期限つき（無期限もある）で作れて、削除すると使えなくなる。方式は、試作で決めた（自前の JSON-RPC：SDK＋`@hono/mcp` は +300KB 超・ajv の `new Function` が Workers で禁止、公式 v2 は +300KB 超と `zod/mini` の警告。`worker.js` の増加は約 70KB）。
+
+| 確認 | 結果 |
+|---|---|
+| `pnpm build` → `typecheck` → `lint` → `test` → `test:e2e` | 問題なし。vitest 1277 件・e2e 101 件が通った（MCP・キーの新規は約 100 件。期限切れ・回数制限・権限・招待 URL の混入・回答ありの差し替え・削除の確認の 6 か所を壊して、それぞれ落ちることを確認） |
+| 試作（`/tmp`）：3 方式を、`wrangler dev --local` で実動作 | 3 方式とも動いた。SDK クライアント（v1・v2）・curl・実 Claude Code で接続 |
+| `host dev` と curl：認証なし／GET／`initialize`／`tools/list`／`tools/call` | 401／405／版 `2025-06-18` と `serverInfo` を返す／19 ツール／アンケートの一覧を得た |
+| `read` のキーでの書き込み／`delete_survey` の確認の不一致 | 「この API キーは、読み取り専用です」／「何も削除していません」（どちらも `isError`） |
+| キーを削除した後／キーで `/api/admin/*` | どちらも 401 |
+| **実 Claude Code**（`claude mcp add --transport http`）で `oshiete_list_surveys` を呼ぶ | 一覧（id と状態）を答えた。接続設定は、終わった後に消した |
+| 管理画面の「API キー」：作成 → 1 回だけの秘密・接続の例（Claude Code・Cursor・Codex）→ 一覧（全部／読み取りのみ・期限・最終使用）→ 削除 | 実 Chrome で目視 |
+| CLI `host key add --out`（権限 600・画面に秘密を出さない）／`list`／`delete` | 実サーバーで確認 |
+
+確認していない範囲：実際の Cloudflare・D1、Access を使うときの `/mcp` のバイパス、Claude Code 以外のクライアント（Cursor・Codex の設定の書式は、管理画面が出す例のままで、実機では未確認。ChatGPT・Claude Desktop も未確認）、`wrangler dev --local` 以外での回数制限の挙動、ツール 19 個のうち、実クライアントから呼んだのは 1 つ（ほかは、`curl` と単体テスト）。

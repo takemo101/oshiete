@@ -170,3 +170,17 @@ export const INVITEES = [
 /** URL（秘密）。テストは、これが、閉じたあとに、どこにも残らないことを確かめる */
 export const URL_A = 'https://x.example/s/voice/i/SECRET_TOKEN_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 export const URL_B = 'https://x.example/s/voice/i/SECRET_TOKEN_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
+
+export const SECRET = 'osk_SECRETKEY_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
+export const apiKey = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id: 'key_a',
+  name: 'Claude Code（自分の PC）',
+  prefix: 'osk_Abc123',
+  scope: 'full',
+  createdAt: '2026-12-01T00:00:00.000Z',
+  expiresAt: null,
+  lastUsedAt: null,
+  status: 'active',
+  ...overrides,
+});

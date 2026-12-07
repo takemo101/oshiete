@@ -4,6 +4,7 @@
 //   管理者（Basic か Cloudflare Access）  GET /admin・/admin.js・/admin.css・/api/admin/*（定義・単体 HTML の書き出しも）
 //   回答者（パスワード→署名つきクッキー）  GET /s/:id・POST /s/:id/unlock・/api/s/:id/*
 //   回答者（招待の URL→署名つきクッキー）  GET /s/:id/i/:token（303 で /s/:id へ）・GET /s/:id・/api/s/:id/*
+//   MCP（API キー）  POST /mcp（Bearer osk_…。管理者の Basic・Access は、受けない）
 //   公開  GET /・/theme.js・/vendor/mermaid.min.js・/assets/*
 //
 // 守り：どの応答にも no-store・nosniff。`/api/` の書き込みは `X-Requested-With: oshiete` が要り、`Origin` があれば自分のオリジンだけ。
@@ -22,10 +23,13 @@ import {
   adminResponses,
   adminTable,
   authenticateAdmin,
+  authenticateApiKey,
   changePassword,
   closeSurvey,
   createInviteSigner,
+  createKey,
   createPassSigner,
+  deleteKey,
   describeHostError,
   effectiveStatus,
   getAdminSurvey,
@@ -41,6 +45,7 @@ import {
   isThrottled,
   listAdminSurveys,
   listInvitesAdmin,
+  listKeys,
   missingPlaceholder,
   newPid,
   openForRespondent,
@@ -81,6 +86,7 @@ import {
 } from '../shared';
 import { HttpError, LIMITS, readJson, readText } from './body';
 import type { HostDeps } from './deps';
+import { handleRpc, mcpParseError, SUPPORTED_VERSIONS } from './mcp';
 import {
   type GateNotice,
   gatePage,
@@ -126,13 +132,17 @@ function statusOf(e: HostError): FailStatus {
     case 'not-found':
     case 'response-not-found':
     case 'invite-not-found':
+    case 'key-not-found':
       return 404;
     case 'invalid-input':
+    case 'invalid-key':
     case 'invalid-name':
     case 'confirm-required':
       return 400;
     case 'invite-revoked':
       return 403;
+    case 'unauthorized':
+      return 401;
     case 'wrong-password':
       return 401;
     case 'closed':
@@ -143,6 +153,9 @@ function statusOf(e: HostError): FailStatus {
     case 'not-invite-survey':
     case 'not-password-survey':
     case 'invite-limit':
+    case 'key-limit':
+    case 'has-responses':
+    case 'already-exists':
       return 409;
     case 'too-large':
       return 413;
@@ -622,6 +635,50 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     });
   });
 
+  /* ---------- MCP（API キー。管理者の Basic・Access は、受けない） ---------- */
+  // POST だけ。認証は Bearer osk_…（ない・不正・期限切れ・削除済みは、区別せず 401）。Origin が他サイトなら、上の検査で 403。CORS は、開けない
+  app.all('/mcp', async (c) => {
+    if (c.req.method !== 'POST') return c.text('Method Not Allowed\n', 405, { allow: 'POST' });
+    const auth = await authenticateApiKey(core, c.req.header('authorization'), ipOf(c));
+    if (!auth.ok) {
+      return first(auth.errors).kind === 'throttled'
+        ? c.json({ error: '呼び出しが多すぎます。しばらくしてから、やり直してください' }, 429, { 'retry-after': '60' })
+        : c.json({ error: '認証が必要です' }, 401, { 'www-authenticate': 'Bearer' });
+    }
+    const version = c.req.header('mcp-protocol-version');
+    if (version !== undefined && !SUPPORTED_VERSIONS.some((v) => v === version)) {
+      return c.json({ error: `プロトコルの版 ${version} は、使えません（${SUPPORTED_VERSIONS.join('・')}）` }, 400);
+    }
+    const text = await readText(c, LIMITS.admin);
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // 本文が JSON でない：JSON-RPC の parse error（Error。握り潰さず、応答で伝える）
+      const reply = mcpParseError();
+      return c.json(reply.body, 400);
+    }
+    const reply = await handleRpc(
+      {
+        version: deps.version ?? '0.0.0-dev',
+        tool: {
+          core,
+          rooms: deps.rooms,
+          origin: new URL(c.req.url).origin,
+          scope: auth.value.scope,
+          guides: deps.guides,
+        },
+      },
+      body,
+    );
+    return reply.body === undefined
+      ? new Response(null, { status: reply.status })
+      : new Response(JSON.stringify(reply.body), {
+          status: reply.status,
+          headers: { 'content-type': 'application/json; charset=utf-8' },
+        });
+  });
+
   /* ---------- 管理者 ---------- */
   const htmlAsset = (name: string): Promise<Response> =>
     asset(name, 'text/html; charset=utf-8', { 'content-security-policy': ADMIN_CSP });
@@ -647,6 +704,18 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
   app.get('/api/admin/whoami', (c) =>
     c.json({ auth: adminAuth.mode === 'access' ? 'access' : 'basic', user: c.get('adminUser') }),
   );
+
+  /* ---------- 管理者：API キー（`/mcp` に入る鍵。管理者の認証だけ。キーでは、`/api/admin/*` に入れない） ---------- */
+  app.get('/api/admin/keys', async (c) => c.json({ keys: await listKeys(core) }));
+  app.post('/api/admin/keys', async (c) => {
+    const created = await createKey(core, await readJson(c, LIMITS.unlock));
+    return created.ok ? c.json(created.value, 201) : failJson(c, first(created.errors));
+  });
+  app.delete('/api/admin/keys/:id', async (c) => {
+    const removed = await deleteKey(core, c.req.param('id') ?? '');
+    return removed.ok ? c.json({ ok: true }) : failJson(c, first(removed.errors));
+  });
+
   app.get('/api/admin/surveys', async (c) => c.json(await listAdminSurveys(core)));
 
   app.get(

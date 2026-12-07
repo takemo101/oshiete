@@ -460,6 +460,7 @@ AUD は、Access のアプリケーションを作ったあとでないと、わ
 3. Policies：人（メールアドレス）用の **Allow** と、CLI 用の、Action が **Service Auth** のポリシーを作ります。
 4. Service Tokens で、CLI 用のトークンを作ります。**Client Secret は、作ったときだけ表示されます。** Service Auth ポリシーの Include に、このトークンを選びます。
 5. アプリケーションの Overview の **Application Audience (AUD) Tag**（16 進の 32〜64 文字）を、控えます。AUD は、秘密ではありません。
+6. **MCP（`/mcp`）を使うなら、`/mcp` は、Access の対象外（バイパス）にします。** `/mcp` は、Access ではなく、Worker の API キー（`oshiete host key add`）で認証します。上の 2 のとおり、Destinations を `/admin*` と `/api/admin/*` の 2 つだけにしていれば、`/mcp` は、何もしなくても、対象外です。ホスト全体を Access にしてしまった場合は、`/mcp` が止められます（手順は [mcp.md の 7 章](mcp.md#7-cloudflare-access-のとき)。実際の Access では、未確認）。
 
 ### 5-3. 2 回目（AUD を渡す）
 
@@ -528,6 +529,7 @@ oshiete の新しい版に上げたときの手順です。共同回答より前
 ### 6-3. 回答が消えない理由（確かめられる範囲）
 
 - 回答は、D1 の表（`surveys`・`responses`）にあります。`schema.sql` は、`CREATE TABLE IF NOT EXISTS` だけで、既存の表を消しません（ファイルの中身で確認）。
+- 招待モード・API キー（MCP）の新しい表（`survey_access`・`invites`・`api_keys`）は、`schema.sql` に**足されるだけ**で、既存の表は変わりません（ファイルの中身で確認。実際の Cloudflare では、未確認）。
 - `deploy` は、`database_id` が入っていれば、D1 を作り直しません（コードで確認）。
 - シークレットは、`.oshiete/host.json` に「設定済み」の目印があれば、設定し直しません（コードで確認）。
 - **`.oshiete/host.json` を失くした状態で `deploy` すると、`OSHIETE_SESSION_SECRET` を作り直します**（コードで確認）。回答者のクッキーの署名が変わるので、回答者は、パスワードで入り直しになります。入り直した回答者が、以前の自分の回答に戻れるかは、確かめていません。`.oshiete/host.json` は、消さないでください。
@@ -659,6 +661,9 @@ Worker と D1 を消します。**取り返しがつきません。** 次を満�
 | `host invite add`：`--out <file> が必要です`／既存のファイルで断る | `--out` を付けます。既存のファイルは、別の名前にするか、`--force` です |
 | `host invite add`：`招待者の名前が、重複しています。1 人も作っていません` | 重複した名前が、出力に出ます。名前を直して、やり直します（1 人も作られていません） |
 | `--access invite では、パスワードは使いません` | 招待では、`--password`・`--no-password` を付けません |
+| MCP（`/mcp`）が `401` | API キーが、ない・形が違う・知らない・期限切れ・削除済みです（区別されません）。`oshiete host key list` で、状態を確かめます。Access のデプロイでは、`/mcp` を Access の対象外にします（[mcp.md](mcp.md#7-cloudflare-access-のとき)） |
+| MCP（`/mcp`）が `403`・`405`・`429` | `403`：`Origin` が同じオリジンではない（CLI から呼ぶ）。`405`：`POST` だけ。`429`：キーごとに 1 分 120 回、認証の失敗は接続元ごとに 10 分 20 回を超えた（しばらく待つ）。詳しくは [mcp.md の 8 章](mcp.md#8-うまくいかないとき) |
+| MCP のツールが `isError`（`read-only-key`・`has-responses`・`confirm-mismatch`） | `read` のキーで書き込んだ／回答があるので、定義を差し替えられない／削除の確認の引数が違う（何も消えていない）。[mcp.md の 8 章](mcp.md#8-うまくいかないとき) |
 
 ## 9. 安全のチェックリスト
 
@@ -677,6 +682,8 @@ Worker と D1 を消します。**取り返しがつきません。** 次を満�
 - [ ] Access を使っていたなら、`host destroy` のあとに、アプリケーションとサービストークンを消した（`host destroy` は、消さない）。
 - [ ] 招待モード：`urls.txt`（`host invite add`・`reissue` の `--out`）を、リポジトリに入れていない（`.gitignore` に足した）。URL を、チャット・Issue・ログに貼っていない。本人にだけ渡した。
 - [ ] 招待モード：アンケートの説明に、「匿名で」と書いていない（記名です）。URL が転送された疑いがあるときは、`reissue` した。
+- [ ] API キー（MCP）：キーの秘密（`osk_…`）を、チャット・Issue・コードに貼っていない。`oshiete host key add --out` のファイル（`key.txt` など）を、リポジトリに入れていない（`.gitignore` に足した）。**期限**をつけた。用途ごとに、別のキーにした。読み取りだけでよいときは、`read` のキーにした。使わなくなったキーは、`oshiete host key delete` で削除した。
+- [ ] MCP：AI に、削除（`oshiete_delete_survey`・`oshiete_remove_invite`）を、**あなたが頼んだときだけ**させている。記名（招待）の回答は個人情報なので、AI に読ませてよいかを、確かめた。
 
 **配布・共同回答の回答者は、匿名です。** サーバーは、ランダムな ID（`pid`）で区別し、IP アドレスを回答と結びつけて保存しません。ただし、**共同回答では、回答者が入力した表示名（任意）が、回答と一緒に保存され、管理者に見えます。** **招待モードは、記名です**（回答は、招待者の名前に結びつき、管理者に見えます）。自由記述に、個人を特定できる情報が書かれることは、あります。回答の取り扱いは、あなたの組織のルールと、法令に従ってください。
 
@@ -691,6 +698,7 @@ Worker と D1 を消します。**取り返しがつきません。** 次を満�
 - Node の `oshiete host dev` ＋ 実際の Chrome（回答者 2 人・管理画面）。
 - 偽の wrangler で、`deploy` のコマンドの順序・シークレットを標準入力で渡すこと・`--dry-run` の伏せ字。`host destroy` の確認・バックアップ・途中で失敗したときの再実行・`host.json` の更新（自動テスト）。
 - 招待モード：自動テスト（`app/test/host/invite.test.ts` ほか）と、手元の `host dev`・`wrangler dev --local` ＋ 実際の Chrome の通し。
+- API キー（MCP）：自動テスト（`app/test/host/mcp.test.ts` ほか）・手元の `host dev`・`wrangler dev --local` ＋ 実際の Chrome（キーの作成・削除）・実際の Claude Code（`claude mcp add --transport http`）・`curl`。
 - この文書の出力の例のうち、`init`・`deploy --dry-run`・`host dev`・`publish`・`status`・`pull`・`export`・`close`・`destroy --dry-run` と、ポート使用中・管理者の認証の失敗の出力は、手元（Node）で取りました。
 
 **確認していないこと**
@@ -700,6 +708,7 @@ Worker と D1 を消します。**取り返しがつきません。** 次を満�
 - Cloudflare Access（Zero Trust）・本物の公開鍵の取得・ダッシュボードの手順の文言。
 - 実際の Cloudflare での更新（[6 章](#6-更新する)）と `host destroy`（実際の `wrangler delete`・`d1 delete`。「すでに無い」を wrangler のエラー文で見分ける判断。Durable Objects・シークレット・カスタムドメインが、一緒に消えるか）。
 - 招待モード：実際の Cloudflare・実際の D1（`UNIQUE` 制約の挙動）・Cloudflare Access との組み合わせ。招待が入った版への、実際の Cloudflare での更新（新しい表が足されること）。
+- API キー・MCP：実際の Cloudflare（`/mcp`・D1 の `api_keys`）・Access のバイパス（実際の Access）・Claude Code 以外のクライアント（Cursor・Codex・ChatGPT・Claude Desktop）。
 - ホスト型の HTML の書き出しで、`ASSETS` から `mermaid.min.js` を取る経路（実際の Workers）。
 - Safari・Firefox・Windows・実機のタッチ。
 

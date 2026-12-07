@@ -110,6 +110,23 @@ const INVITE_FORCE_OPT: Opt = { flag: '--force', text: '--out のファイルが
 const INVITE_AT_OPT: Opt = { flag: '--at <ISO>', text: 'expire：招待者の期限（時刻とタイムゾーンつきの ISO 8601）' };
 const INVITE_CLEAR_OPT: Opt = { flag: '--clear', text: 'expire：招待者の期限をなくす（アンケートの期限に従う）' };
 const INVITE_TO_OPT: Opt = { flag: '--to <新しい名前>', text: 'rename：新しい名前' };
+const KEY_NAME_OPT: Opt = { flag: '--name <名前>', text: 'キーの名前（用途のメモ。1〜60 文字）。必須' };
+const SCOPE_OPT: Opt = {
+  flag: '--scope <full|read>',
+  text: 'full＝全部できる（既定）。read＝読み取りだけ（書き込みの道具は、断られる）',
+};
+const KEY_EXPIRES_OPT: Opt = {
+  flag: '--expires <ISO>',
+  text: 'キーの期限（未来の、時刻とタイムゾーンつきの ISO 8601）。--days と同時には、使えない。どちらも省くと、無期限',
+};
+const DAYS_OPT: Opt = {
+  flag: '--days <n>',
+  text: 'キーの期限：今から n 日後（1〜3650）。--expires と同時には、使えない',
+};
+const KEY_OUT_OPT: Opt = {
+  flag: '--out <file>',
+  text: 'キーの秘密（osk_…）を書くファイル（1 行：キーだけ。権限 600。必須。秘密は、画面に出さない）。既にあれば、--force がなければ、失敗',
+};
 const PASSWORD_OPT: Opt = {
   flag: '--password <文字>',
   text: '回答者のパスワード（省くと、ランダムに作って、1 回だけ出す）',
@@ -457,6 +474,46 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
       },
     ],
     see: 'host publish・host pull',
+  },
+  key: {
+    synopsis: 'host key <サブコマンド>',
+    summary: 'MCP の API キーを管理する（AI が、ホストのアンケートを、MCP で扱うための鍵）',
+    usage: 'host key <add|list|delete> …',
+    detail: [
+      'ホストの /mcp（MCP サーバー）に、AI が、Authorization: Bearer <API キー> だけで接続するための、キーを管理する。キーは、複数作れる（1 つのホストに 50 個まで）。有効期限をつけられる（省くと、無期限）。消すと、すぐ使えなくなる。',
+      '**キーの秘密（osk_…）は、画面（標準出力・標準エラー・エラー文）に、出さない**。add は、--out <file>（権限 600）にだけ書く。出力の JSON に、秘密は含まれない。一覧にも、秘密は出ない（識別用の prefix だけ）。',
+      '権限：full（全部できる。既定）／read（読み取りだけ）。接続は、ほかの host コマンドと同じ（host.json・環境変数。basic か access）。管理者の認証だけで使える（API キーでは、管理 API に入れない）。destroy のバックアップには、キーは含まれない。',
+      '',
+      `  ${'host key add --name <名前> [--scope full|read] [--expires <ISO> | --days <n>] --out <file> [--force]'}  — キーを作り、秘密を --out に書く`,
+      '  host key list  — キーの一覧（名前・prefix・権限・期限・最終使用・状態。秘密なし）',
+      '  host key delete <id|名前>  — キーを消す（名前が、複数のキーに一致したら、失敗。id で指定する）',
+    ],
+    options: [
+      KEY_NAME_OPT,
+      SCOPE_OPT,
+      KEY_EXPIRES_OPT,
+      DAYS_OPT,
+      KEY_OUT_OPT,
+      INVITE_FORCE_OPT,
+      URL_OPT,
+      USER_OPT,
+      CONN_AUTH_OPT,
+      ROOT_OPT,
+    ],
+    output: [
+      'add：{"ok", "id", "name", "prefix", "scope", "expiresAt" | "unlimited": true, "out", "note"}',
+      'list：{"ok", "total", "keys": [{id, name, prefix, scope, createdAt, expiresAt, lastUsedAt, status: "active"|"expired"}]}   expiresAt・lastUsedAt の null は、無期限・未使用',
+      'delete：{"ok", "id", "name", "prefix", "note"}',
+      FAIL,
+    ],
+    examples: [
+      {
+        note: '30 日だけ使える、読み取り専用のキー（秘密は、ファイルにだけ）',
+        cmd: ['oshiete host key add --name "Claude Code" --scope read --days 30 --out key.txt'],
+      },
+      { note: '一覧・削除', cmd: ['oshiete host key list', 'oshiete host key delete "Claude Code"'] },
+    ],
+    see: 'host invite',
   },
   destroy: {
     synopsis: 'host destroy',

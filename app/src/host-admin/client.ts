@@ -3,13 +3,18 @@ import { fail, ok, type Result } from '../shared/result';
 import {
   type Access,
   type AggregateResult,
+  type ApiKey,
+  type CreatedKey,
   type Invitee,
   type IssuedInvite,
   isRecord,
+  type KeyScope,
   type PasswordResult,
   type PublishResult,
   parseAck,
   parseAggregate,
+  parseApiKeys,
+  parseCreatedKey,
   parseInvitees,
   parseIssuedList,
   parsePasswordResult,
@@ -63,6 +68,13 @@ export interface UpdateInviteRequest {
   readonly expiresAt?: string | null;
 }
 
+/** API キーの作成：`expiresAt`＝ISO（未来の時刻）・`null`＝無期限 */
+export interface CreateKeyRequest {
+  readonly name: string;
+  readonly scope: KeyScope;
+  readonly expiresAt: string | null;
+}
+
 export interface AdminClient {
   /** ログイン中の管理者（ヘッダーに出す） */
   whoami(): Promise<ApiResult<Whoami>>;
@@ -86,6 +98,11 @@ export interface AdminClient {
   updateInvite(id: string, inviteId: string, request: UpdateInviteRequest): Promise<ApiResult<true>>;
   /** 回答も、消える */
   deleteInvite(id: string, inviteId: string): Promise<ApiResult<true>>;
+  apiKeys(): Promise<ApiResult<readonly ApiKey[]>>;
+  /** 作成：`secret` は、この応答にだけ出る（1 回だけ見せて、捨てる） */
+  createKey(request: CreateKeyRequest): Promise<ApiResult<CreatedKey>>;
+  /** 削除：すぐ使えなくなる */
+  deleteKey(id: string): Promise<ApiResult<true>>;
   /** 全員分の表（CSV）の URL。`<a download>` で開く */
   csvHref(id: string): string;
   /** 定義（JSON・intent を含む管理者用の全体）の URL。`<a download>` で開く */
@@ -197,6 +214,9 @@ export function createAdminClient(fetchFn: typeof fetch): AdminClient {
       call('PATCH', `${survey(id)}/invites/${encodeURIComponent(inviteId)}`, request, parseAck),
     deleteInvite: (id, inviteId) =>
       call('DELETE', `${survey(id)}/invites/${encodeURIComponent(inviteId)}`, undefined, parseAck),
+    apiKeys: () => call('GET', '/api/admin/keys', undefined, parseApiKeys),
+    createKey: (request) => call('POST', '/api/admin/keys', request, parseCreatedKey),
+    deleteKey: (id) => call('DELETE', `/api/admin/keys/${encodeURIComponent(id)}`, undefined, parseAck),
     csvHref: (id) => `${survey(id)}/table.csv`,
     definitionHref: (id) => `${survey(id)}/definition`,
     htmlHref: (id) => `${survey(id)}/html`,

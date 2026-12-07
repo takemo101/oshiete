@@ -58,7 +58,7 @@ Bash の呼び出しごとに関数が残らないことがある。`oshiete: co
 | `oshiete followup survey.json answers.md -o next.json` | 未回答・わからない・途中だけの、次回用の定義を作る |
 | `oshiete open survey.json` | AI モードを始める（URL を出す） |
 | `oshiete poll <session>` / `watch` / `pull` / `apply` / `status` / `stop` | AI モードのループ（`references/live.md`）。待ち方は、環境で違う（手順 3-B） |
-| `oshiete host <init\|deploy\|dev\|publish\|status\|pull\|export\|close\|hide\|open\|password\|invite\|destroy>` | ホスト型（Cloudflare）。`references/host.md`。`invite`＝招待者の管理（URL は `--out` のファイルにだけ出る。**あなたは、読まない・貼らない**）。`destroy`（Worker と D1 を消す）は、取り返しがつかない：ユーザーの明示の依頼があるときだけ |
+| `oshiete host <init\|deploy\|dev\|publish\|status\|pull\|export\|close\|hide\|open\|password\|invite\|key\|destroy>` | ホスト型（Cloudflare）。`references/host.md`。`invite`＝招待者の管理（URL は `--out` のファイルにだけ出る。**あなたは、読まない・貼らない**）。`key`＝MCP の API キー（秘密は `--out` のファイルにだけ。**あなたは、読まない・貼らない**）。`destroy`（Worker と D1 を消す）は、取り返しがつかない：ユーザーの明示の依頼があるときだけ |
 
 出力は、どれも JSON 1 つ。`ok: false` のときは `errors` を読んで直す。
 
@@ -129,6 +129,7 @@ oshiete open survey.json            # {url} が出る。ユーザーに URL を�
 - **共同回答より前の版でデプロイ済みのユーザー**：`oshiete host deploy`（と `host init --force`）が、`oshiete-host/wrangler.jsonc` に、`durable_objects`（`ROOM`）と `migrations` を、足りなければ**自動で足す**（出力の `notes` に出る。`--dry-run` は「足す予定です」と出すだけ）。ユーザー自身の `durable_objects`／`migrations` があって、コメントが消えた警告（`warnings`）が出たときだけ、`wrangler.jsonc` を確かめてもらう。手順は `references/host.md` §1。
 - 共同回答の限り：管理画面から部屋をリセットできない（やり直すなら、新しい `id` で公開し直す）。複数の部屋・文字単位の同時編集・ロック・履歴はない。実際の Cloudflare は、未確認。
 - **招待**（誰が何と答えたかを知りたい・名前を決めて一人ずつ渡す）：`oshiete host publish survey.json --share distribute --access invite` → `oshiete host invite add <id> --name "…" --out urls.txt`。**URL は、画面に出ない（`--out` のファイルにだけ）。あなたは、そのファイルを開いて、中身を、チャットに貼らない・要約に書かない。** ユーザーに、ファイルの場所だけを伝える（本人にだけ渡してもらう）。回答は**記名**：アンケートの `description` に「匿名で」と書かない。提出後も、期限までは、同じ URL で直せる。URL を知っている人は、その人として回答できる（転送は防げない。`reissue` で無効にできる）。手順は `references/host.md` §2「招待モード」。実際の Cloudflare・実際の D1 は、未確認。
+- **MCP（API キー）**：ユーザーが、AI（Claude Code・Cursor・Codex など）から、ホストのアンケートを扱いたいとき：`oshiete host key add --name "…" --out key.txt`（読み取りだけなら `--scope read`・期限は `--days`）。**キーの秘密は、画面に出ない（`--out` のファイルにだけ）。あなたは、そのファイルを開いて、中身を、チャットに貼らない。** ユーザーに、ファイルの場所と、`docs/mcp.md`（接続の例）を伝える。MCP のクライアントの設定は、ユーザーが行う。MCP の削除・定義の差し替えは、**ユーザーの明示の依頼があるときだけ**（確認の引数は、ユーザーが言った値）。手順は `references/host.md` §4「MCP の API キー」。実際の Cloudflare・Access のバイパス・Claude Code 以外のクライアントは、未確認。
 - **管理者のログインを Cloudflare Access にしたい**ユーザー：`references/host.md` §5（2 回に分けてデプロイする。Cloudflare のダッシュボードでの Access の設定は、ユーザーが行う。実際の Access は、未確認）。
 
 ### 4. 回答を読んで考える

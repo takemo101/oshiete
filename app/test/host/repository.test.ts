@@ -7,10 +7,12 @@ import {
   emptySheet,
   type HostRepository,
   InMemoryHostRepository,
+  parseApiKeyId,
   parseInviteId,
   parsePid,
   parseSurveyId,
   pidOfInvite,
+  type StoredApiKey,
   type StoredInvite,
   type StoredResponse,
   type StoredSurvey,
@@ -57,6 +59,18 @@ const invite = (id: string, c: string, name: string, extra: Partial<StoredInvite
   lastOpenedAt: null,
   openCount: 0,
   revokedAt: null,
+  ...extra,
+});
+
+const apiKey = (c: string, extra: Partial<StoredApiKey> = {}): StoredApiKey => ({
+  id: must(parseApiKeyId(`key_${c.repeat(32)}`)),
+  name: `キー ${c}`,
+  keyHash: c.repeat(64),
+  prefix: `osk_${c.repeat(6)}`,
+  scope: 'full',
+  createdAt: '2026-12-06T00:00:00.000Z',
+  expiresAt: null,
+  lastUsedAt: null,
   ...extra,
 });
 
@@ -304,6 +318,34 @@ describe.each(cases)('HostRepository の契約：%s', (_name, make) => {
       // 同じ id で作り直しても、前の入り方は、残らない
       await repo.putSurvey(survey('a'));
       expect((await repo.getSurvey(sid('a')))?.access).toBe('password');
+    });
+  });
+
+  describe('API キー（/mcp）', () => {
+    it('追加・一覧（足した順）・ハッシュで引く。ハッシュが重なれば false で、足さない', async () => {
+      const repo = await open();
+      const a = apiKey('1', { scope: 'read', expiresAt: '2027-01-01T00:00:00.000Z' });
+      const b = apiKey('2');
+      expect(await repo.addApiKey(a)).toBe(true);
+      expect(await repo.addApiKey(b)).toBe(true);
+      expect(await repo.addApiKey(apiKey('3', { keyHash: '1'.repeat(64) }))).toBe(false);
+      expect(await repo.listApiKeys()).toEqual([a, b]);
+      expect(await repo.findApiKeyByHash('1'.repeat(64))).toEqual(a);
+      expect(await repo.findApiKeyByHash('f'.repeat(64))).toBeUndefined();
+    });
+
+    it('最後に使った時刻を残す。削除すると、引けなくなる（ないものは false）', async () => {
+      const repo = await open();
+      const a = apiKey('1');
+      await repo.addApiKey(a);
+      await repo.touchApiKey(a.id, '2026-12-06T05:00:00.000Z');
+      expect((await repo.findApiKeyByHash('1'.repeat(64)))?.lastUsedAt).toBe('2026-12-06T05:00:00.000Z');
+      await repo.touchApiKey(must(parseApiKeyId(`key_${'9'.repeat(32)}`)), '2026-12-06T06:00:00.000Z');
+      expect(await repo.listApiKeys()).toHaveLength(1);
+      expect(await repo.deleteApiKey(a.id)).toBe(true);
+      expect(await repo.deleteApiKey(a.id)).toBe(false);
+      expect(await repo.findApiKeyByHash('1'.repeat(64))).toBeUndefined();
+      expect(await repo.listApiKeys()).toEqual([]);
     });
   });
 });
