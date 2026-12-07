@@ -62,6 +62,11 @@ host-deploy-dry:
 host-deploy:
     {{oshiete}} host deploy --dir {{host_dir}} --admins-file {{admins}}
 
+# 新しい版に更新する（worker.js・schema.sql・public/ を新しくして、デプロイ。wrangler.jsonc は残す）
+host-update:
+    {{oshiete}} host init --dir {{host_dir}} --force
+    {{oshiete}} host deploy --dir {{host_dir}} --admins-file {{admins}}
+
 # アンケートを公開する（share: distribute｜collaborate）
 host-publish file share="distribute":
     OSHIETE_HOST_PASSWORD="$(head -1 {{admins}} | cut -d: -f2-)" {{oshiete}} host publish {{file}} --share {{share}}
