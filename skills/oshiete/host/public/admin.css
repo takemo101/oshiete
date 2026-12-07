@@ -1455,7 +1455,8 @@ h2:focus {
 }
 .setting-lead {
   color: var(--ink-soft);
-  font-size: var(--fs-ui);
+  font-size: var(--fs-meta);
+  line-height: 1.7;
   max-width: var(--admin-measure);
 }
 .setting-body {
