@@ -15,6 +15,9 @@ import { FAKE_TEMPLATE } from './public-dir';
 
 export const ADMIN_USER = 'admin';
 export const ADMIN_PASSWORD = 'correct horse battery staple';
+/** Access のサービストークン（偽物） */
+export const ACCESS_CLIENT_ID = 'f00dfeed1234.access';
+export const ACCESS_CLIENT_SECRET = 'cf-secret-0123456789abcdef-zzz';
 
 /** ROOM を持たない、古い版の wrangler.jsonc（利用者の項目・コメントつき） */
 export const OLD_WRANGLER = `// 自分のメモ
@@ -90,6 +93,8 @@ export class FakeHostApi {
   /** 次の応答を、これに差し替える（1 回だけ）。ネットワークの失敗は `Error` */
   override: ((req: SeenRequest) => Response | Error | undefined) | undefined;
   now = Date.parse('2026-12-06T00:00:00Z');
+  /** basic：Basic ヘッダー／access：Access のサービストークンのヘッダー（Basic は、受け付けない） */
+  auth: 'basic' | 'access' = 'basic';
   generatedPassword = 'gen-Zx81qK';
 
   constructor(
@@ -127,6 +132,12 @@ export class FakeHostApi {
   };
 
   private authorized(req: SeenRequest): boolean {
+    if (this.auth === 'access')
+      return (
+        req.headers['cf-access-client-id'] === ACCESS_CLIENT_ID &&
+        req.headers['cf-access-client-secret'] === ACCESS_CLIENT_SECRET &&
+        req.headers.authorization === undefined
+      );
     const want = `Basic ${Buffer.from(`${this.user}:${this.password}`, 'utf8').toString('base64')}`;
     return req.headers.authorization === want;
   }

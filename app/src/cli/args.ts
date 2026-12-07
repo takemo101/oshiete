@@ -13,6 +13,9 @@ export interface Flags {
   readonly dir?: string;
   readonly name?: string;
   readonly adminsFile?: string;
+  readonly auth?: string;
+  readonly accessTeam?: string;
+  readonly accessAud?: string;
   readonly port?: string;
   readonly url?: string;
   readonly user?: string;
@@ -46,6 +49,9 @@ type ValueFlag =
   | 'dir'
   | 'name'
   | 'adminsFile'
+  | 'auth'
+  | 'accessTeam'
+  | 'accessAud'
   | 'port'
   | 'url'
   | 'user'
@@ -78,6 +84,9 @@ const VALUE_FLAGS: Readonly<Record<string, ValueFlag>> = {
   dir: 'dir',
   name: 'name',
   'admins-file': 'adminsFile',
+  auth: 'auth',
+  'access-team': 'accessTeam',
+  'access-aud': 'accessAud',
   port: 'port',
   url: 'url',
   user: 'user',

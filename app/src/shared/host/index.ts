@@ -1,4 +1,17 @@
 // ホスト型（Cloudflare Workers）のドメイン。公開口。外からは、ここだけを import する。
+export { type AccessAdmins, accessUserName, isAccessAdmin, parseAccessAdmins } from './access-admins';
+export {
+  ACCESS_LEEWAY_SECONDS,
+  type AccessConfig,
+  type AccessError,
+  type AccessIdentity,
+  type AccessJwk,
+  type AccessKeys,
+  AccessKeysUnavailable,
+  accessIssuer,
+  verifyAccessJwt,
+} from './access-jwt';
+export { ACCESS_TEAM_PATTERN, type AdminAuthSetting, type AdminAuthVars, adminAuthSetting } from './access-setting';
 export {
   type AdminAggregate,
   type AdminDefinition,

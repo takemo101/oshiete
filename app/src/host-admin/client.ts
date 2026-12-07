@@ -11,9 +11,11 @@ import {
   parsePublishResult,
   parseResponses,
   parseSurveyList,
+  parseWhoami,
   type ResponseRow,
   type Share,
   type SurveySummary,
+  type Whoami,
 } from './api';
 
 export interface Failure {
@@ -40,6 +42,8 @@ export interface PasswordRequest {
 }
 
 export interface AdminClient {
+  /** ログイン中の管理者（ヘッダーに出す） */
+  whoami(): Promise<ApiResult<Whoami>>;
   listSurveys(): Promise<ApiResult<readonly SurveySummary[]>>;
   publish(id: string, request: PublishRequest, force: boolean): Promise<ApiResult<PublishResult>>;
   changePassword(id: string, request: PasswordRequest): Promise<ApiResult<PasswordResult>>;
@@ -65,11 +69,17 @@ const failure = (kind: Failure['kind'], status: number | undefined, ...messages:
   messages,
 });
 
-const UNAUTHORIZED = '管理者として認証されていません。ページを再読み込みして、ユーザー名とパスワードを入れてください。';
+const UNAUTHORIZED = '管理者として認証されていません。ページを再読み込みして、ログインし直してください。';
+/** 認証（Cloudflare Access）の設定が済んでいない、または公開鍵を取れないとき。サーバーが付ける印 */
+const AUTH_UNAVAILABLE_KIND = 'auth-unavailable';
+const AUTH_UNAVAILABLE = '管理者の認証が、まだ使える状態ではありません。設定が済むまで、管理画面は使えません。';
 
 /** エラー本文 `{ok:false, error, errors?}` から、理由の文を取り出す（なければ、状態の番号） */
 function messagesOf(status: number, body: unknown): string[] {
   if (status === 401) return [UNAUTHORIZED];
+  if (status === 503 && isRecord(body) && body.kind === AUTH_UNAVAILABLE_KIND) {
+    return typeof body.error === 'string' && body.error !== '' ? [AUTH_UNAVAILABLE, body.error] : [AUTH_UNAVAILABLE];
+  }
   if (isRecord(body)) {
     const listed = Array.isArray(body.errors) ? body.errors.filter((e): e is string => typeof e === 'string') : [];
     if (listed.length > 0) return listed;
@@ -123,6 +133,7 @@ export function createAdminClient(fetchFn: typeof fetch): AdminClient {
   const survey = (id: string): string => `/api/admin/surveys/${encodeURIComponent(id)}`;
 
   return {
+    whoami: () => call('GET', '/api/admin/whoami', undefined, parseWhoami),
     listSurveys: () => call('GET', '/api/admin/surveys', undefined, parseSurveyList),
     publish: (id, request, force) =>
       call('PUT', `${survey(id)}${force ? '?force=1' : ''}`, request, parsePublishResult),

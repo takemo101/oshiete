@@ -111,6 +111,7 @@ export function init(args: Args, ctx: CliContext): Output {
       `デプロイする: oshiete host deploy --admins-file admins.txt${dirName === DEFAULT_DIR ? '' : ` --dir ${dirName}`}`,
       'アンケートを公開する: OSHIETE_HOST_PASSWORD=… oshiete host publish survey.json --share distribute --user <ユーザー名>',
       '手元で試すだけなら: OSHIETE_ADMINS=ユーザー名:パスワード oshiete host dev',
+      '管理者を Cloudflare Access で守るなら（Basic の代わり）: oshiete host deploy --auth access --access-team <チーム名> --admins-file admins.txt（管理者の一覧は、メールアドレスと token:<クライアント ID>）。Access のアプリケーションの作り方は、そのデプロイの出力の next に出ます',
     ],
   };
 }

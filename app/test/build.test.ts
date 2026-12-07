@@ -89,6 +89,12 @@ describe('ホスト型の配布物', () => {
     });
   });
 
+  it('wrangler.template.jsonc の vars：管理者の認証は basic が既定で、Access の設定は空（秘密ではない変数だけ）', () => {
+    const text = fs.readFileSync(path.join(hostDir, 'wrangler.template.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+    const config: unknown = JSON.parse(text.replace(/__WORKER_NAME__/g, 'w'));
+    expect(config).toMatchObject({ vars: { OSHIETE_AUTH: 'basic', OSHIETE_ACCESS_TEAM: '', OSHIETE_ACCESS_AUD: '' } });
+  });
+
   it('wrangler.template.jsonc は、秘密を持たず、静的アセットを Worker の後ろに置く', () => {
     const text = fs.readFileSync(path.join(hostDir, 'wrangler.template.jsonc'), 'utf8');
     expect(text).toContain('__WORKER_NAME__');

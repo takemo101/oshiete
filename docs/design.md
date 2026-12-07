@@ -270,7 +270,7 @@ rikai のように、**AI が質問を大量に投げ、答えを見て、次の
 | **配布** | `"distribute"` | おのおのが、**匿名**で回答する（回答者ごとに 1 つの回答）。管理者が、集計と回答一覧を見る |
 | **共同回答** | `"collaborate"` | 1 つのアンケートの**回答を 1 つだけ**持ち、集まった全員で、同時に編集する（実装済み。下の「共同回答（フェーズ 2）」） |
 
-管理者は **Basic 認証**、回答者は **アンケートごとの秘密のパスワード**で入る。AI の往復（質問を足す）は、このモードでは使わない（静的なアンケート）。ローカルの AI モード・オフラインモードは、変えない。**フェーズ 1**＝土台・配布・管理画面・集計・CLI。**フェーズ 2**＝共同回答（どちらも実装済み。実際の Cloudflare は、どちらも未確認）。
+管理者は **Basic 認証**（または Cloudflare Access。「管理者の認証の方式」）、回答者は **アンケートごとの秘密のパスワード**で入る。AI の往復（質問を足す）は、このモードでは使わない（静的なアンケート）。ローカルの AI モード・オフラインモードは、変えない。**フェーズ 1**＝土台・配布・管理画面・集計・CLI。**フェーズ 2**＝共同回答（どちらも実装済み。実際の Cloudflare は、どちらも未確認）。
 
 ### 構成
 - **同じ Hono のアプリ**：`app/src/host/app.ts` の `createHostApp(deps)`（`node:*` を使わない。Workers・Node の両方で動く）。`deps`＝`{ repo: HostRepository, rooms: RoomPort, clock, random, assets: { html(): Promise<string>, ... }, secrets: { admins, sessionSecret } }`。
@@ -281,11 +281,27 @@ rikai のように、**AI が質問を大量に投げ、答えを見て、次の
 - **プロジェクトの置き場**：`<root>/oshiete-host/`（コミットする。`oshiete host init` が、`skills/oshiete/host/` から作る）：`wrangler.jsonc`・`worker.js`・`schema.sql`・`public/`。**パスワード・秘密は、置かない**（Worker のシークレット）。
 
 ### 認証
-- **管理者**（`/admin`・`/admin.js`・`/admin.css`・`/api/admin/*`）：**Basic 認証**。シークレット `OSHIETE_ADMINS`（1 行 1 人：`ユーザー名:パスワード`、または `ユーザー名:sha256=<パスワードの SHA-256 の 16 進>`）。失敗は `401` ＋ `WWW-Authenticate: Basic realm="oshiete", charset="UTF-8"`（理由は本文に出さない）。照合は定数時間。失敗が続くと（IP ごとに、10 分で 20 回）`429`。
+- **管理者**（`/admin`・`/admin.js`・`/admin.css`・`/api/admin/*`）：**Basic 認証**（`OSHIETE_AUTH` が `basic`＝既定のとき。`access` は、次の節）。シークレット `OSHIETE_ADMINS`（1 行 1 人：`ユーザー名:パスワード`、または `ユーザー名:sha256=<パスワードの SHA-256 の 16 進>`）。失敗は `401` ＋ `WWW-Authenticate: Basic realm="oshiete", charset="UTF-8"`（理由は本文に出さない）。照合は定数時間。失敗が続くと（IP ごとに、10 分で 20 回）`429`。
 - **回答者**（`/s/:id`・`/api/s/:id/*`）：アンケートの**パスワード**（公開のときに、管理者が決める。省略すると、ランダムに作って、**公開の応答に 1 回だけ**出す。`--no-password` で、パスワードなし＝URL を知っていれば入れる）。`GET /s/:id` は、パスワードの入力画面（HTML の簡素なフォーム）を出し、`POST /s/:id/unlock`（フォーム、または `{password}` の JSON）が合っていれば、署名つきクッキー `oshiete_s_<id>`（HttpOnly・Secure・SameSite=Lax・Path=`/`・有効 30 日）を付ける（フォームは `/s/:id` へ `303`。誤りは `401` で、入力画面をもう一度出す）。パスワードなしのアンケートは、`GET /s/:id` がクッキーを付ける。クッキーの中身：`{sid, pid（ランダムな 16 バイトの 16 進＝匿名の回答者 ID）, pv（パスワードの版）, iat}` ＋ HMAC（シークレット `OSHIETE_SESSION_SECRET`）。パスワードを変えると `pv` が上がり、既存のクッキーは無効になる（入り直すとき、以前のクッキーの `pid` は引き継ぐので、自分の回答に戻れる）。**総当たり対策**：`(sid, IP)` ごとに、10 分で 5 回まで（超えたら `429`）。
 - **回答者は、匿名**：サーバーは、`pid` だけを持つ（名前・IP を、回答と結びつけて保存しない）。
 - **CSRF**：`/api/` の `POST`・`PUT`・`DELETE` は、ヘッダー `X-Requested-With: oshiete` を必須にし、`Origin` があれば `Host` と同じオリジンだけを通す。
 - 応答に、`Cache-Control: no-store`（静的な部品を除く）・`X-Content-Type-Options: nosniff`・`Referrer-Policy: same-origin`・CSP（既存の画面と同じ。`connect-src 'self'`）。顧客向けの定義は、`stripForCustomer` で `intent`・`purpose`・`audience`・`notes`・`_` 始まりのキーを除く（サーバー側で）。
+
+### 管理者の認証の方式：Basic か Cloudflare Access（`OSHIETE_AUTH`）
+**管理者の認証だけ**を、2 つから選べる（回答者は、どちらでも、アンケートごとのパスワードのまま。Access は、回答者には使わない）。
+| `OSHIETE_AUTH`（変数。既定 `basic`） | 管理者の確かめ方 |
+| --- | --- |
+| `basic` | 上のとおり（Basic 認証。シークレット `OSHIETE_ADMINS`＝`ユーザー名:パスワード` の行） |
+| `access` | **Cloudflare Access が付ける JWT を、Worker が検証する**（`Cf-Access-Jwt-Assertion` ヘッダー。なければ Cookie `CF_Authorization`）。Basic 認証は、使わない（Basic のダイアログも出さない） |
+- **設定**（`access` のとき）：変数 `OSHIETE_ACCESS_TEAM`（チーム名。例 `myteam`→発行元 `https://myteam.cloudflareaccess.com`。英数字とハイフンだけ・先頭は英数字・63 字まで。小文字にそろえる）・変数 `OSHIETE_ACCESS_AUD`（Access のアプリケーションの AUD タグ）・シークレット `OSHIETE_ADMINS`（1 行 1 つ：**メールアドレス**〔人〕、または `token:<クライアント ID>`〔サービストークン＝CLI 用〕。大文字小文字は区別しない。`#` で始まる行・空白を含む行・`@` のない行・`token:` の後が空の行は、使わない）。**欠けている・読めない設定**（`OSHIETE_AUTH` が `basic`・`access` 以外／チーム名・AUD が空／チーム名の形が違う／`OSHIETE_ADMINS` に使える行が 1 つもない）があると、管理者の経路は、すべて `503`（理由を、本文に 1 行。API の応答は `{ok:false, kind:"auth-unavailable", error}`。管理画面は「管理者の認証が、まだ使える状態ではありません」と出す）。
+- **JWT の検証**（shared の `verifyAccessJwt`。WebCrypto だけ）：`alg` は `RS256` のみ。`kid` に合う公開鍵を `https://<team>.cloudflareaccess.com/cdn-cgi/access/certs`（JWKS）から取る（Worker 内で 1 時間キャッシュ。`kid` が見つからないときだけ、1 分に 1 回まで取り直す。取り直しに失敗したら、最後に取れた鍵を使い続ける）。署名・`iss`（上の発行元と一致）・`aud`（AUD を含む）・`exp`（60 秒の猶予）・`nbf`（あれば）を確かめる。人は `email`、サービストークンは `common_name`（`token:` を前に付けて比べる）を、`OSHIETE_ADMINS` と照合する。人のメールアドレスが `token:` で始まるときは、どの `token:` の行とも合わせない。ヘッダー `Cf-Access-Jwt-Assertion` と Cookie `CF_Authorization` の両方があるときは、ヘッダーを使う。**ヘッダーを、検証せずに信用しない**（`workers.dev` の URL は、Access を通らずに直接開けるため）。結果：JWT がない・検証に失敗＝`401`（`WWW-Authenticate` なし。理由は本文に出さない）／検証は通ったが、`OSHIETE_ADMINS` にいない＝`403`／公開鍵を取れず、キャッシュもない＝`503`（`auth-unavailable`）。
+- **対象の経路**：`/admin`・`/admin.js`・`/admin.css`・`/api/admin/*`。回答者の経路（`/s/:id`・`/api/s/:id/*`）は、Access の外（公開）のまま。Cloudflare の側で、Access のアプリケーションを、**管理者の経路だけ**（`<ホスト>/admin*`・`<ホスト>/api/admin/*`）に作る（ダッシュボードでの設定は、利用者が行う）。
+- **CLI**：`access` では、ブラウザのログインが使えないので、**Access のサービストークン**を使う（`CF-Access-Client-Id`・`CF-Access-Client-Secret` ヘッダー。Access が、Worker に渡す JWT〔`common_name`＝クライアント ID〕を発行する）。環境変数 `OSHIETE_HOST_ACCESS_CLIENT_ID`・`OSHIETE_HOST_ACCESS_CLIENT_SECRET`（保存しない・出力しない。`OSHIETE_HOST_PASSWORD` はいらない）。`.oshiete/host.json` は `{url, auth:"access"}`（`user` は不要）。`OSHIETE_ADMINS` に `token:<クライアント ID>` を入れる。
+- **`GET /api/admin/whoami`**（管理者）：`{auth:"basic"|"access", user}`（`user`＝ユーザー名／メールアドレス／`token:…`）。管理画面のヘッダーに、ログイン中の名前を出し、`access` のときは「Access」の印も出す。
+- **総当たり対策**：Basic だけ（10 分に 20 回）。`access` では、署名の検証が、守りになる。
+- **`host deploy`**：`--auth basic|access`・`--access-team <名前>`・`--access-aud <値>`。方式の決め方：`--auth`、なければ `.oshiete/host.json` の `auth`、なければ `wrangler.jsonc` の `vars` の `OSHIETE_AUTH`、なければ basic。`access` のときは、変数 `OSHIETE_AUTH`・`OSHIETE_ACCESS_TEAM`・`OSHIETE_ACCESS_AUD` を `wrangler.jsonc` の `vars` に、冪等に書く（秘密ではない。コメント・ほかの変数は、そのまま。`vars` がふつうのオブジェクトでないときだけ、JSON を組み直すので、コメントが消えて `warnings` に出る）。チーム名は必須（`vars` にすでにあれば省ける）。**AUD は、省いてよい**：Access のアプリケーションを作ったあとにしかわからず、そのアプリケーションには、デプロイした URL が要るので、2 回に分ける（1 回目は AUD なし＝`warnings` に出て、管理者の経路は `503`。2 回目に `--access-aud` を渡す）。AUD は 16 進の 32〜64 字。basic（既定）は、何も書かない（`--auth basic` を指定したときと、`access` から戻すときだけ、`OSHIETE_AUTH=basic` を書く）。`--access-team`・`--access-aud` は、basic では使えない。シークレット `OSHIETE_ADMINS` は、`access` では、メールアドレス・`token:<クライアント ID>` の行（`ユーザー名:パスワード` の行は、断る）。**認証の方式を切り替えるときは、管理者の一覧の形が変わるので、渡し直す**。`access` の `deploy` の出力の `next` に、Access のアプリケーション（管理者の経路だけ）の作り方と、サービストークンの作り方を、短く出す（ダッシュボードの表記は、変わることがある）。`host init` の `next` は、`deploy --auth access` を案内する。
+- **書き込みの検査**：`Origin`・`X-Requested-With` による CSRF の検査（上）は、`access` でも、管理者の書き込みに、そのまま効く。
+- **手元の試し**：`host dev` は、`OSHIETE_AUTH`・`OSHIETE_ACCESS_TEAM`・`OSHIETE_ACCESS_AUD`・`OSHIETE_ADMINS` を受ける。公開鍵は、`OSHIETE_ACCESS_JWKS_FILE`（手元で作った JWKS のファイル）があれば、Cloudflare の代わりにそれを使う（**試す・デモ用。Worker は、使わない**）。
 
 ### `HostRepository`（ポート。shared）
 ```ts
@@ -315,7 +331,7 @@ interface StoredResponse {
 D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`responses`（`PRIMARY KEY (survey_id, pid)`。`sheet` は JSON 文字列）・`attempts(key TEXT, at_ms INTEGER)`。
 
 ### 経路
-| メソッド・パス | 権限 | 内容 |
+| メソッド・パス | 権限（管理者＝`OSHIETE_AUTH` の方式で入った人） | 内容 |
 | --- | --- | --- |
 | `GET /` | 公開 | 説明の 1 行だけの、簡素な HTML（一覧は出さない。アンケートの存在を、知らせない） |
 | `GET /s/:id` | パスワード | 入っていれば、単体 HTML（`#oshiete-live` に `{"session":id,"api":"/api/s/<id>","mode":"host","share":"distribute"\|"collaborate","deadline":<ISO\|null>}`。`stripForCustomer` 済みの定義）。入っていなければ、入力画面。なければ（閲覧禁止を含む）`404`（パスワードの有無を、区別しない）。`share` の値が違っても、同じ HTML を返す（画面が、`share` で、使う API を選ぶ） |
@@ -323,18 +339,19 @@ D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`res
 | `GET /api/s/:id/state` | パスワード | `{survey, hash, state: {answers, respondent, startedAt, updatedAt, finished} \| null, meta: {closed, closeMessage, mode:"host", share, deadline, submitted, submittedAt}}` |
 | `PUT /api/s/:id/state` | パスワード | 自動保存。body は AI モードと同じ `{answers, respondent, startedAt, finished}`。締め切り後は `409 closed`。→ `{ok, updatedAt}` |
 | `POST /api/s/:id/submit` | パスワード | 提出（body は PUT と同じ）。必須が足りなくても受け付け、`buildAnswersDoc` の状態を、そのまま記録する。何度でも（締め切りまで）上書きできる。→ `{ok, submittedAt}` |
-| `GET /admin`・`/admin.js`・`/admin.css` | Basic | 管理画面（静的な `admin.html`・`admin.js`・`admin.css`） |
-| `GET /api/admin/surveys` | Basic | `[{id, title, share, status, effectiveStatus, expired, deadline, hash, hasPassword, createdAt, updatedAt, respondents: {total, submitted, partial}}]` |
-| `PUT /api/admin/surveys/:id` | Basic | 公開・更新。body `{survey: <定義の JSON（intent を含む。画像は埋め込み済み）>, share, password?, noPassword?, deadline?}`。回答のある survey の定義が変わる（hash が違う）ときは `409`（`?force=1` で上書き）。`share` は、作ったあと変えられない（違えば `409`）。定義の `id` は、URL の `:id` と同じ。→ `{ok, url, hash, created, status, effectiveStatus, deadline, password?}`（`password` は、ランダムに作ったときだけ） |
-| `POST /api/admin/surveys/:id/password` | Basic | body `{password?, noPassword?}`。変える（`passwordVersion` を上げる）。→ `{ok, password?}` |
-| `POST /api/admin/surveys/:id/close`・`/hide`・`/open` | Basic | 公開の状態を変える（下の「公開の状態」）。`close` の body `{message?}`（参照だけの状態にする。回答者に出す一言）。`hide`＝閲覧禁止。`open` の body `{deadline?}`（公開に戻す。`deadline` を変えられる。`null` で期限なし）。→ `{ok, status, effectiveStatus, deadline}` |
-| `DELETE /api/admin/surveys/:id` | Basic | `?confirm=<id>` が必須。回答も消える |
-| `GET /api/admin/surveys/:id/responses` | Basic | `{survey, hash, share, responses: [{rid, status:"submitted"\|"partial", updatedAt, submittedAt, doc: AnswersDoc}]}`（`rid`＝`pid` の先頭 8 文字。`doc` は `buildAnswersDoc` の結果） |
-| `GET /api/admin/surveys/:id/aggregate` | Basic | `{respondents: {total, submitted, partial}, questions: [Aggregate]}`（`aggregate` の結果。下） |
-| `GET /api/admin/surveys/:id/table.csv` | Basic | 全員分の表（CSV。1 行が 1 人） |
-| `GET /api/admin/surveys/:id/definition` | Basic | 公開済みの定義（`intent` つき）。`application/json`・`Content-Disposition: attachment; filename="<id>.survey.json"`・`Cache-Control: no-store`。`hidden` でも出せる |
-| `GET /api/admin/surveys/:id/html` | Basic | オフライン用の単体 HTML（`oshiete build` と同じ。`intent` などは含まない）。`text/html`・`attachment; filename="<id>.html"`・`no-store`。使う定義にだけ、`mermaid.min.js`（静的アセット）を同梱する。`hidden` でも出せる |
-| `DELETE /api/admin/surveys/:id/responses/:rid` | Basic | その回答を消す |
+| `GET /admin`・`/admin.js`・`/admin.css` | 管理者 | 管理画面（静的な `admin.html`・`admin.js`・`admin.css`） |
+| `GET /api/admin/surveys` | 管理者 | `[{id, title, share, status, effectiveStatus, expired, deadline, hash, hasPassword, createdAt, updatedAt, respondents: {total, submitted, partial}}]` |
+| `PUT /api/admin/surveys/:id` | 管理者 | 公開・更新。body `{survey: <定義の JSON（intent を含む。画像は埋め込み済み）>, share, password?, noPassword?, deadline?}`。回答のある survey の定義が変わる（hash が違う）ときは `409`（`?force=1` で上書き）。`share` は、作ったあと変えられない（違えば `409`）。定義の `id` は、URL の `:id` と同じ。→ `{ok, url, hash, created, status, effectiveStatus, deadline, password?}`（`password` は、ランダムに作ったときだけ） |
+| `POST /api/admin/surveys/:id/password` | 管理者 | body `{password?, noPassword?}`。変える（`passwordVersion` を上げる）。→ `{ok, password?}` |
+| `POST /api/admin/surveys/:id/close`・`/hide`・`/open` | 管理者 | 公開の状態を変える（下の「公開の状態」）。`close` の body `{message?}`（参照だけの状態にする。回答者に出す一言）。`hide`＝閲覧禁止。`open` の body `{deadline?}`（公開に戻す。`deadline` を変えられる。`null` で期限なし）。→ `{ok, status, effectiveStatus, deadline}` |
+| `DELETE /api/admin/surveys/:id` | 管理者 | `?confirm=<id>` が必須。回答も消える |
+| `GET /api/admin/surveys/:id/responses` | 管理者 | `{survey, hash, share, responses: [{rid, status:"submitted"\|"partial", updatedAt, submittedAt, doc: AnswersDoc}]}`（`rid`＝`pid` の先頭 8 文字。`doc` は `buildAnswersDoc` の結果） |
+| `GET /api/admin/surveys/:id/aggregate` | 管理者 | `{respondents: {total, submitted, partial}, questions: [Aggregate]}`（`aggregate` の結果。下） |
+| `GET /api/admin/surveys/:id/table.csv` | 管理者 | 全員分の表（CSV。1 行が 1 人） |
+| `GET /api/admin/surveys/:id/definition` | 管理者 | 公開済みの定義（`intent` つき）。`application/json`・`Content-Disposition: attachment; filename="<id>.survey.json"`・`Cache-Control: no-store`。`hidden` でも出せる |
+| `GET /api/admin/surveys/:id/html` | 管理者 | オフライン用の単体 HTML（`oshiete build` と同じ。`intent` などは含まない）。`text/html`・`attachment; filename="<id>.html"`・`no-store`。使う定義にだけ、`mermaid.min.js`（静的アセット）を同梱する。`hidden` でも出せる |
+| `DELETE /api/admin/surveys/:id/responses/:rid` | 管理者 | その回答を消す |
+| `GET /api/admin/whoami` | 管理者 | `{auth:"basic"\|"access", user}`（`user`＝ユーザー名／メールアドレス／`token:<クライアント ID>`） |
 | `GET /vendor/mermaid.min.js`・`GET /assets/*` | 公開（中身は秘密でない） | 静的アセット |
 
 ### 公開の状態（管理者が、いつでも切り替えられる）
@@ -359,15 +376,15 @@ D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`res
 ### 管理画面（`/admin`）
 静的な `admin.html`＋`admin.js`（フレームワークなし。`app/src/host-admin/`。日本語・キーボードで操作できる）。**アンケートの一覧**（`effectiveStatus`：公開中・参照のみ・期限切れ・閲覧禁止。人数・締め切り）・**公開**（定義の JSON のファイルを選ぶ。モード・パスワード・締め切り）・**状態の切り替え**（公開中／公開停止＝参照のみ［一言つき］／閲覧禁止。期限の変更）・**パスワードの変更**・**集計**（質問ごとの棒グラフ・平均・自由記述の一覧）・**回答の一覧と削除**・**CSV のダウンロード**。パスワードを出すのは、作った直後の 1 回だけ（コピーのボタン）。
 
-**書き出し**：「設定」タブの「書き出し」カードと、一覧の「…」メニューに、「定義（JSON）をダウンロード」「HTML（オフライン用）をダウンロード」（上の `definition`・`html` を呼ぶ。Basic 認証つき）。
+**書き出し**：「設定」タブの「書き出し」カードと、一覧の「…」メニューに、「定義（JSON）をダウンロード」「HTML（オフライン用）をダウンロード」（上の `definition`・`html` を呼ぶ。管理者の認証つき）。
 
 ### CLI（ホスト型）
-設定：`<root>/.oshiete/host.json`（`{url, user}`。コミットしない）。**管理者のパスワードは、環境変数 `OSHIETE_HOST_PASSWORD`**（保存しない）。`--url`・`--user` で上書きできる。
+設定：`<root>/.oshiete/host.json`（`{url, user, auth}`。コミットしない。`auth` がない古いファイルは、`basic` として動く。`access` では `user` は使わない）。**`basic`：管理者のパスワードは、環境変数 `OSHIETE_HOST_PASSWORD`**（保存しない）。**`access`：Access のサービストークンを、環境変数 `OSHIETE_HOST_ACCESS_CLIENT_ID`・`OSHIETE_HOST_ACCESS_CLIENT_SECRET` で渡す**（保存しない・出力しない。Basic のヘッダーは付けない）。`--url`・`--user`・`--auth` で上書きできる（`auth` の既定は、`host.json` の `auth`、なければ `basic`）。
 | コマンド | 内容 |
 | --- | --- |
 | `oshiete host init [--dir oshiete-host] [--name <worker 名>] [--force]` | `<root>/oshiete-host/` を作る（上の構成）。次の手順を出す。すでにあるときは断る。`--force` は、`worker.js`・`schema.sql`・`public/` を新しい版にする（`wrangler.jsonc`・`.gitignore` は、残す。ただし、残した `wrangler.jsonc` に `ROOM` の設定が足りなければ、足す。下の「既存のデプロイを更新する」） |
-| `oshiete host deploy [--dir …] [--admins-file <path>] [--dry-run]` | `wrangler.jsonc` に `ROOM` の設定が足りなければ足す（下の「既存のデプロイを更新する」）→ `npx --yes wrangler` で、D1 の作成（`database_id` が空のときだけ。`wrangler.jsonc` に書く）→ `schema.sql` の適用 → シークレットの設定（`OSHIETE_ADMINS`＝`--admins-file` か環境変数 `OSHIETE_ADMINS`。設定済みなら省ける。`OSHIETE_SESSION_SECRET`＝なければ、ランダムに作る）→ `wrangler deploy`。URL を `.oshiete/host.json` に保存。`--dry-run` は、実行するコマンドだけを出す（秘密は伏せる。`wrangler.jsonc` の補完は「足す予定です」と出すだけで、書かない）。wrangler は同梱しない |
-| `oshiete host dev [--port N]` | Node で、同じアプリをローカルで動かす（保存はファイル `.oshiete/host-dev/`。管理者は環境変数 `OSHIETE_ADMINS`）。試す・テストする用 |
+| `oshiete host deploy [--dir …] [--auth basic\|access] [--access-team <名前>] [--access-aud <値>] [--admins-file <path>] [--dry-run]` | `wrangler.jsonc` に `ROOM` の設定が足りなければ足す（下の「既存のデプロイを更新する」）。認証の変数を `vars` に書く（上の「管理者の認証の方式」）→ `npx --yes wrangler` で、D1 の作成（`database_id` が空のときだけ。`wrangler.jsonc` に書く）→ `schema.sql` の適用 → シークレットの設定（`OSHIETE_ADMINS`＝`--admins-file` か環境変数 `OSHIETE_ADMINS`。設定済みなら省ける。ただし、認証の方式を切り替えたときは、渡し直す。`OSHIETE_SESSION_SECRET`＝なければ、ランダムに作る）→ `wrangler deploy`。URL を `.oshiete/host.json` に保存（`auth` も、`access` のとき・指定したとき・すでにあるときだけ書く）。`--dry-run` は、実行するコマンドだけを出す（秘密は伏せる。`wrangler.jsonc` の補完・`vars` の更新は「足す予定です」「書く予定です」と出すだけで、書かない）。wrangler は同梱しない |
+| `oshiete host dev [--port N]` | Node で、同じアプリをローカルで動かす（保存はファイル `.oshiete/host-dev/`。管理者は環境変数 `OSHIETE_ADMINS`。方式は環境変数 `OSHIETE_AUTH`・`OSHIETE_ACCESS_TEAM`・`OSHIETE_ACCESS_AUD`。`OSHIETE_ACCESS_JWKS_FILE`＝手元で作った公開鍵の JWKS ファイル：**`host dev` の試し・デモ用で、Worker は使わない**）。試す・テストする用 |
 | `oshiete host publish <survey.json> --share distribute\|collaborate [--password … \| --no-password] [--deadline <ISO>] [--force]` | 定義を検査し（`check` と同じ）、画像を埋め込んで、管理者 API に送る。回答用の URL と、パスワード（作ったとき）を出す |
 | `oshiete host status [<id>]` | 一覧、または 1 つの人数・状態 |
 | `oshiete host pull <id> [--out <dir>] [--csv <file>]` | 回答を `<out>/<rid>.md`（回答ファイル）で書き出す（**そのまま `oshiete collect <out>` に渡せる**）。`--csv` で、全員分の表も書く。出力は JSON（人数・ファイル） |

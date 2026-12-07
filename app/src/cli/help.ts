@@ -47,7 +47,23 @@ const INIT_FORCE_OPT: Opt = {
 };
 const ADMINS_FILE_OPT: Opt = {
   flag: '--admins-file <path>',
-  text: '管理者の一覧（1 行に 1 人：ユーザー名:パスワード、または ユーザー名:sha256=<16 進>）。省くと、環境変数 OSHIETE_ADMINS',
+  text: '管理者の一覧。basic：1 行に 1 人（ユーザー名:パスワード、または ユーザー名:sha256=<16 進>）。access：1 行に 1 つ（メールアドレス、または token:<クライアント ID>）。省くと、環境変数 OSHIETE_ADMINS',
+};
+const DEPLOY_AUTH_OPT: Opt = {
+  flag: '--auth <basic|access>',
+  text: '管理者の認証の方式（既定: basic。.oshiete/host.json の auth があれば、それ）。access＝Cloudflare Access（管理者だけ。回答者は、パスワードのまま）。方式を切り替えるときは、管理者の一覧も渡し直す',
+};
+const ACCESS_TEAM_OPT: Opt = {
+  flag: '--access-team <名前>',
+  text: 'access のとき：Zero Trust のチーム名（例: myteam。myteam.cloudflareaccess.com の、ドメインではない）。wrangler.jsonc の vars に、すでにあれば省ける',
+};
+const ACCESS_AUD_OPT: Opt = {
+  flag: '--access-aud <値>',
+  text: 'access のとき：Access のアプリケーションの AUD タグ（16 進の 32〜64 文字）。アプリケーションを作ったあとに、わかる。省くと、管理者の経路は、AUD を渡すまで 503',
+};
+const CONN_AUTH_OPT: Opt = {
+  flag: '--auth <basic|access>',
+  text: '管理者の認証の方式（既定: .oshiete/host.json の auth、なければ basic）。access のときは、環境変数 OSHIETE_HOST_ACCESS_CLIENT_ID・OSHIETE_HOST_ACCESS_CLIENT_SECRET（Access のサービストークン。保存しない）',
 };
 const DRY_RUN_OPT: Opt = { flag: '--dry-run', text: '実行するコマンドだけを出す（秘密は、伏せる。何も実行しない）' };
 const PORT_OPT: Opt = { flag: '--port <N>', text: '待ち受けるポート（既定: 8787）' };
@@ -57,7 +73,7 @@ const URL_OPT: Opt = {
 };
 const USER_OPT: Opt = {
   flag: '--user <名前>',
-  text: '管理者のユーザー名（既定: .oshiete/host.json の user）。パスワードは、環境変数 OSHIETE_HOST_PASSWORD（保存しない）',
+  text: 'basic のときの、管理者のユーザー名（既定: .oshiete/host.json の user）。パスワードは、環境変数 OSHIETE_HOST_PASSWORD（保存しない）。access では、使わない',
 };
 const SHARE_OPT: Opt = {
   flag: '--share <distribute|collaborate>',
@@ -165,21 +181,31 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
   deploy: {
     synopsis: 'host deploy',
     summary: 'wrangler で、D1 の作成 → スキーマ → シークレット → デプロイ',
-    usage: 'host deploy [--dir oshiete-host] [--admins-file <path>] [--dry-run]',
+    usage:
+      'host deploy [--dir oshiete-host] [--auth basic|access] [--access-team <名前>] [--access-aud <値>] [--admins-file <path>] [--dry-run]',
     detail: [
       '順に実行する（npx --yes wrangler。Cloudflare に、ログイン済みであること：npx wrangler login、または CLOUDFLARE_API_TOKEN）: d1 create（database_id を wrangler.jsonc に書く。済みなら省く）→ d1 execute --remote（schema.sql）→ secret put OSHIETE_ADMINS → secret put OSHIETE_SESSION_SECRET（初回だけ。ランダムに作る）→ deploy。',
       'シークレットの値は、標準入力で渡す（引数・出力に出さない）。管理者の一覧は、--admins-file か、環境変数 OSHIETE_ADMINS。設定済みなら、再デプロイでは、省ける。',
-      'デプロイした URL は、.oshiete/host.json に保存する。--dry-run は、実行するコマンドだけを出す。',
+      'デプロイした URL・認証の方式（auth）は、.oshiete/host.json に保存する。--dry-run は、実行するコマンドと、wrangler.jsonc に書く予定の変数だけを出す（何も、書かない・実行しない）。',
+      '--auth access：管理者を、Cloudflare Access で守る（回答者は、アンケートごとのパスワードのまま）。wrangler.jsonc の vars に、OSHIETE_AUTH・OSHIETE_ACCESS_TEAM・OSHIETE_ACCESS_AUD を書く（秘密ではない。コメント・ほかの変数は、そのまま）。シークレット OSHIETE_ADMINS は、メールアドレスと token:<クライアント ID> の行。OSHIETE_HOST_PASSWORD は、いらない。出力の next に、Access のアプリケーション（/admin* と /api/admin/* だけ）の作り方を出す（ダッシュボードの表記は、変わることがある）。',
+      '--auth basic（既定）：Basic 認証。access から戻すときは、--auth basic と、管理者の一覧（ユーザー名:パスワード）を渡す。',
     ],
-    options: [DIR_OPT, ADMINS_FILE_OPT, DRY_RUN_OPT, ROOT_OPT],
+    options: [DIR_OPT, DEPLOY_AUTH_OPT, ACCESS_TEAM_OPT, ACCESS_AUD_OPT, ADMINS_FILE_OPT, DRY_RUN_OPT, ROOT_OPT],
     output: [
-      '{"ok", "dir", "url", "databaseId", "done": [済んだ手順], "warnings": []}   --dry-run は {"ok", "dryRun": true, "commands": []}',
+      '{"ok", "dir", "url", "auth", "databaseId", "done": [済んだ手順], "notes": [], "warnings": [], "next"?: [access の設定の手順]}   --dry-run は {"ok", "dryRun": true, "auth", "commands": [], "notes": []}',
       FAIL,
     ],
     examples: [
       {
         note: '確かめてから、デプロイ',
         cmd: ['oshiete host deploy --admins-file admins.txt --dry-run', 'oshiete host deploy --admins-file admins.txt'],
+      },
+      {
+        note: '管理者を Cloudflare Access で守る',
+        cmd: [
+          'oshiete host deploy --auth access --access-team myteam --admins-file admins.txt',
+          'oshiete host deploy --auth access --access-team myteam --access-aud <AUD タグ> --admins-file admins.txt',
+        ],
       },
     ],
     see: 'host init',
@@ -191,10 +217,11 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
     detail: [
       '127.0.0.1 で、ホスト型のアプリを動かす（保存は、.oshiete/host-dev/ のファイル）。Cloudflare は、使わない。Ctrl-C で、止まる。',
       '管理者は、環境変数 OSHIETE_ADMINS（1 行に 1 人：ユーザー名:パスワード）。公開は、--url <出た URL> を付けた host publish で、試せる。',
+      'Cloudflare Access の動きを試すとき：環境変数 OSHIETE_AUTH=access・OSHIETE_ACCESS_TEAM・OSHIETE_ACCESS_AUD・OSHIETE_ACCESS_JWKS_FILE（手元で作った公開鍵の JWKS のファイル。ネットワークの代わり）を、そのまま渡す。OSHIETE_ADMINS は、メールアドレス・token:<クライアント ID>。JWT は、ヘッダー Cf-Access-Jwt-Assertion か Cookie CF_Authorization で送る。',
     ],
     options: [PORT_OPT, ROOT_OPT],
     output: [
-      '起動したら、1 行の JSON：{"ok", "url", "adminUrl", "user", "note", "next"}。止まるまで、動き続ける',
+      '起動したら、1 行の JSON：{"ok", "url", "adminUrl", "auth", "user"?, "note", "next"?}（user・next は basic のとき）。止まるまで、動き続ける',
       FAIL,
     ],
     examples: [{ note: '手元で試す', cmd: ['OSHIETE_ADMINS=admin:secret oshiete host dev --port 8787'] }],
@@ -210,7 +237,17 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
       'パスワードを省くと、ランダムに作り、この出力に 1 回だけ出す（--no-password で、パスワードなし）。回答者に、URL とパスワードを伝える。',
       '回答のあるアンケートの定義が変わると、409 で断る（--force で上書き）。share は、作ったあと変えられない。',
     ],
-    options: [SHARE_OPT, PASSWORD_OPT, NO_PASSWORD_OPT, DEADLINE_OPT, PUBLISH_FORCE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [
+      SHARE_OPT,
+      PASSWORD_OPT,
+      NO_PASSWORD_OPT,
+      DEADLINE_OPT,
+      PUBLISH_FORCE_OPT,
+      URL_OPT,
+      USER_OPT,
+      CONN_AUTH_OPT,
+      ROOT_OPT,
+    ],
     output: [
       '{"ok", "id", "share", "created", "url", "hash", "password"?, "questions", "images", "warnings": []}',
       FAIL,
@@ -226,11 +263,11 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
   status: {
     synopsis: 'host status [<id>]',
     summary: 'アンケートの一覧（状態・回答の人数）',
-    usage: 'host status [<id>] [--url <URL>] [--user <名前>]',
+    usage: 'host status [<id>] [--url <URL>] [--user <名前>] [--auth basic|access]',
     detail: [
       '状態：公開中・参照のみ・期限切れ・閲覧禁止（state）。effectiveStatus は、期限を含めた、回答者から見た状態。respondents は、人数（提出済み・途中）。',
     ],
-    options: [URL_OPT, USER_OPT, ROOT_OPT],
+    options: [URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: [
       '{"ok", "surveys": [{id, title, share, status, effectiveStatus, state, expired, deadline, hasPassword, respondents, url, …}]}',
       FAIL,
@@ -248,7 +285,7 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
       '回答者ごとに、<out>/<rid>.md（回答ファイル）を書く。そのまま oshiete collect <out> に渡せる。--csv で、全員分の表（1 行が 1 人）も書く。',
       '以前に書いたファイルは、消さない（回答が削除されたときは、手で消す）。',
     ],
-    options: [PULL_OUT_OPT, PULL_CSV_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [PULL_OUT_OPT, PULL_CSV_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "out", "count", "submitted", "partial", "files": [], "csv"?}', FAIL],
     examples: [
       {
@@ -270,7 +307,7 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
       '--html は、単体 HTML（oshiete build と同じ。顧客に、そのまま渡せる。intent などは、入っていない。mermaid は、使う定義だけ）。',
       '閲覧禁止（hidden）のアンケートも、管理者には書き出せる。出力先のファイルが、既にあるときは、--force がなければ、上書きしない。',
     ],
-    options: [HTML_OPT, EXPORT_OUT_OPT, EXPORT_FORCE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [HTML_OPT, EXPORT_OUT_OPT, EXPORT_FORCE_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "out", "kind": "definition"|"html", "includesIntent", "questions", "bytes"}', FAIL],
     examples: [
       { note: '定義（intent つき）を、手元へ', cmd: ['oshiete host export hearing -o hearing.survey.json'] },
@@ -285,7 +322,7 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
     detail: [
       '回答者は、パスワードで入り、アンケートと自分の回答を、読み取り専用で見られる（書き出しも可）。回答・提出は、できなくなる。回答は残る。',
     ],
-    options: [MESSAGE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [MESSAGE_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "status", "effectiveStatus", "state", "deadline"}', FAIL],
     examples: [{ note: '締め切る', cmd: ['oshiete host close hearing --message "ご協力、ありがとうございました"'] }],
     see: 'host open・host hide',
@@ -297,7 +334,7 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
     detail: [
       '回答者からは、存在しないアンケートと同じ（404。パスワードの画面も出ない）。管理者は、集計・回答・CSV を、これまでどおり見られる。',
     ],
-    options: [URL_OPT, USER_OPT, ROOT_OPT],
+    options: [URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "status", "effectiveStatus", "state", "deadline"}', FAIL],
     examples: [{ note: '隠す', cmd: ['oshiete host hide hearing'] }],
     see: 'host open',
@@ -309,7 +346,7 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
     detail: [
       '参照のみ・閲覧禁止から、公開中に戻す。--deadline で、締め切りを変える（none で、期限なし。省くと、変えない）。期限が過ぎたままだと、参照のみのまま。',
     ],
-    options: [OPEN_DEADLINE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [OPEN_DEADLINE_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "status", "effectiveStatus", "state", "deadline"}', FAIL],
     examples: [{ note: '再開して、期限をなくす', cmd: ['oshiete host open hearing --deadline none'] }],
   },
@@ -320,7 +357,7 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
     detail: [
       'パスワードを変えると、以前のパスワードで入った回答者は、入り直しになる。どちらも省くと、ランダムに作って、この出力に 1 回だけ出す。',
     ],
-    options: [PASSWORD_OPT, NO_PASSWORD_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [PASSWORD_OPT, NO_PASSWORD_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "noPassword", "password"?, "note"}', FAIL],
     examples: [{ note: '作り直す', cmd: ['oshiete host password hearing'] }],
   },
@@ -620,14 +657,14 @@ const DOCS: Record<CommandName, Omit<CommandDoc, 'name'>> = {
     summary: 'ホスト型：Cloudflare に 1 回デプロイして、大勢が、オンラインで答える',
     usage: `host <${HOST_SUBS.join('|')}> …`,
     detail: [
-      'プロジェクトごとに、Cloudflare Workers（D1 に保存）を 1 回デプロイし、アンケートを足していく。回答者は、アンケートごとのパスワードで入り、匿名で答える。管理者は、/admin（Basic 認証）で、集計・回答・状態を見る。',
+      'プロジェクトごとに、Cloudflare Workers（D1 に保存）を 1 回デプロイし、アンケートを足していく。回答者は、アンケートごとのパスワードで入り、匿名で答える。管理者は、/admin（Basic 認証、または Cloudflare Access）で、集計・回答・状態を見る。',
       '自分の Cloudflare アカウントに、デプロイしたときだけ、回答が、その Worker に送られる（第三者には、送らない）。wrangler は、同梱しない（npx --yes wrangler で呼ぶ）。',
-      '接続先：.oshiete/host.json（{url, user}。コミットされない）。管理者のパスワードは、環境変数 OSHIETE_HOST_PASSWORD（保存しない）。--url・--user で上書きできる。',
+      '接続先：.oshiete/host.json（{url, user, auth}。コミットされない）。basic：管理者のパスワードは、環境変数 OSHIETE_HOST_PASSWORD（保存しない）。access（Cloudflare Access）：Access のサービストークンを、環境変数 OSHIETE_HOST_ACCESS_CLIENT_ID・OSHIETE_HOST_ACCESS_CLIENT_SECRET に入れる（保存しない。user は、いらない）。--url・--user・--auth で上書きできる。',
       '',
       'サブコマンド（詳しくは oshiete host <サブコマンド> --help）:',
       ...HOST_SUBS.map((n) => `  ${HOST_DOCS[n].usage}  — ${HOST_DOCS[n].summary}`),
     ],
-    options: [URL_OPT, USER_OPT, ROOT_OPT],
+    options: [URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['サブコマンドごとの JSON 1 つ。', FAIL],
     examples: [
       {

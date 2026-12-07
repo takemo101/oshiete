@@ -5,9 +5,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { getRequestListener } from '@hono/node-server';
+import { createAccessKeys, parseJwks } from '../host/access-keys';
 import { createHostApp } from '../host/app';
 import type { HostAssets } from '../host/deps';
-import { InMemoryRoomPort, webRandom } from '../shared';
+import { type AccessKeys, AccessKeysUnavailable, adminAuthSetting, InMemoryRoomPort, webRandom } from '../shared';
 import { errnoOf, readJsonFile, writeFileAtomic } from './files';
 import { FileHostRepository } from './host-file-repository';
 
@@ -20,6 +21,16 @@ export interface HostDevOptions {
   readonly admins: string;
   /** クッキーの署名の鍵。なければ、`<dir>/session-secret` に作って使う（再起動しても、クッキーが有効） */
   readonly sessionSecret?: string;
+  /** 管理者の認証の方式（`OSHIETE_AUTH`）。未指定は basic。access では、`admins` は、メールアドレス・`token:<クライアント ID>` の行 */
+  readonly auth?: string;
+  /** `OSHIETE_ACCESS_TEAM`・`OSHIETE_ACCESS_AUD`（access のとき。欠ければ、管理者の経路は 503） */
+  readonly accessTeam?: string;
+  readonly accessAud?: string;
+  /**
+   * `OSHIETE_ACCESS_JWKS_FILE`：公開鍵（JWKS）の JSON ファイル。**テスト・デモ用**で、あれば、Cloudflare から取らずに、これを使う
+   * （Worker は、この経路を持たない。本物の Access の鍵は、ネットワークからだけ取る）。
+   */
+  readonly accessJwksFile?: string;
   /** app.html・admin.html・admin.js・mermaid.min.js の置き場 */
   readonly publicDir: string;
 }
@@ -56,6 +67,24 @@ function sessionSecretOf(opts: HostDevOptions): string {
   return created;
 }
 
+/** JWKS のファイル（テスト・デモ用）。読むたびに、ファイルから（鍵を差し替えて試せる） */
+function fileAccessKeys(file: string): AccessKeys {
+  return {
+    async jwks() {
+      let json: unknown;
+      try {
+        json = readJsonFile(file);
+      } catch (e) {
+        throw new AccessKeysUnavailable(`OSHIETE_ACCESS_JWKS_FILE を読めません: ${path.basename(file)}`, { cause: e });
+      }
+      const keys = parseJwks(json);
+      if (keys === undefined)
+        throw new AccessKeysUnavailable(`OSHIETE_ACCESS_JWKS_FILE の形式が正しくありません: ${path.basename(file)}`);
+      return keys;
+    },
+  };
+}
+
 /** 接続元（Node の ソケット）。Workers の `cf-connecting-ip` に当たる */
 function remoteAddressOf(env: unknown): string {
   if (typeof env === 'object' && env !== null && 'incoming' in env) {
@@ -77,6 +106,11 @@ export async function startHostDev(opts: HostDevOptions): Promise<RunningHostDev
     random: webRandom,
     assets: fileAssets(opts.publicDir),
     secrets: { admins: opts.admins, sessionSecret: sessionSecretOf(opts) },
+    adminAuth: adminAuthSetting({ auth: opts.auth, team: opts.accessTeam, aud: opts.accessAud, admins: opts.admins }),
+    accessKeys:
+      opts.accessJwksFile === undefined
+        ? createAccessKeys({ nowMs: () => Date.now() })
+        : fileAccessKeys(opts.accessJwksFile),
     clientIp: (_req, env) => remoteAddressOf(env),
   });
   const server = http.createServer(getRequestListener((req, env) => app.fetch(req, env)));

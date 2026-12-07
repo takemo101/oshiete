@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startHostDev } from '../../src/server/host-dev';
+import { AUD, newTestKey, personClaims, signJwt, TEAM, tokenClaims } from '../support/access-jwt';
 import { demoSurvey, someAnswers, stateBody } from '../support/demo-survey';
 import { jsonScript, makePublicDir } from '../support/public-dir';
 import { SseReader } from '../support/sse';
@@ -252,5 +253,105 @@ describe('startHostDev（実際の HTTP）', () => {
       '共同で書いた',
     );
     // SSE をつないだまま、afterEach の close() が、止まらずに終わる
+  });
+});
+
+describe('startHostDev：OSHIETE_AUTH=access（実際の HTTP・JWKS のファイル）', () => {
+  it('ファイルの公開鍵で JWT を検証する。名簿・署名・Cookie・回答者の経路・設定の誤りが、実際の HTTP で動く', async () => {
+    const w = workspace();
+    const key = await newTestKey('dev-k1');
+    const rogue = await newTestKey('dev-k1');
+    const jwksFile = path.join(w.dir, '..', 'jwks.json');
+    fs.writeFileSync(jwksFile, JSON.stringify({ keys: [key.publicJwk] }));
+    // 時計は、本物（Date.now）。JWT の日時も、いまを基準にする
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const server = await startHostDev({
+      port: 0,
+      dir: w.dir,
+      admins: 'alice@example.com\ntoken:cli.access',
+      publicDir: w.publicDir,
+      auth: 'access',
+      accessTeam: TEAM,
+      accessAud: AUD,
+      accessJwksFile: jwksFile,
+    });
+    closers.push(server.close);
+
+    const alice = await signJwt(key, personClaims('alice@example.com', {}, nowSeconds));
+    const get = (p: string, init: RequestInit = {}) => fetch(server.url + p, init);
+
+    // JWT なし・偽造・名簿にいない人・Basic
+    expect((await get('/admin')).status).toBe(401);
+    expect((await get('/api/admin/surveys', { headers: { authorization: AUTH } })).status).toBe(401);
+    const forged = await signJwt(rogue, personClaims('alice@example.com', {}, nowSeconds));
+    expect((await get('/api/admin/surveys', { headers: { 'cf-access-jwt-assertion': forged } })).status).toBe(401);
+    const mallory = await signJwt(key, personClaims('mallory@example.com', {}, nowSeconds));
+    expect((await get('/api/admin/surveys', { headers: { 'cf-access-jwt-assertion': mallory } })).status).toBe(403);
+
+    // 正しい JWT：ヘッダー・Cookie
+    expect((await get('/admin', { headers: { 'cf-access-jwt-assertion': alice } })).status).toBe(200);
+    const who = await get('/api/admin/whoami', { headers: { cookie: `CF_Authorization=${alice}` } });
+    expect(await who.json()).toEqual({ auth: 'access', user: 'alice@example.com' });
+    const cli = await signJwt(key, tokenClaims('cli.access', {}, nowSeconds));
+    expect(await (await get('/api/admin/whoami', { headers: { 'cf-access-jwt-assertion': cli } })).json()).toEqual({
+      auth: 'access',
+      user: 'token:cli.access',
+    });
+
+    // 公開 → 回答者は、Access なしで、パスワードだけで入る
+    const survey = { ...demoSurvey(), id: 'ops' };
+    const pub = await api(server.url, '/api/admin/surveys/ops', {
+      method: 'PUT',
+      headers: { 'cf-access-jwt-assertion': alice },
+      body: JSON.stringify({ survey, share: 'distribute' }),
+    });
+    expect(pub.status).toBe(200);
+    const { password } = (await pub.json()) as { password: string };
+    expect(await (await get('/s/ops')).text()).toContain('type="password"');
+    const unlock = await api(server.url, '/s/ops/unlock', { method: 'POST', body: JSON.stringify({ password }) });
+    expect(unlock.status).toBe(200);
+
+    // 鍵の入れ替え：ファイルを書き換えると、次の要求から、新しい鍵で検証する
+    const next = await newTestKey('dev-k2');
+    const rotated = await signJwt(next, personClaims('alice@example.com', {}, nowSeconds));
+    expect((await get('/api/admin/surveys', { headers: { 'cf-access-jwt-assertion': rotated } })).status).toBe(401);
+    fs.writeFileSync(jwksFile, JSON.stringify({ keys: [key.publicJwk, next.publicJwk] }));
+    expect((await get('/api/admin/surveys', { headers: { 'cf-access-jwt-assertion': rotated } })).status).toBe(200);
+  });
+
+  it('設定が足りない（AUD なし）：管理者の経路は 503。壊れた JWKS のファイルも 503', async () => {
+    const w = workspace();
+    const key = await newTestKey('dev-k1');
+    const jwt = await signJwt(key, personClaims('alice@example.com', {}, Math.floor(Date.now() / 1000)));
+    const missing = await startHostDev({
+      port: 0,
+      dir: w.dir,
+      admins: 'alice@example.com',
+      publicDir: w.publicDir,
+      auth: 'access',
+      accessTeam: TEAM,
+    });
+    closers.push(missing.close);
+    const res = await fetch(`${missing.url}/api/admin/surveys`, { headers: { 'cf-access-jwt-assertion': jwt } });
+    expect(res.status).toBe(503);
+    expect((await fetch(`${missing.url}/`)).status).toBe(200);
+
+    const broken = path.join(w.dir, '..', 'broken.json');
+    fs.writeFileSync(broken, '{ not json');
+    const w2 = workspace();
+    const bad = await startHostDev({
+      port: 0,
+      dir: w2.dir,
+      admins: 'alice@example.com',
+      publicDir: w2.publicDir,
+      auth: 'access',
+      accessTeam: TEAM,
+      accessAud: AUD,
+      accessJwksFile: broken,
+    });
+    closers.push(bad.close);
+    expect((await fetch(`${bad.url}/api/admin/surveys`, { headers: { 'cf-access-jwt-assertion': jwt } })).status).toBe(
+      503,
+    );
   });
 });

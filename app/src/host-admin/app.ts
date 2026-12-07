@@ -4,6 +4,7 @@ import type { AdminContext } from './context';
 import { el } from './element';
 import { icon } from './icons';
 import { createToaster } from './parts/toast';
+import { whoParts } from './parts/who';
 import { hrefOf, parseRoute, type Route } from './route';
 import { mountAggregate } from './screens/aggregate';
 import { mountPublish } from './screens/publish';
@@ -26,6 +27,8 @@ export interface AdminApp {
 export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
   const main = el('main', { id: 'main', class: 'main' });
   const toaster = createToaster();
+  /** ログイン中の名前（`whoami` が返ってから出す。返らなければ、空のまま） */
+  const who = el('span', { class: 'who' });
   const listLink = el('a', { class: 'nav-link', href: hrefOf({ kind: 'list' }) }, 'アンケート');
   root.replaceChildren(
     el(
@@ -43,6 +46,7 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
         el(
           'nav',
           { class: 'nav', 'aria-label': '主なメニュー' },
+          who,
           listLink,
           el('a', { class: 'btn primary sm', href: hrefOf({ kind: 'publish' }) }, icon('plus', 16), '公開する'),
         ),
@@ -68,6 +72,11 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
       else env.window.location.hash = hash;
     },
   };
+
+  // 名前は、飾り。取れなくても（旧い Worker・設定の途中）、画面の本体は、そのまま使える
+  const identity = ctx.client.whoami().then((r) => {
+    if (r.ok) who.replaceChildren(...whoParts(r.value));
+  });
 
   const mountRoute = (route: Route, page: HTMLElement): Promise<void> | void => {
     switch (route.kind) {
@@ -111,6 +120,7 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
 
   return {
     ready: async () => {
+      await identity;
       let current: Promise<void>;
       do {
         current = pending;

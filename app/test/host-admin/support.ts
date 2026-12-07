@@ -29,9 +29,12 @@ export function fakeFetch(...handlers: readonly Handler[]): { fetch: typeof fetc
       headers,
       body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
     };
-    calls.push(call);
+    // ヘッダーの名前（`whoami`）は、画面の操作ではないので、`calls` に数えない。決めた応答がなければ、Basic の管理者
+    const isWhoami = call.path === '/api/admin/whoami';
+    if (!isWhoami) calls.push(call);
     const reply =
-      handlers.map((h) => h(call)).find((r) => r !== undefined) ?? json({ ok: false, error: '未定義の経路' }, 404);
+      handlers.map((h) => h(call)).find((r) => r !== undefined) ??
+      (isWhoami ? json({ auth: 'basic', user: 'admin' }) : json({ ok: false, error: '未定義の経路' }, 404));
     return new Response(JSON.stringify(reply.body), {
       status: reply.status,
       headers: { 'content-type': 'application/json' },

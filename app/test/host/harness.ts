@@ -5,6 +5,8 @@ import type { HostAssets } from '../../src/host/deps';
 import { RoomDurableObject } from '../../src/host/room-do';
 import { DurableRoomPort } from '../../src/host/room-proxy';
 import {
+  type AccessKeys,
+  type AdminAuthSetting,
   type Clock,
   type HostRepository,
   InMemoryHostRepository,
@@ -128,7 +130,14 @@ export function fakeRoomNamespace(
 }
 
 export function makeHarness(
-  opts: { repo?: HostRepository; admins?: string; rooms?: RoomBackend; pingMs?: number } = {},
+  opts: {
+    repo?: HostRepository;
+    admins?: string;
+    rooms?: RoomBackend;
+    pingMs?: number;
+    adminAuth?: AdminAuthSetting;
+    accessKeys?: AccessKeys;
+  } = {},
 ) {
   let nowMs = Date.parse('2026-12-06T00:00:00.000Z');
   const clock = { now: () => new Date(nowMs).toISOString() };
@@ -155,6 +164,8 @@ export function makeHarness(
       admins: opts.admins ?? `${ADMIN_USER}:${ADMIN_PASSWORD}`,
       sessionSecret: 'test-session-secret-0123456789',
     },
+    adminAuth: opts.adminAuth,
+    accessKeys: opts.accessKeys,
     clientIp: (req) => req.headers.get('x-test-ip') ?? 'test-ip',
   });
 
@@ -191,6 +202,7 @@ export function makeHarness(
       nowMs += ms;
     },
     now: () => new Date(nowMs).toISOString(),
+    nowMs: () => nowMs,
   };
 }
 export type Harness = ReturnType<typeof makeHarness>;

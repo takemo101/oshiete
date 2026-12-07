@@ -4,9 +4,12 @@ import path from 'node:path';
 import { z } from 'zod';
 import { ensureBase, errnoOf, oshieteDir, writeFileAtomic } from '../../../server/files';
 import { fail, ok, type Result } from '../../../shared';
+import { AuthModeSchema } from './auth';
 
 const ConfigSchema = z.object({
   url: z.string().optional(),
+  /** 管理者の認証の方式（なければ basic）。`access` では、`user` は使わない */
+  auth: AuthModeSchema.optional(),
   user: z.string().optional(),
   /** `OSHIETE_SESSION_SECRET` を、設定済み（作り直すと、回答者のクッキーが無効になるので、1 回だけ作る） */
   sessionSecretSet: z.boolean().optional(),

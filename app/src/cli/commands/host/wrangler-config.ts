@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { fail, ok, type Result } from '../../../shared';
 
 /** JSONC → JSON の文字（文字列の中は、触らない）。コメントを除き、末尾のカンマを除く */
-function stripJsonc(text: string): string {
+export function stripJsonc(text: string): string {
   let out = '';
   let i = 0;
   while (i < text.length) {
@@ -72,12 +72,12 @@ export interface RoomSetup {
   readonly commentsLost: boolean;
 }
 
-const asRecord = (v: unknown): Record<string, unknown> | undefined =>
+export const asRecord = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v)) : undefined;
 const asArray = (v: unknown): readonly unknown[] => (Array.isArray(v) ? v : []);
 
 /** 最初の `{`（コメント・文字列の外）の次の位置 */
-function afterRootBrace(text: string): number {
+export function afterRootBrace(text: string): number {
   let i = 0;
   while (i < text.length) {
     const ch = text[i];
