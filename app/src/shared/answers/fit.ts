@@ -23,17 +23,22 @@ export interface Fit {
 
 /** 回答ファイルと定義の合い方。`hash` は、いまの定義のハッシュ（なければ、ハッシュの違いは見ない） */
 export function fitOf(survey: Survey, doc: AnswersDoc, hash?: string): Fit {
-  const questions = questionIndex(survey);
   return {
     surveyMismatch: doc.survey.id !== survey.id,
     hashMismatch: Boolean(hash && doc.survey.hash && doc.survey.hash !== hash),
-    entries: doc.answers.map((entry) => {
-      const q = questions.get(entry.id);
-      if (q === undefined || !isAnswerable(q)) return { entry, fit: { kind: 'unknown-id' } };
-      return {
-        entry,
-        fit: q.type === entry.type ? { kind: 'fits', question: q } : { kind: 'type-mismatch', question: q },
-      };
-    }),
+    entries: fitEntries(survey, doc.answers),
   };
+}
+
+/** 回答 1 件ずつの、定義との合い方（回答ファイルの順） */
+export function fitEntries(survey: Survey, entries: readonly AnswerEntry[]): Fit['entries'] {
+  const questions = questionIndex(survey);
+  return entries.map((entry) => {
+    const q = questions.get(entry.id);
+    if (q === undefined || !isAnswerable(q)) return { entry, fit: { kind: 'unknown-id' } };
+    return {
+      entry,
+      fit: q.type === entry.type ? { kind: 'fits', question: q } : { kind: 'type-mismatch', question: q },
+    };
+  });
 }

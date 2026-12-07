@@ -1,5 +1,4 @@
 export { THEME_BOOT_SCRIPT } from './boot-script';
-export { browserTheme, resetBrowserTheme, startBrowserTheme } from './browser';
 export {
   createThemeController,
   type SystemScheme,

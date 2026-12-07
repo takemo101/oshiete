@@ -1,5 +1,5 @@
 // ヘッダーの、ログイン中の名前。Cloudflare Access のときは「Access」の印も出す（名前は、文字として表示する）。
-import type { Whoami } from '../api';
+import type { Whoami } from '../api/whoami';
 import { el } from '../element';
 
 export function whoParts(who: Whoami): readonly Node[] {

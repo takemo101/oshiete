@@ -1,13 +1,11 @@
 // 共同回答：回答シートの 1 つの質問の回答（`Answer`）と、サーバーとやりとりする形（回答ファイルの 1 件 `AnswerEntry`）の、行き来。
-// 回答ファイルの書き出し・取り込み（shared の `buildAnswersDoc`・`importAnswers`）をそのまま使う：同じ規則で、書き出す・読み込む。
+// 回答ファイルの書き出し・取り込み（shared の `buildAnswersDoc`・`importEntries`）をそのまま使う：同じ規則で、書き出す・読み込む。
 import {
-  ANSWERS_FORMAT,
   type Answer,
   type AnswerEntry,
   type AnswerSheet,
-  type AnswersDoc,
   buildAnswersDoc,
-  importAnswers,
+  importEntries,
   type Survey,
 } from '../../shared';
 
@@ -39,25 +37,8 @@ export interface ImportedEntries {
 
 /** サーバーから届いた回答（回答ファイルの 1 件）を、いまの定義の `Answer` にする */
 export function answersFromEntries(survey: Survey, entries: readonly AnswerEntry[]): ImportedEntries {
-  const doc: AnswersDoc = {
-    format: ANSWERS_FORMAT,
-    survey: { id: survey.id, title: survey.title, round: survey.round },
-    status: 'partial',
-    progress: {
-      total: 0,
-      requiredMissing: 0,
-      answered: 0,
-      unknown: 0,
-      declined: 0,
-      partial: 0,
-      unanswered: 0,
-      skipped: 0,
-    },
-    exportedAt: '',
-    answers: entries,
-  };
-  const imported = importAnswers(survey, doc);
-  return { answers: new Map(Object.entries(imported.sheet.answers)), ignored: new Set(imported.ignored) };
+  const imported = importEntries(survey, entries);
+  return { answers: new Map(Object.entries(imported.answers)), ignored: new Set(imported.ignored) };
 }
 
 /** 同じ回答か（キーの並び・`undefined` の項目の有無は、見ない） */

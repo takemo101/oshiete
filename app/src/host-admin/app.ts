@@ -1,5 +1,5 @@
 // 管理画面の本体：枠（細いヘッダ・短い知らせ）と、ハッシュのルーティング。
-import { browserTheme } from '../shared/theme';
+import { browserTheme } from '../appearance/browser';
 import { createAdminClient } from './client';
 import type { AdminContext } from './context';
 import { el } from './element';

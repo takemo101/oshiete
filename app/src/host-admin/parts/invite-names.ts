@@ -1,21 +1,10 @@
-// 招待者の名前（1 行に 1 人で貼った文）の、その場の検査。サーバーの検査と同じ規則（1〜60 文字・前後の空白を除く・制御文字なし・アンケートの中で一意）を、
+// 招待者の名前（1 行に 1 人で貼った文）の、その場の検査：名前の共通の制約（parts/name-rule.ts）に、貼った中の重複・招待済み・人数の上限を足す。
 // 先に見せるだけ（最後の判断は、サーバー）。
+import { nameProblem } from './name-rule';
 
-export const MAX_NAME_LENGTH = 60;
 /** 1 回に追加できる人数・1 アンケートの招待者の上限 */
 export const MAX_PER_ADD = 200;
 export const MAX_PER_SURVEY = 1000;
-
-// biome-ignore lint/suspicious/noControlCharactersInRegex: 名前に制御文字を入れない検査（そのための正規表現）
-const CONTROL = /[\u0000-\u001f\u007f]/;
-
-/** 名前として使えるか（前後の空白は、除いたあと）。使えなければ、理由 */
-export function nameProblem(name: string): string | undefined {
-  if (name === '') return '名前が空です';
-  if ([...name].length > MAX_NAME_LENGTH) return `${MAX_NAME_LENGTH} 文字までです`;
-  if (CONTROL.test(name)) return '使えない文字（制御文字）が入っています';
-  return undefined;
-}
 
 export interface NameCheck {
   /** 追加する名前（空行を除き、前後の空白を除いたもの） */

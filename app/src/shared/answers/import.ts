@@ -2,16 +2,37 @@
 import { isString } from '../json';
 import { fitOpinions, isAnswerable, kindOf } from '../survey/kinds';
 import type { Survey } from '../survey/types';
-import { fitOf } from './fit';
+import { type Fit, fitEntries, fitOf } from './fit';
 import { emptySheet } from './sheet';
-import type { Answer, AnswerSheet, AnswersDoc, ImportResult } from './types';
+import type { Answer, AnswerEntry, AnswerSheet, AnswersDoc, ImportResult } from './types';
 
 /** 回答ファイル → 回答シート。survey に無い質問・型が違う質問は、取り込まず、`ignored` に入れる */
 export function importAnswers(s: Survey, doc: AnswersDoc, hash?: string): ImportResult {
   const fit = fitOf(s, doc, hash);
+  const { answers, ignored } = adoptEntries(fit.entries);
+  const sheet: AnswerSheet = {
+    ...emptySheet(),
+    answers,
+    respondent: doc.respondent?.name ?? '',
+    startedAt: doc.startedAt ?? null,
+    updatedAt: doc.updatedAt ?? null,
+    finished: doc.status === 'complete',
+  };
+  return { sheet, ignored, surveyMismatch: fit.surveyMismatch, hashMismatch: fit.hashMismatch };
+}
+
+/** 回答の 1 件ずつ（回答ファイルの `answers`）を、定義に合うものだけ、回答にする。合わないものは `ignored` */
+export function importEntries(
+  s: Survey,
+  entries: readonly AnswerEntry[],
+): { readonly answers: Record<string, Answer>; readonly ignored: string[] } {
+  return adoptEntries(fitEntries(s, entries));
+}
+
+function adoptEntries(fits: Fit['entries']): { answers: Record<string, Answer>; ignored: string[] } {
   const answers: Record<string, Answer> = {};
   const ignored: string[] = [];
-  for (const { entry: e, fit: f } of fit.entries) {
+  for (const { entry: e, fit: f } of fits) {
     if (f.kind !== 'fits') {
       ignored.push(e.id);
       continue;
@@ -26,15 +47,7 @@ export function importAnswers(s: Survey, doc: AnswersDoc, hash?: string): Import
     };
     if (Object.keys(a).length) answers[q.id] = a;
   }
-  const sheet: AnswerSheet = {
-    ...emptySheet(),
-    answers,
-    respondent: doc.respondent?.name ?? '',
-    startedAt: doc.startedAt ?? null,
-    updatedAt: doc.updatedAt ?? null,
-    finished: doc.status === 'complete',
-  };
-  return { sheet, ignored, surveyMismatch: fit.surveyMismatch, hashMismatch: fit.hashMismatch };
+  return { answers, ignored };
 }
 
 /**

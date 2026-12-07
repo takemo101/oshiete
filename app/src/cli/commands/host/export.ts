@@ -6,6 +6,7 @@ import type { Args } from '../../args';
 import { type CliContext, failure, type Output, sessionArg } from '../../context';
 import { exportPath, hasAiOnlyKeys, writeExportFile } from '../../export-output';
 import { checkSurvey } from '../../prepare';
+import { describeFailures } from './api-failure';
 import { connect } from './connect';
 
 const USAGE = 'host export <id> [--html] [-o <file>] [--force]';
@@ -19,7 +20,7 @@ export async function hostExport(args: Args, ctx: CliContext): Promise<Output> {
   const { client } = conn.value;
   const html = args.flags.html;
   const got = html ? await client.htmlText(id.value) : await client.definitionText(id.value);
-  if (!got.ok) return failure(got.errors);
+  if (!got.ok) return failure(describeFailures(got.errors));
 
   // 返事を、境界で 1 度だけ読む：定義として読めるものだけを書く
   let questions: number;

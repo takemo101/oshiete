@@ -5,6 +5,7 @@ import { inspectSurvey, toAnswersFile } from '../../../shared';
 import type { Args } from '../../args';
 import { type CliContext, failure, type Output, sessionArg } from '../../context';
 import { writeOutputFile } from '../../prepare';
+import { describeFailures } from './api-failure';
 import type { ResponsesBody } from './client';
 import { connect } from './connect';
 
@@ -31,7 +32,7 @@ export async function pull(args: Args, ctx: CliContext): Promise<Output> {
   if (!conn.ok) return failure(conn.errors);
   const { client, root } = conn.value;
   const got = await client.responses(id.value);
-  if (!got.ok) return failure(got.errors);
+  if (!got.ok) return failure(describeFailures(got.errors));
 
   // 回答の個人情報を、うっかりコミットしない場所を、既定にする（.oshiete/ は、中身をコミットさせない）
   const out = args.flags.out
@@ -41,7 +42,7 @@ export async function pull(args: Args, ctx: CliContext): Promise<Output> {
   let csvFile: string | undefined;
   if (args.flags.csv) {
     const csv = await client.tableCsv(id.value);
-    if (!csv.ok) return failure(csv.errors, { out, files });
+    if (!csv.ok) return failure(describeFailures(csv.errors), { out, files });
     csvFile = path.resolve(ctx.cwd, args.flags.csv);
     writeOutputFile(csvFile, csv.value);
   }

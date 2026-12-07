@@ -3,8 +3,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { writeFileAtomic } from '../../../server/files';
 import { fail, ok, type Result } from '../../../shared';
+import type { Args } from '../../args';
 
 const MODE = 0o600;
+
+/**
+ * `--out` を決める：なければ失敗（秘密を、画面に出さないので、出力先が必須）。あれば、パスを解決し、作る前に、書けることを確かめる。
+ * `usage`＝使い方の文、`secret`＝書く秘密の呼び名（エラー文に出す：「招待の URL」など）。
+ */
+export function resolveSecretOut(args: Args, cwd: string, usage: string, secret: string): Result<string, string> {
+  if (!args.flags.out)
+    return fail(
+      `--out <file> が必要です（使い方: oshiete ${usage}）。${secret}は、画面に出さず、このファイル（権限 600）にだけ書きます`,
+    );
+  const out = path.resolve(cwd, args.flags.out);
+  const checked = checkSecretOut(out, args.flags.force);
+  return checked.ok ? ok(out) : checked;
+}
 
 /**
  * 書く前の確認：既にあるなら、`--force` がなければ失敗。ディレクトリは、作れること。

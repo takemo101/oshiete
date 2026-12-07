@@ -8,6 +8,7 @@ import { encodeCsv, parseSurveyId } from '../../../shared';
 import type { Args } from '../../args';
 import { type CliContext, failure, type Output, projectRoot } from '../../context';
 import { readInputText, writeOutputFile } from '../../prepare';
+import { describeFailures } from './api-failure';
 import { readHostConfig, updateHostConfig } from './config';
 import { connect } from './connect';
 import type { ProcessOutcome } from './env';
@@ -61,17 +62,17 @@ async function backupAll(
   if (!conn.ok) return { ok: false, errors: conn.errors };
   const { client } = conn.value;
   const list = await client.listSurveys();
-  if (!list.ok) return { ok: false, errors: list.errors };
+  if (!list.ok) return { ok: false, errors: describeFailures(list.errors) };
   const surveys: { id: string; respondents: number }[] = [];
   for (const s of list.value) {
     const id = parseSurveyId(s.id);
     if (!id.ok) return { ok: false, errors: [`ホストのアンケートの id が、不正です: ${JSON.stringify(s.id)}`] };
     const responses = await client.responses(id.value);
-    if (!responses.ok) return { ok: false, errors: responses.errors };
+    if (!responses.ok) return { ok: false, errors: describeFailures(responses.errors) };
     const definition = await client.definitionText(id.value);
-    if (!definition.ok) return { ok: false, errors: definition.errors };
+    if (!definition.ok) return { ok: false, errors: describeFailures(definition.errors) };
     const csv = await client.tableCsv(id.value);
-    if (!csv.ok) return { ok: false, errors: csv.errors };
+    if (!csv.ok) return { ok: false, errors: describeFailures(csv.errors) };
     const out = path.join(dir, id.value);
     writeAnswerFiles(out, responses.value);
     writeOutputFile(path.join(out, 'definition.survey.json'), definition.value);
@@ -79,7 +80,7 @@ async function backupAll(
     if (s.access === 'invite') {
       // 招待の一覧（名前・状態・開封・提出・期限）。URL・token は、サーバーが、返さない（一覧に、含まれない）
       const invites = await client.listInvites(id.value);
-      if (!invites.ok) return { ok: false, errors: invites.errors };
+      if (!invites.ok) return { ok: false, errors: describeFailures(invites.errors) };
       writeOutputFile(path.join(out, 'invites.csv'), invitesCsv(invites.value));
     }
     surveys.push({ id: id.value, respondents: responses.value.responses.length });

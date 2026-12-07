@@ -3,9 +3,11 @@
 import type { Args } from '../../args';
 import { type CliContext, failure, type Output } from '../../context';
 import { loadSurveyFile, prepareSurvey } from '../../prepare';
+import { describeFailures } from './api-failure';
 import type { PublishBody } from './client';
 import { connect } from './connect';
 import { parseDeadline } from './deadline';
+import { shownOnce } from './password-field';
 
 const SHARES = ['distribute', 'collaborate'] as const;
 const ACCESSES = ['password', 'invite'] as const;
@@ -54,7 +56,7 @@ export async function publish(args: Args, ctx: CliContext): Promise<Output> {
   const id = prepared.survey.id;
   const sent = await conn.value.client.publish(id, body, flags.force);
   const warnings = [...prepared.warnings];
-  if (!sent.ok) return failure(sent.errors, { warnings });
+  if (!sent.ok) return failure(describeFailures(sent.errors), { warnings });
   const r = sent.value;
   if (access === 'invite' || r.access === 'invite')
     return {
@@ -79,9 +81,7 @@ export async function publish(args: Args, ctx: CliContext): Promise<Output> {
     created: r.created,
     url: r.url,
     hash: r.hash,
-    ...(r.password === undefined
-      ? {}
-      : { password: r.password, passwordNote: 'このパスワードは、今回だけ表示します。回答者に伝えてください' }),
+    ...shownOnce(r.password),
     noPassword: flags.noPassword,
     questions: prepared.questions,
     images: prepared.images.length,

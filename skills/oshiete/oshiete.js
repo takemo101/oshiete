@@ -31,7 +31,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var import_node_child_process4 = __toESM(require("node:child_process"), 1);
 var import_node_crypto6 = __toESM(require("node:crypto"), 1);
 var import_node_fs21 = __toESM(require("node:fs"), 1);
-var import_node_path27 = __toESM(require("node:path"), 1);
+var import_node_path25 = __toESM(require("node:path"), 1);
 var import_promises3 = require("node:timers/promises");
 
 // src/server/host-dev.ts
@@ -2084,10 +2084,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj2, path28) {
-  if (!path28)
+function getElementAtPath(obj2, path26) {
+  if (!path26)
     return obj2;
-  return path28.reduce((acc, key2) => acc?.[key2], obj2);
+  return path26.reduce((acc, key2) => acc?.[key2], obj2);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -2427,11 +2427,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path28, issues) {
+function prefixIssues(path26, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path28);
+    iss.path.unshift(path26);
     return iss;
   });
 }
@@ -2893,16 +2893,16 @@ function flattenError(error62, mapper = (issue4) => issue4.message) {
 }
 function formatError(error62, mapper = (issue4) => issue4.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path28 = []) => {
+  const processError = (error63, path26 = []) => {
     for (const issue4 of error63.issues) {
       if (issue4.code === "invalid_union" && issue4.errors.length) {
-        issue4.errors.map((issues) => processError({ issues }, [...path28, ...issue4.path]));
+        issue4.errors.map((issues) => processError({ issues }, [...path26, ...issue4.path]));
       } else if (issue4.code === "invalid_key") {
-        processError({ issues: issue4.issues }, [...path28, ...issue4.path]);
+        processError({ issues: issue4.issues }, [...path26, ...issue4.path]);
       } else if (issue4.code === "invalid_element") {
-        processError({ issues: issue4.issues }, [...path28, ...issue4.path]);
+        processError({ issues: issue4.issues }, [...path26, ...issue4.path]);
       } else {
-        const fullpath = [...path28, ...issue4.path];
+        const fullpath = [...path26, ...issue4.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue4));
         } else {
@@ -2941,17 +2941,17 @@ function formatError(error62, mapper = (issue4) => issue4.message) {
 }
 function treeifyError(error62, mapper = (issue4) => issue4.message) {
   const result = { errors: [] };
-  const processError = (error63, path28 = []) => {
+  const processError = (error63, path26 = []) => {
     var _a3;
     for (const issue4 of error63.issues) {
       if (issue4.code === "invalid_union" && issue4.errors.length) {
-        issue4.errors.map((issues) => processError({ issues }, [...path28, ...issue4.path]));
+        issue4.errors.map((issues) => processError({ issues }, [...path26, ...issue4.path]));
       } else if (issue4.code === "invalid_key") {
-        processError({ issues: issue4.issues }, [...path28, ...issue4.path]);
+        processError({ issues: issue4.issues }, [...path26, ...issue4.path]);
       } else if (issue4.code === "invalid_element") {
-        processError({ issues: issue4.issues }, [...path28, ...issue4.path]);
+        processError({ issues: issue4.issues }, [...path26, ...issue4.path]);
       } else {
-        const fullpath = [...path28, ...issue4.path];
+        const fullpath = [...path26, ...issue4.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue4));
           continue;
@@ -2990,8 +2990,8 @@ function treeifyError(error62, mapper = (issue4) => issue4.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path28 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path28) {
+  const path26 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path26) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -5039,10 +5039,10 @@ var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
     }
     return void 0;
   });
-  const first3 = def.options.length === 1 ? def.options[0]._zod.run : null;
+  const first = def.options.length === 1 ? def.options[0]._zod.run : null;
   inst._zod.parse = (payload, ctx) => {
-    if (first3) {
-      return first3(payload, ctx);
+    if (first) {
+      return first(payload, ctx);
     }
     let async = false;
     const results = [];
@@ -5099,10 +5099,10 @@ function handleExclusiveUnionResults(results, final, inst, ctx) {
 var $ZodXor = /* @__PURE__ */ $constructor("$ZodXor", (inst, def) => {
   $ZodUnion.init(inst, def);
   def.inclusive = false;
-  const first3 = def.options.length === 1 ? def.options[0]._zod.run : null;
+  const first = def.options.length === 1 ? def.options[0]._zod.run : null;
   inst._zod.parse = (payload, ctx) => {
-    if (first3) {
-      return first3(payload, ctx);
+    if (first) {
+      return first(payload, ctx);
     }
     let async = false;
     const results = [];
@@ -17577,9 +17577,9 @@ var numberProcessor = (schema, ctx, _json, params) => {
       else
         handleUnrepresentable(schema, ctx, json4, params, `A multipleOf divisor of ${divisor} cannot be represented in JSON Schema`);
     }
-    const [first3, ...rest] = divisors;
-    if (first3 !== void 0)
-      json4.multipleOf = first3;
+    const [first, ...rest] = divisors;
+    if (first !== void 0)
+      json4.multipleOf = first;
     if (rest.length)
       json4.allOf = [...json4.allOf ?? [], ...rest.map((m) => ({ multipleOf: m }))];
   }
@@ -20129,13 +20129,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path28 = ref.slice(1).split("/").filter(Boolean);
-  if (path28.length === 0) {
+  const path26 = ref.slice(1).split("/").filter(Boolean);
+  if (path26.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path28[0] === defsKey) {
-    const key2 = path28[1] === void 0 ? void 0 : decodeJSONPointerSegment(path28[1]);
+  if (path26[0] === defsKey) {
+    const key2 = path26[1] === void 0 ? void 0 : decodeJSONPointerSegment(path26[1]);
     if (!key2 || !ctx.defs[key2]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -20283,14 +20283,14 @@ function checkArrayGuards(arraySchema, guards) {
         const key2 = canonicalKey(items2[i], /* @__PURE__ */ new Set());
         if (key2 === null)
           continue;
-        const first3 = firstSeen.get(key2);
-        if (first3 === void 0) {
+        const first = firstSeen.get(key2);
+        if (first === void 0) {
           firstSeen.set(key2, i);
           continue;
         }
         payload.issues.push({
           code: "custom",
-          message: `Array items must be unique: element at index ${i} duplicates the one at index ${first3}`,
+          message: `Array items must be unique: element at index ${i} duplicates the one at index ${first}`,
           input: items2,
           path: [i],
           continue: true
@@ -21022,12 +21022,12 @@ var IssueCollector = class {
   constructor(outer) {
     this.outer = outer;
   }
-  error(path28, message) {
-    this.errors.push({ path: path28, message });
+  error(path26, message) {
+    this.errors.push({ path: path26, message });
   }
-  warn(path28, message) {
-    if (this.outer) this.outer.warn(path28, message);
-    else this.warnings.push({ path: path28, message });
+  warn(path26, message) {
+    if (this.outer) this.outer.warn(path26, message);
+    else this.warnings.push({ path: path26, message });
   }
   get failed() {
     return this.errors.length > 0;
@@ -22543,19 +22543,22 @@ function questionIndex(survey) {
 
 // src/shared/answers/fit.ts
 function fitOf(survey, doc, hash2) {
-  const questions = questionIndex(survey);
   return {
     surveyMismatch: doc.survey.id !== survey.id,
     hashMismatch: Boolean(hash2 && doc.survey.hash && doc.survey.hash !== hash2),
-    entries: doc.answers.map((entry) => {
-      const q = questions.get(entry.id);
-      if (q === void 0 || !isAnswerable(q)) return { entry, fit: { kind: "unknown-id" } };
-      return {
-        entry,
-        fit: q.type === entry.type ? { kind: "fits", question: q } : { kind: "type-mismatch", question: q }
-      };
-    })
+    entries: fitEntries(survey, doc.answers)
   };
+}
+function fitEntries(survey, entries) {
+  const questions = questionIndex(survey);
+  return entries.map((entry) => {
+    const q = questions.get(entry.id);
+    if (q === void 0 || !isAnswerable(q)) return { entry, fit: { kind: "unknown-id" } };
+    return {
+      entry,
+      fit: q.type === entry.type ? { kind: "fits", question: q } : { kind: "type-mismatch", question: q }
+    };
+  });
 }
 
 // src/shared/answers/sheet.ts
@@ -22570,9 +22573,24 @@ var emptySheet = () => ({
 // src/shared/answers/import.ts
 function importAnswers(s, doc, hash2) {
   const fit = fitOf(s, doc, hash2);
+  const { answers, ignored } = adoptEntries(fit.entries);
+  const sheet = {
+    ...emptySheet(),
+    answers,
+    respondent: doc.respondent?.name ?? "",
+    startedAt: doc.startedAt ?? null,
+    updatedAt: doc.updatedAt ?? null,
+    finished: doc.status === "complete"
+  };
+  return { sheet, ignored, surveyMismatch: fit.surveyMismatch, hashMismatch: fit.hashMismatch };
+}
+function importEntries(s, entries) {
+  return adoptEntries(fitEntries(s, entries));
+}
+function adoptEntries(fits) {
   const answers = {};
   const ignored = [];
-  for (const { entry: e, fit: f } of fit.entries) {
+  for (const { entry: e, fit: f } of fits) {
     if (f.kind !== "fits") {
       ignored.push(e.id);
       continue;
@@ -22587,15 +22605,7 @@ function importAnswers(s, doc, hash2) {
     };
     if (Object.keys(a).length) answers[q.id] = a;
   }
-  const sheet = {
-    ...emptySheet(),
-    answers,
-    respondent: doc.respondent?.name ?? "",
-    startedAt: doc.startedAt ?? null,
-    updatedAt: doc.updatedAt ?? null,
-    finished: doc.status === "complete"
-  };
-  return { sheet, ignored, surveyMismatch: fit.surveyMismatch, hashMismatch: fit.hashMismatch };
+  return { answers, ignored };
 }
 
 // src/shared/answers/followup.ts
@@ -23223,7 +23233,7 @@ var effectiveStatus = (s, now) => s.status === "open" && isExpired(s, now) ? "cl
 // src/shared/host/publish.ts
 var DEFINITION_MAX_BYTES = 18e5;
 var CLOSE_MESSAGE_MAX = 1e3;
-var invalid = (path28, message) => fail({ kind: "invalid-input", issues: [{ path: path28, message }] });
+var invalid = (path26, message) => fail({ kind: "invalid-input", issues: [{ path: path26, message }] });
 function parsePasswordChoice(body) {
   const { password: password2, noPassword } = body;
   if (noPassword !== void 0 && typeof noPassword !== "boolean")
@@ -23236,12 +23246,12 @@ function parsePasswordChoice(body) {
   }
   return ok(noPassword === true ? { kind: "none" } : void 0);
 }
-function parseDeadline(v, path28) {
+function parseDeadline(v, path26) {
   if (v === null) return ok(null);
   if (!isString(v) || !/^\d{4}-\d{2}-\d{2}/.test(v))
-    return invalid(path28, "ISO 8601 \u306E\u65E5\u6642\uFF08\u4F8B: 2026-12-31T23:59:00+09:00\uFF09\u304B null \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+    return invalid(path26, "ISO 8601 \u306E\u65E5\u6642\uFF08\u4F8B: 2026-12-31T23:59:00+09:00\uFF09\u304B null \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
   const ms = Date.parse(v);
-  return Number.isNaN(ms) ? invalid(path28, "\u65E5\u6642\u3068\u3057\u3066\u8AAD\u3081\u307E\u305B\u3093") : ok(new Date(ms).toISOString());
+  return Number.isNaN(ms) ? invalid(path26, "\u65E5\u6642\u3068\u3057\u3066\u8AAD\u3081\u307E\u305B\u3093") : ok(new Date(ms).toISOString());
 }
 var asBody = (raw2) => isObject2(raw2) ? ok(raw2) : invalid("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
 var surveyIssues = (issues) => ({
@@ -23255,6 +23265,15 @@ function withGenerated(choice, core) {
 }
 async function passwordHashOf(choice, core) {
   return choice.kind === "none" ? null : hashPassword(choice.value, core.random);
+}
+function checkDefinition(definition, id, where) {
+  const parsed = parseSurvey(definition);
+  if (!parsed.ok) return fail(surveyIssues(parsed.errors));
+  const { survey } = parsed.value;
+  if (survey.id !== id) return invalid(where.path, `${where.label}\uFF08${id}\uFF09\u3068\u3001\u5B9A\u7FA9\u306E id\uFF08${survey.id}\uFF09\u304C\u9055\u3044\u307E\u3059`);
+  const bytes = utf8(JSON.stringify(definition)).length;
+  if (bytes > DEFINITION_MAX_BYTES) return fail({ kind: "too-large", bytes, max: DEFINITION_MAX_BYTES });
+  return ok(survey);
 }
 async function publishSurvey(core, id, rawBody, opts) {
   const body = asBody(rawBody);
@@ -23271,12 +23290,9 @@ async function publishSurvey(core, id, rawBody, opts) {
   const deadline = body.value.deadline === void 0 ? ok(void 0) : parseDeadline(body.value.deadline, "deadline");
   if (!deadline.ok) return deadline;
   const definition = body.value.survey;
-  const parsed = parseSurvey(definition);
-  if (!parsed.ok) return fail(surveyIssues(parsed.errors));
-  const { survey } = parsed.value;
-  if (survey.id !== id) return invalid("survey.id", `URL \u306E id\uFF08${id}\uFF09\u3068\u3001\u5B9A\u7FA9\u306E id\uFF08${survey.id}\uFF09\u304C\u9055\u3044\u307E\u3059`);
-  const bytes = utf8(JSON.stringify(definition)).length;
-  if (bytes > DEFINITION_MAX_BYTES) return fail({ kind: "too-large", bytes, max: DEFINITION_MAX_BYTES });
+  const checked = checkDefinition(definition, id, { path: "survey.id", label: "URL \u306E id" });
+  if (!checked.ok) return checked;
+  const survey = checked.value;
   const hash2 = hashSurvey(definition);
   const now = core.clock.now();
   const existing = await core.repo.getSurvey(id);
@@ -23328,12 +23344,9 @@ async function existingOf(core, id) {
   return found === void 0 ? fail({ kind: "not-found" }) : ok(found);
 }
 async function replaceDefinition(core, id, definition) {
-  const parsed = parseSurvey(definition);
-  if (!parsed.ok) return fail(surveyIssues(parsed.errors));
-  const { survey } = parsed.value;
-  if (survey.id !== id) return invalid("definition.id", `\u5BFE\u8C61\u306E id\uFF08${id}\uFF09\u3068\u3001\u5B9A\u7FA9\u306E id\uFF08${survey.id}\uFF09\u304C\u9055\u3044\u307E\u3059`);
-  const bytes = utf8(JSON.stringify(definition)).length;
-  if (bytes > DEFINITION_MAX_BYTES) return fail({ kind: "too-large", bytes, max: DEFINITION_MAX_BYTES });
+  const checked = checkDefinition(definition, id, { path: "definition.id", label: "\u5BFE\u8C61\u306E id" });
+  if (!checked.ok) return checked;
+  const survey = checked.value;
   const found = await existingOf(core, id);
   if (!found.ok) return found;
   const { total } = await core.repo.countResponses(id);
@@ -23442,7 +23455,7 @@ async function isThrottled(log, key2, nowMs, limit) {
 // src/shared/host/invites.ts
 var INVITES_PER_REQUEST = 200;
 var INVITES_PER_SURVEY = 1e3;
-var invalid2 = (path28, message) => fail({ kind: "invalid-input", issues: [{ path: path28, message }] });
+var invalid2 = (path26, message) => fail({ kind: "invalid-input", issues: [{ path: path26, message }] });
 async function inviteSurveyOf(core, id) {
   const survey = await core.repo.getSurvey(id);
   if (survey === void 0) return fail({ kind: "not-found" });
@@ -23453,7 +23466,7 @@ async function inviteOf(core, id, rawInvite) {
   const found = parsed.ok ? await core.repo.getInvite(id, parsed.value) : void 0;
   return found === void 0 ? fail({ kind: "invite-not-found" }) : ok(found);
 }
-var markOf = (marks, id) => marks.find((m) => m.pid === pidOfInvite(id));
+var marksByPid = (marks) => new Map(marks.map((m) => [m.pid, m]));
 function adminInviteOf(invite2, mark, survey, now) {
   return {
     id: invite2.id,
@@ -23473,7 +23486,8 @@ async function listInvitesAdmin(core, id) {
   if (!found.ok) return found;
   const [invites, marks] = await Promise.all([core.repo.listInvites(id), core.repo.listResponseMarks(id)]);
   const now = core.clock.now();
-  const rows = invites.map((i) => adminInviteOf(i, markOf(marks, i.id), found.value, now));
+  const byPid = marksByPid(marks);
+  const rows = invites.map((i) => adminInviteOf(i, byPid.get(pidOfInvite(i.id)), found.value, now));
   return ok({ invites: rows, tally: tallyInvites(rows.map((r) => r.status)) });
 }
 async function inviteTallyOf(core, survey) {
@@ -23482,7 +23496,8 @@ async function inviteTallyOf(core, survey) {
     core.repo.listResponseMarks(survey.id)
   ]);
   const now = core.clock.now();
-  return tallyInvites(invites.map((i) => inviteStatus(i, markOf(marks, i.id), survey, now)));
+  const byPid = marksByPid(marks);
+  return tallyInvites(invites.map((i) => inviteStatus(i, byPid.get(pidOfInvite(i.id)), survey, now)));
 }
 async function issue2(core, surveyId, name, expiresAt) {
   const token = newInviteToken(core.random);
@@ -23949,6 +23964,11 @@ function describeHostError(e) {
       return [`\u62DB\u5F85\u8005\u306F\u30011 \u3064\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306B ${e.max} \u4EBA\u307E\u3067\u3067\u3059`];
   }
 }
+function firstError(errors) {
+  const [e] = errors;
+  invariant(e !== void 0, "\u5931\u6557\u306B\u306F\u3001\u7406\u7531\u304C 1 \u3064\u4EE5\u4E0A\u3042\u308A\u307E\u3059");
+  return e;
+}
 
 // src/shared/host/keys.ts
 var API_KEYS_MAX = 50;
@@ -23970,7 +23990,7 @@ var adminKeyOf = (k, now) => ({
   lastUsedAt: k.lastUsedAt,
   status: keyStatus(k, now)
 });
-var invalid3 = (path28, message) => fail({ kind: "invalid-key", issues: [{ path: path28, message }] });
+var invalid3 = (path26, message) => fail({ kind: "invalid-key", issues: [{ path: path26, message }] });
 async function listKeys(core) {
   const now = core.clock.now();
   return (await core.repo.listApiKeys()).map((k) => adminKeyOf(k, now));
@@ -24324,7 +24344,7 @@ function compareQuestion(survey, id) {
   if (q.type !== "compare") return fail({ kind: "not-compare", question: id });
   return ok(q);
 }
-var remapSection = (path28, offset) => path28.replace(
+var remapSection = (path26, offset) => path26.replace(
   /^sections\[(\d+)\]/,
   (whole, i) => Number(i) >= offset ? `append[${Number(i) - offset}]` : whole
 );
@@ -24354,8 +24374,8 @@ function appendSections(current, append) {
   const parsed = parseSurvey(trial);
   if (!parsed.ok) {
     for (const issue4 of parsed.errors) {
-      const path28 = remapSection(issue4.path, offset);
-      if (!covered.has(path28)) errors.push({ kind: "invalid-definition", path: path28, message: issue4.message });
+      const path26 = remapSection(issue4.path, offset);
+      if (!covered.has(path26)) errors.push({ kind: "invalid-definition", path: path26, message: issue4.message });
     }
     return fail(...errors);
   }
@@ -24393,11 +24413,11 @@ function withOptions(raw2, additions) {
     raw2
   );
 }
-function remapAddition(path28, firstIndex, base) {
-  const m = /^(?:sections\[\d+\]\.)?questions\[\d+\]\(([^)]*)\)(.*)$/.exec(path28);
+function remapAddition(path26, firstIndex, base) {
+  const m = /^(?:sections\[\d+\]\.)?questions\[\d+\]\(([^)]*)\)(.*)$/.exec(path26);
   const qid = m?.[1];
   const i = qid === void 0 ? void 0 : firstIndex.get(qid);
-  if (m === null || qid === void 0 || i === void 0) return path28;
+  if (m === null || qid === void 0 || i === void 0) return path26;
   const tail2 = (m[2] ?? "").replace(/^\.options\[(\d+)\]/, (whole, k) => {
     const shifted = Number(k) - (base.get(qid) ?? 0);
     return shifted >= 0 ? `.options[${shifted}]` : whole;
@@ -24801,13 +24821,13 @@ function setZodMessages(messages) {
 }
 function issuesOf(error62, prefix, rootMessage, allowedKeys) {
   return error62.issues.map((issue4) => {
-    const path28 = [prefix, ...issue4.path.map(String)].filter((p) => p !== "").join(".");
+    const path26 = [prefix, ...issue4.path.map(String)].filter((p) => p !== "").join(".");
     if (issue4.code === "unrecognized_keys") {
       const allowed = allowedKeys ? `\uFF08\u4F7F\u3048\u308B\u306E\u306F ${allowedKeys.join("\u30FB")} \u3067\u3059\uFF09` : "";
-      return { path: path28, message: `\u672A\u77E5\u306E\u30AD\u30FC\u3067\u3059: ${issue4.keys.join("\u3001")}${allowed}` };
+      return { path: path26, message: `\u672A\u77E5\u306E\u30AD\u30FC\u3067\u3059: ${issue4.keys.join("\u3001")}${allowed}` };
     }
-    if (issue4.code === "invalid_type" && issue4.path.length === 0 && rootMessage) return { path: path28, message: rootMessage };
-    return { path: path28, message: issue4.message };
+    if (issue4.code === "invalid_type" && issue4.path.length === 0 && rootMessage) return { path: path26, message: rootMessage };
+    return { path: path26, message: issue4.message };
   });
 }
 function parseBy(schema, raw2, opts = {}) {
@@ -25501,7 +25521,7 @@ var ROOM_LIMITS = {
   contributorsMax: 50
 };
 var ANONYMOUS_NAME = "\u533F\u540D";
-var issue3 = (path28, message) => fail({ path: path28, message });
+var issue3 = (path26, message) => fail({ path: path26, message });
 function parseParticipantName(raw2) {
   if (raw2 === void 0 || raw2 === null) return ok(ANONYMOUS_NAME);
   if (typeof raw2 !== "string") return issue3("name", "\u6587\u5B57\u5217\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
@@ -25511,10 +25531,10 @@ function parseParticipantName(raw2) {
   if (/[\p{Cc}\u2028\u2029]/u.test(name)) return issue3("name", "\u5236\u5FA1\u6587\u5B57\u306F\u4F7F\u3048\u307E\u305B\u3093");
   return ok(name);
 }
-function parseFocus(raw2, path28) {
+function parseFocus(raw2, path26) {
   if (raw2 === null) return ok(null);
   const qid = parseQuestionId(raw2);
-  return qid.ok ? ok(qid.value) : issue3(path28, qid.errors.join(" "));
+  return qid.ok ? ok(qid.value) : issue3(path26, qid.errors.join(" "));
 }
 function bodyOf(raw2) {
   return isObject2(raw2) ? ok(raw2) : issue3("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
@@ -25557,32 +25577,19 @@ function parseSubmitBody(raw2) {
 // src/shared/host/room-mirror.ts
 function mirrorOf(stored, survey, room) {
   const entries = Object.values(room.answers).map((a) => a.entry);
-  const doc = {
-    format: ANSWERS_FORMAT,
-    survey: { id: survey.id, title: survey.title, round: survey.round },
-    // 提出したときだけ「完了」（必須が足りなければ、`buildAnswersDoc` が partial にする）
-    status: room.submittedAt === null ? "partial" : "complete",
-    // 取り込みは、`progress` を見ない
-    progress: {
-      total: 0,
-      requiredMissing: 0,
-      answered: 0,
-      unknown: 0,
-      declined: 0,
-      partial: 0,
-      unanswered: 0,
-      skipped: 0
-    },
-    respondent: room.contributors.length > 0 ? { name: room.contributors.join("\u3001").slice(0, 200) } : void 0,
+  const sheet = {
+    ...emptySheet(),
+    answers: importEntries(survey, entries).answers,
+    respondent: room.contributors.join("\u3001").slice(0, 200),
     startedAt: room.startedAt,
     updatedAt: room.updatedAt,
-    exportedAt: room.updatedAt,
-    answers: entries
+    // 提出したときだけ「完了」
+    finished: room.submittedAt !== null
   };
   return {
     surveyId: stored.id,
     pid: ROOM_PID,
-    sheet: importAnswers(survey, doc).sheet,
+    sheet,
     startedAt: room.startedAt,
     updatedAt: room.updatedAt,
     submittedAt: room.submittedAt
@@ -26020,6 +26027,17 @@ var InMemoryRoomPort = class {
   }
 };
 
+// src/shared/host/room-notify.ts
+async function notifyRoomChanged(rooms, survey) {
+  if (survey.share === "collaborate") await rooms.surveyChanged(survey.id);
+}
+async function removeSurveyAndNotify(core, rooms, id, confirm) {
+  const before = await core.repo.getSurvey(id);
+  const removed = await removeSurvey(core, id, confirm);
+  if (removed.ok && before !== void 0) await notifyRoomChanged(rooms, before);
+  return removed;
+}
+
 // src/shared/page/render.ts
 var PLACEHOLDERS = ["__TITLE__", "__SURVEY_JSON__", "__META_JSON__", "__LIVE_JSON__", "__MERMAID__"];
 var PLACEHOLDER_RE = new RegExp(PLACEHOLDERS.join("|"), "g");
@@ -26231,26 +26249,26 @@ var throwNestingLimitExceeded = () => {
 };
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/url.js
-var splitPath = (path28) => {
-  const paths = path28.split("/");
+var splitPath = (path26) => {
+  const paths = path26.split("/");
   if (paths[0] === "") paths.shift();
   return paths;
 };
 var splitRoutingPath = (routePath2) => {
-  const { groups, path: path28 } = extractGroupsFromPath(routePath2);
-  const paths = splitPath(path28);
+  const { groups, path: path26 } = extractGroupsFromPath(routePath2);
+  const paths = splitPath(path26);
   return replaceGroupMarks(paths, groups);
 };
-var extractGroupsFromPath = (path28) => {
+var extractGroupsFromPath = (path26) => {
   const groups = [];
-  path28 = path28.replace(/\{[^}]+\}/g, (match2, index) => {
+  path26 = path26.replace(/\{[^}]+\}/g, (match2, index) => {
     const mark = `@${index}`;
     groups.push([mark, match2]);
     return mark;
   });
   return {
     groups,
-    path: path28
+    path: path26
   };
 };
 var replaceGroupMarks = (paths, groups) => {
@@ -26313,12 +26331,12 @@ var getPath = (request2) => {
       const queryIndex = url2.indexOf("?", i);
       const hashIndex = url2.indexOf("#", i);
       const end = queryIndex === -1 ? hashIndex === -1 ? void 0 : hashIndex : hashIndex === -1 ? queryIndex : Math.min(queryIndex, hashIndex);
-      const path28 = url2.slice(start, end);
-      const decoded = tryDecode(path28, decodeURIWithPreservedPercent);
-      if (/%(?![0-9A-Fa-f]{2})/.test(path28)) {
+      const path26 = url2.slice(start, end);
+      const decoded = tryDecode(path26, decodeURIWithPreservedPercent);
+      if (/%(?![0-9A-Fa-f]{2})/.test(path26)) {
         const rewritten = new URL("http://localhost");
         rewritten.pathname = decoded.replace(/[\\\t\n\r]/g, encodeURIComponent);
-        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path28.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
+        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path26.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
       }
       return decoded;
     } else if (charCode === 63 || charCode === 35) break;
@@ -26333,9 +26351,9 @@ var mergePath = (base, sub, ...rest) => {
   if (rest.length) sub = mergePath(sub, ...rest);
   return `${base?.[0] === "/" ? "" : "/"}${base}${sub === "/" ? "" : `${base?.at(-1) === "/" ? "" : "/"}${sub?.[0] === "/" ? sub.slice(1) : sub}`}`;
 };
-var checkOptionalParameter = (path28) => {
-  if (path28.charCodeAt(path28.length - 1) !== 63 || !path28.includes(":")) return null;
-  const segments = path28.split("/");
+var checkOptionalParameter = (path26) => {
+  if (path26.charCodeAt(path26.length - 1) !== 63 || !path26.includes(":")) return null;
+  const segments = path26.split("/");
   const results = [];
   let basePath = "";
   segments.forEach((segment) => {
@@ -26446,9 +26464,9 @@ var HonoRequest = class {
   */
   path;
   bodyCache = {};
-  constructor(request2, path28 = "/", matchResult = [[]]) {
+  constructor(request2, path26 = "/", matchResult = [[]]) {
     this.raw = request2;
-    this.path = path28;
+    this.path = path26;
     this.#matchResult = matchResult;
   }
   param(key2) {
@@ -27143,14 +27161,14 @@ var UnsupportedPathError = class extends Error {
 var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/mount.js
-var countTrailingSlashes = (path28) => {
-  let index = path28.length;
-  while (index > 0 && path28.charCodeAt(index - 1) === 47) index--;
-  return path28.length - index;
+var countTrailingSlashes = (path26) => {
+  let index = path26.length;
+  while (index > 0 && path26.charCodeAt(index - 1) === 47) index--;
+  return path26.length - index;
 };
 var getPathPrefixLength = (c, pathPrefix, routePath2) => {
   if (!/[:*]/.test(pathPrefix)) return pathPrefix.length;
-  const path28 = c.req.path;
+  const path26 = c.req.path;
   const matchResult = c.req[GET_MATCH_RESULT];
   const paramNames = /* @__PURE__ */ new Set();
   let length = 0;
@@ -27166,8 +27184,8 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
       const value = matchResult.length === 2 ? matchResult[1][matchResult[0][c.req.routeIndex][1][pattern[1]]] : matchResult[0][c.req.routeIndex][1][pattern[1]];
       length += value.length + 1;
     } else if (pattern || part.endsWith("*")) {
-      const end = path28.indexOf("/", length + 1);
-      length = end === -1 ? path28.length : end;
+      const end = path26.indexOf("/", length + 1);
+      length = end === -1 ? path26.length : end;
     } else length += part.length + 1;
   }
   return length;
@@ -27175,23 +27193,23 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
 var createMountedRequest = (c, pathPrefix, routePath2) => {
   if (/[^/]\*$/.test(routePath2)) throw new Error(`mount(): Wildcard must follow "/" in "${routePath2}".`);
   const prefixLength = getPathPrefixLength(c, pathPrefix, routePath2);
-  const path28 = c.req.path.slice(prefixLength) || "/";
-  if (prefixLength > c.req.path.length || path28[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path28)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const path26 = c.req.path.slice(prefixLength) || "/";
+  if (prefixLength > c.req.path.length || path26[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path26)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawUrl = c.req.raw.url;
   if (/^[^/?#]*\/\/[^/?#\\]*[?#\\]/.test(rawUrl)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawPathEnd = rawUrl.search(/[?#]/);
   const rawTrailingSlashes = countTrailingSlashes(rawPathEnd === -1 ? rawUrl : rawUrl.slice(0, rawPathEnd));
   if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
   const url2 = new URL(rawUrl);
-  url2.pathname = path28.replace(/[\\\t\n\r]/g, encodeURIComponent);
-  if (path28.includes("%")) {
+  url2.pathname = path26.replace(/[\\\t\n\r]/g, encodeURIComponent);
+  if (path26.includes("%")) {
     let decoded;
     try {
-      decoded = decodeURI(path28);
+      decoded = decodeURI(path26);
     } catch {
     }
     if (decoded === void 0) {
-      if (tryDecode(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path28) throw new HTTPException(400, { message: "Invalid mounted path" });
+      if (tryDecode(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path26) throw new HTTPException(400, { message: "Invalid mounted path" });
     }
   }
   return new Request(url2, c.req.raw);
@@ -27237,8 +27255,8 @@ var Hono = class Hono2 {
         return this;
       };
     });
-    this.on = (method, path28, ...handlers) => {
-      for (const p of [path28].flat()) {
+    this.on = (method, path26, ...handlers) => {
+      for (const p of [path26].flat()) {
         this.#path = p;
         for (const m of [method].flat()) {
           const methodName = m.toUpperCase();
@@ -27292,8 +27310,8 @@ var Hono = class Hono2 {
   * app.route("/api", app2) // GET /api/user
   * ```
   */
-  route(path28, app) {
-    const subApp = this.basePath(path28);
+  route(path26, app) {
+    const subApp = this.basePath(path26);
     app.routes.map((r) => {
       let handler;
       if (app.errorHandler === errorHandler) handler = r.handler;
@@ -27318,9 +27336,9 @@ var Hono = class Hono2 {
   * const api = new Hono().basePath('/api')
   * ```
   */
-  basePath(path28) {
+  basePath(path26) {
     const subApp = this.#clone();
-    subApp._basePath = mergePath(this._basePath, path28);
+    subApp._basePath = mergePath(this._basePath, path26);
     return subApp;
   }
   /**
@@ -27398,7 +27416,7 @@ var Hono = class Hono2 {
   * })
   * ```
   */
-  mount(path28, applicationHandler, options) {
+  mount(path26, applicationHandler, options) {
     let replaceRequest;
     let optionHandler;
     if (options) {
@@ -27429,18 +27447,18 @@ var Hono = class Hono2 {
       if (res) return res;
       await next();
     };
-    this.#addRoute("ALL", mergePath(path28, "*"), handler);
+    this.#addRoute("ALL", mergePath(path26, "*"), handler);
     return this;
   }
-  #addRoute(method, path28, handler, baseRoutePath) {
-    path28 = mergePath(this._basePath, path28);
+  #addRoute(method, path26, handler, baseRoutePath) {
+    path26 = mergePath(this._basePath, path26);
     const r = {
       basePath: baseRoutePath !== void 0 ? mergePath(this._basePath, baseRoutePath) : this._basePath,
-      path: path28,
+      path: path26,
       method,
       handler
     };
-    this.router.add(method, path28, [handler, r]);
+    this.router.add(method, path26, [handler, r]);
     this.routes.push(r);
   }
   #handleError(err, c) {
@@ -27449,10 +27467,10 @@ var Hono = class Hono2 {
   }
   #dispatch(request2, executionCtx, env, method) {
     if (method === "HEAD") return (async () => new Response(null, await this.#dispatch(request2, executionCtx, env, "GET")))();
-    const path28 = this.getPath(request2, { env });
-    const matchResult = this.router.match(method, path28);
+    const path26 = this.getPath(request2, { env });
+    const matchResult = this.router.match(method, path26);
     const c = new Context(request2, {
-      path: path28,
+      path: path26,
       matchResult,
       env,
       executionCtx,
@@ -27540,19 +27558,19 @@ var createNullObject = () => /* @__PURE__ */ Object.create(null);
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/matcher.js
 var emptyParam = [];
-function match(method, path28) {
+function match(method, path26) {
   const matchers = this.buildAllMatchers();
-  const match2 = ((method2, path29) => {
+  const match2 = ((method2, path27) => {
     const matcher = matchers[method2] || matchers["ALL"];
-    const staticMatch = matcher[2][path29];
+    const staticMatch = matcher[2][path27];
     if (staticMatch) return staticMatch;
-    const match3 = path29.match(matcher[0]);
+    const match3 = path27.match(matcher[0]);
     if (!match3) return [[], emptyParam];
     const index = match3.indexOf("", 1);
     return [matcher[1][index], match3];
   });
   this.match = match2;
-  return match2(method, path28);
+  return match2(method, path26);
 }
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/node.js
@@ -27645,11 +27663,11 @@ var Trie = class {
   #root = new Node();
   #index = 0;
   paths = createNullObject();
-  insert(path28, isStatic) {
+  insert(path26, isStatic) {
     const keys = [];
     if (isStatic) {
-      this.#root.insert(path28.split(""), -1, [], this.#context, keys);
-      this.paths[path28] = [
+      this.#root.insert(path26.split(""), -1, [], this.#context, keys);
+      this.paths[path26] = [
         -1,
         [],
         keys
@@ -27658,7 +27676,7 @@ var Trie = class {
     }
     const paramAssoc = [];
     const groups = [];
-    let markedPath = path28;
+    let markedPath = path26;
     for (let i = 0; ; ) {
       let replaced = false;
       markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
@@ -27679,7 +27697,7 @@ var Trie = class {
       }
     }
     this.#root.insert(tokens, this.#index, paramAssoc, this.#context, keys);
-    this.paths[path28] = [
+    this.paths[path26] = [
       this.#index++,
       paramAssoc,
       keys
@@ -27732,14 +27750,14 @@ var RegExpRouter = class {
     this.#handlers = { ["ALL"]: [] };
     this.#tries = { ["ALL"]: new Trie() };
   }
-  #insertPath(method, path28) {
+  #insertPath(method, path26) {
     try {
-      this.#tries[method].insert(path28, !/\*|\/:/.test(path28));
+      this.#tries[method].insert(path26, !/\*|\/:/.test(path26));
     } catch (e) {
-      throw e === PATH_ERROR ? new UnsupportedPathError(path28) : e;
+      throw e === PATH_ERROR ? new UnsupportedPathError(path26) : e;
     }
   }
-  add(method, path28, handler) {
+  add(method, path26, handler) {
     const handlers = this.#handlers;
     if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     const tries = this.#tries;
@@ -27748,12 +27766,12 @@ var RegExpRouter = class {
       handlers[method] = [...handlers["ALL"]];
       for (const p in tries["ALL"].paths) this.#insertPath(method, p);
     }
-    if (path28 === "/*") path28 = "*";
+    if (path26 === "/*") path26 = "*";
     const methods = method === "ALL" ? Object.keys(handlers) : [method];
-    const paths = checkOptionalParameter(path28) || [path28];
-    for (const path29 of paths) for (const m of methods) {
-      if (!tries[m].paths[path29]) this.#insertPath(m, path29);
-      handlers[m].push([handler, path29]);
+    const paths = checkOptionalParameter(path26) || [path26];
+    for (const path27 of paths) for (const m of methods) {
+      if (!tries[m].paths[path27]) this.#insertPath(m, path27);
+      handlers[m].push([handler, path27]);
     }
   }
   match = match;
@@ -27778,14 +27796,14 @@ var RegExpRouter = class {
       }, createNullObject())];
     });
     const wildcards = Object.keys(own2).filter((p) => endsWithWildcard(trie.paths[p][2]));
-    for (const path28 in trie.paths) {
-      const [index, , keys] = trie.paths[path28];
-      const indexes2 = [...own2[path28]];
-      for (const p of wildcards) if (p !== path28 && covers(trie.paths[p][2], keys)) indexes2.push(...own2[p]);
+    for (const path26 in trie.paths) {
+      const [index, , keys] = trie.paths[path26];
+      const indexes2 = [...own2[path26]];
+      for (const p of wildcards) if (p !== path26 && covers(trie.paths[p][2], keys)) indexes2.push(...own2[p]);
       const data = indexes2.sort((a, b) => a - b).map((i) => entries[i]);
       if (index === -1) {
         const last = Math.max(-1, ...data.flatMap(([, map2]) => Object.values(map2)));
-        staticMap[path28] = [data, last === -1 ? emptyParam : path28.match(regexp).slice(0, last + 1)];
+        staticMap[path26] = [data, last === -1 ? emptyParam : path26.match(regexp).slice(0, last + 1)];
       } else handlerData[index] = data;
     }
     return [
@@ -27804,15 +27822,15 @@ var SmartRouter = class {
   constructor(init2) {
     this.#routers = init2.routers;
   }
-  add(method, path28, handler) {
+  add(method, path26, handler) {
     if (!this.#routes) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     this.#routes.push([
       method,
-      path28,
+      path26,
       handler
     ]);
   }
-  match(method, path28) {
+  match(method, path26) {
     if (!this.#routes) throw new Error("Fatal error");
     const routers = this.#routers;
     const routes = this.#routes;
@@ -27823,7 +27841,7 @@ var SmartRouter = class {
       const router = routers[i];
       try {
         for (let i2 = 0, len2 = routes.length; i2 < len2; i2++) router.add(...routes[i2]);
-        res = router.match(method, path28);
+        res = router.match(method, path26);
       } catch (e) {
         if (e instanceof UnsupportedPathError) continue;
         throw e;
@@ -27852,9 +27870,9 @@ var Node3 = class Node4 {
   #patterns = [];
   #pattern;
   #params = emptyParams;
-  insert(method, path28, handler) {
+  insert(method, path26, handler) {
     let curNode = this;
-    const parts = splitRoutingPath(path28);
+    const parts = splitRoutingPath(path26);
     const possibleKeys = /* @__PURE__ */ new Set();
     let i = 0;
     for (const p of parts) {
@@ -27892,11 +27910,11 @@ var Node3 = class Node4 {
       }
     }
   }
-  search(method, path28) {
+  search(method, path26) {
     const handlerSets = [];
     this.#params = emptyParams;
     let curNodes = [this];
-    const parts = splitPath(path28);
+    const parts = splitPath(path26);
     const curNodesQueue = [];
     const len = parts.length;
     let partOffsets = null;
@@ -27932,13 +27950,13 @@ var Node3 = class Node4 {
           if (matcher !== true) {
             if (!partOffsets) {
               partOffsets = [];
-              let offset = path28[0] === "/" ? 1 : 0;
+              let offset = path26[0] === "/" ? 1 : 0;
               for (let p = 0; p < len; p++) {
                 partOffsets[p] = offset;
                 offset += parts[p].length + 1;
               }
             }
-            const restPathString = path28.slice(partOffsets[i]);
+            const restPathString = path26.slice(partOffsets[i]);
             const m = matcher.exec(restPathString);
             if (m) {
               if (!Object.hasOwn(params, name)) params[name] = m[0];
@@ -27979,11 +27997,11 @@ var Node3 = class Node4 {
 var TrieRouter = class {
   name = "TrieRouter";
   #node = new Node3();
-  add(method, path28, handler) {
-    for (const result of checkOptionalParameter(path28) || [path28]) this.#node.insert(method, result, handler);
+  add(method, path26, handler) {
+    for (const result of checkOptionalParameter(path26) || [path26]) this.#node.insert(method, result, handler);
   }
-  match(method, path28) {
-    return this.#node.search(method, path28);
+  match(method, path26) {
+    return this.#node.search(method, path26);
   }
 };
 
@@ -28170,6 +28188,236 @@ async function readJson(c, limit, required2 = true) {
   } catch {
     throw new HttpError(400, "\u672C\u6587\u304C\u3001JSON \u3068\u3057\u3066\u8AAD\u3081\u307E\u305B\u3093");
   }
+}
+
+// src/host/admin-routes.ts
+function registerAdminRoutes(app, parts) {
+  const { core, deps, adminAuth, failJson, surveyIdOf: surveyIdOf2, pageTemplate } = parts;
+  const { rooms, assets, clock } = deps;
+  const withId2 = (run2) => async (c) => {
+    const id = surveyIdOf2(c);
+    return id === void 0 ? failJson(c, {
+      kind: "invalid-input",
+      issues: [{ path: "id", message: "\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u3067\u300148 \u5B57\u4EE5\u5185" }]
+    }) : run2(c, id);
+  };
+  const stateJson = (c, survey) => c.json({ ok: true, ...publishState(survey, clock.now()) });
+  app.get(
+    "/api/admin/whoami",
+    (c) => c.json({ auth: adminAuth.mode === "access" ? "access" : "basic", user: c.get("adminUser") })
+  );
+  app.get("/api/admin/keys", async (c) => c.json({ keys: await listKeys(core) }));
+  app.post("/api/admin/keys", async (c) => {
+    const created = await createKey(core, await readJson(c, LIMITS.unlock));
+    return created.ok ? c.json(created.value, 201) : failJson(c, firstError(created.errors));
+  });
+  app.delete("/api/admin/keys/:id", async (c) => {
+    const removed = await deleteKey(core, c.req.param("id") ?? "");
+    return removed.ok ? c.json({ ok: true }) : failJson(c, firstError(removed.errors));
+  });
+  app.get("/api/admin/surveys", async (c) => c.json(await listAdminSurveys(core)));
+  app.get(
+    "/api/admin/surveys/:id",
+    withId2(async (c, id) => {
+      const r = await getAdminSurvey(core, id);
+      return r.ok ? c.json(r.value) : failJson(c, firstError(r.errors));
+    })
+  );
+  app.get(
+    "/api/admin/surveys/:id/invites",
+    withId2(async (c, id) => {
+      const r = await listInvitesAdmin(core, id);
+      return r.ok ? c.json({ invites: r.value.invites }) : failJson(c, firstError(r.errors));
+    })
+  );
+  app.post(
+    "/api/admin/surveys/:id/invites",
+    withId2(async (c, id) => {
+      const r = await addInvites(core, id, await readJson(c, LIMITS.invites));
+      if (!r.ok) return failJson(c, firstError(r.errors));
+      const origin = new URL(c.req.url).origin;
+      return c.json(
+        {
+          invites: r.value.map(({ invite: invite2, token }) => ({
+            id: invite2.id,
+            name: invite2.name,
+            url: inviteUrl(origin, id, token),
+            expiresAt: invite2.expiresAt
+          }))
+        },
+        201
+      );
+    })
+  );
+  app.post(
+    "/api/admin/surveys/:id/invites/:inviteId/reissue",
+    withId2(async (c, id) => {
+      const r = await reissueInvite(core, id, c.req.param("inviteId") ?? "");
+      if (!r.ok) return failJson(c, firstError(r.errors));
+      const { invite: invite2, token } = r.value;
+      return c.json({ id: invite2.id, name: invite2.name, url: inviteUrl(new URL(c.req.url).origin, id, token) });
+    })
+  );
+  app.post(
+    "/api/admin/surveys/:id/invites/:inviteId/revoke",
+    withId2(async (c, id) => {
+      const r = await revokeInvite(core, id, c.req.param("inviteId") ?? "");
+      return r.ok ? c.json({ ok: true }) : failJson(c, firstError(r.errors));
+    })
+  );
+  app.patch(
+    "/api/admin/surveys/:id/invites/:inviteId",
+    withId2(async (c, id) => {
+      const r = await patchInvite(core, id, c.req.param("inviteId") ?? "", await readJson(c, LIMITS.unlock));
+      return r.ok ? c.json({ ok: true }) : failJson(c, firstError(r.errors));
+    })
+  );
+  app.delete(
+    "/api/admin/surveys/:id/invites/:inviteId",
+    withId2(async (c, id) => {
+      const r = await removeInvite(core, id, c.req.param("inviteId") ?? "");
+      return r.ok ? c.json({ ok: true }) : failJson(c, firstError(r.errors));
+    })
+  );
+  app.put(
+    "/api/admin/surveys/:id",
+    withId2(async (c, id) => {
+      const published = await publishSurvey(core, id, await readJson(c, LIMITS.admin), {
+        force: c.req.query("force") === "1"
+      });
+      if (!published.ok) return failJson(c, firstError(published.errors));
+      const { survey, created, password: password2 } = published.value;
+      await notifyRoomChanged(rooms, survey);
+      return c.json({
+        ok: true,
+        url: `${new URL(c.req.url).origin}/s/${id}`,
+        hash: survey.hash,
+        created,
+        ...publishState(survey, clock.now()),
+        ...password2 !== void 0 ? { password: password2 } : {}
+      });
+    })
+  );
+  app.post(
+    "/api/admin/surveys/:id/password",
+    withId2(async (c, id) => {
+      const changed2 = await changePassword(core, id, await readJson(c, LIMITS.unlock, false));
+      if (!changed2.ok) return failJson(c, firstError(changed2.errors));
+      const { password: password2 } = changed2.value;
+      return c.json({ ok: true, ...password2 !== void 0 ? { password: password2 } : {} });
+    })
+  );
+  app.post(
+    "/api/admin/surveys/:id/close",
+    withId2(async (c, id) => {
+      const r = await closeSurvey(core, id, await readJson(c, LIMITS.unlock, false));
+      if (!r.ok) return failJson(c, firstError(r.errors));
+      await notifyRoomChanged(rooms, r.value);
+      return stateJson(c, r.value);
+    })
+  );
+  app.post(
+    "/api/admin/surveys/:id/hide",
+    withId2(async (c, id) => {
+      const r = await hideSurvey(core, id);
+      if (!r.ok) return failJson(c, firstError(r.errors));
+      await notifyRoomChanged(rooms, r.value);
+      return stateJson(c, r.value);
+    })
+  );
+  app.post(
+    "/api/admin/surveys/:id/open",
+    withId2(async (c, id) => {
+      const r = await reopenSurvey(core, id, await readJson(c, LIMITS.unlock, false));
+      if (!r.ok) return failJson(c, firstError(r.errors));
+      await notifyRoomChanged(rooms, r.value);
+      return stateJson(c, r.value);
+    })
+  );
+  app.delete(
+    "/api/admin/surveys/:id",
+    withId2(async (c, id) => {
+      const r = await removeSurveyAndNotify(core, rooms, id, c.req.query("confirm"));
+      if (!r.ok) return failJson(c, firstError(r.errors));
+      return c.json({ ok: true });
+    })
+  );
+  app.get(
+    "/api/admin/surveys/:id/responses",
+    withId2(async (c, id) => {
+      const r = await adminResponses(core, rooms, id);
+      return r.ok ? c.json(r.value) : failJson(c, firstError(r.errors));
+    })
+  );
+  app.get(
+    "/api/admin/surveys/:id/aggregate",
+    withId2(async (c, id) => {
+      const r = await adminAggregate(core, id);
+      return r.ok ? c.json(r.value) : failJson(c, firstError(r.errors));
+    })
+  );
+  app.get(
+    "/api/admin/surveys/:id/table.csv",
+    withId2(async (c, id) => {
+      const r = await adminTable(core, id);
+      if (!r.ok) return failJson(c, firstError(r.errors));
+      return new Response(r.value, {
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": `attachment; filename="${id}-table.csv"`
+        }
+      });
+    })
+  );
+  const attachment = (body, contentType2, filename) => new Response(body, {
+    headers: {
+      "content-type": contentType2,
+      "content-disposition": `attachment; filename="${filename}"`,
+      "cache-control": "no-store"
+    }
+  });
+  app.get(
+    "/api/admin/surveys/:id/definition",
+    withId2(async (c, id) => {
+      const r = await adminDefinition(core, id);
+      if (!r.ok) return failJson(c, firstError(r.errors));
+      return attachment(
+        `${JSON.stringify(r.value.definition, null, 2)}
+`,
+        "application/json; charset=utf-8",
+        `${id}.survey.json`
+      );
+    })
+  );
+  app.get(
+    "/api/admin/surveys/:id/html",
+    withId2(async (c, id) => {
+      const r = await adminDefinition(core, id);
+      if (!r.ok) return failJson(c, firstError(r.errors));
+      const { definition, hash: hash2 } = r.value;
+      let mermaidSource;
+      if (usesMermaid(definition)) {
+        const mermaid = await assets.get("mermaid.min.js");
+        invariant(mermaid?.ok, "mermaid.min.js \u306E\u9759\u7684\u30A2\u30BB\u30C3\u30C8\u304C\u3042\u308A\u307E\u305B\u3093");
+        mermaidSource = await mermaid.text();
+      }
+      const html = renderOfflineHtml({
+        template: await pageTemplate(),
+        survey: definition,
+        hash: hash2,
+        built: clock.now(),
+        ...mermaidSource === void 0 ? {} : { mermaidSource }
+      });
+      return attachment(html, "text/html; charset=utf-8", `${id}.html`);
+    })
+  );
+  app.delete(
+    "/api/admin/surveys/:id/responses/:rid",
+    withId2(async (c, id) => {
+      const r = await removeResponse(core, id, c.req.param("rid") ?? "");
+      return r.ok ? c.json({ ok: true }) : failJson(c, firstError(r.errors));
+    })
+  );
 }
 
 // ../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/mini/schemas.js
@@ -28392,12 +28640,7 @@ var RESULT_MAX_BYTES = 200 * 1024;
 var done = (value) => ({ ok: true, value });
 var refuse = (kind, message) => ({ ok: false, kind, message });
 var fromError = (e) => refuse(e.kind, describeHostError(e).join("\n"));
-var first = (errors) => {
-  const [e] = errors;
-  if (e === void 0) throw new Error("\u5931\u6557\u306B\u306F\u3001\u7406\u7531\u304C 1 \u3064\u4EE5\u4E0A\u3042\u308A\u307E\u3059");
-  return e;
-};
-var via = (r, ok2) => r.ok ? done(ok2(r.value)) : fromError(first(r.errors));
+var via = (r, ok2) => r.ok ? done(ok2(r.value)) : fromError(firstError(r.errors));
 var str = (description, extra = {}) => ({ type: "string", description, ...extra });
 var obj = (properties, required2 = []) => ({
   type: "object",
@@ -28445,9 +28688,6 @@ var withId = (run2) => async (ctx, args) => {
   const id = surveyIdOf(args.id);
   return id === void 0 ? badId() : run2(ctx, id);
 };
-var notifyRoom = async (ctx, id) => {
-  if ((await ctx.core.repo.getSurvey(id))?.share === "collaborate") await ctx.rooms.surveyChanged(id);
-};
 function passwordBody(p) {
   if (p === void 0 || p.mode === "auto") return { ok: true, body: {} };
   if (p.mode === "none") return { ok: true, body: { noPassword: true } };
@@ -28463,7 +28703,7 @@ var withInvite = (run2) => async (ctx, args) => {
   const id = surveyIdOf(args.id);
   if (id === void 0) return badId();
   const listed = await listInvitesAdmin(ctx.core, id);
-  if (!listed.ok) return fromError(first(listed.errors));
+  if (!listed.ok) return fromError(firstError(listed.errors));
   const found = await findInvite(ctx, id, args.invite);
   return found === void 0 ? fromError({ kind: "invite-not-found" }) : run2(ctx, id, found, args);
 };
@@ -28552,7 +28792,7 @@ var READ_ONLY_TOOLS = [
       const id = surveyIdOf(args.id);
       if (id === void 0) return badId();
       const page2 = await adminResponsePage(ctx.core, ctx.rooms, id, { limit: args.limit ?? 50, after: args.cursor });
-      if (!page2.ok) return fromError(first(page2.errors));
+      if (!page2.ok) return fromError(firstError(page2.errors));
       const items2 = page2.value.responses.map((r) => ({
         rid: r.rid,
         ...r.name === void 0 ? {} : { name: r.name },
@@ -28657,9 +28897,9 @@ var WRITE_TOOLS = [
         },
         { force: false }
       );
-      if (!published.ok) return fromError(first(published.errors));
+      if (!published.ok) return fromError(firstError(published.errors));
       const { survey, password: generated } = published.value;
-      if (survey.share === "collaborate") await ctx.rooms.surveyChanged(id);
+      await notifyRoomChanged(ctx.rooms, survey);
       return done({
         ok: true,
         id,
@@ -28684,8 +28924,8 @@ var WRITE_TOOLS = [
       const id = surveyIdOf(args.id);
       if (id === void 0) return badId();
       const replaced = await replaceDefinition(ctx.core, id, args.definition);
-      if (!replaced.ok) return fromError(first(replaced.errors));
-      await notifyRoom(ctx, id);
+      if (!replaced.ok) return fromError(firstError(replaced.errors));
+      await notifyRoomChanged(ctx.rooms, replaced.value);
       return done({ ok: true, hash: replaced.value.hash });
     }
   }),
@@ -28710,8 +28950,8 @@ var WRITE_TOOLS = [
       const id = surveyIdOf(args.id);
       if (id === void 0) return badId();
       const changed2 = args.status === "open" ? await reopenSurvey(ctx.core, id, {}) : args.status === "closed" ? await closeSurvey(ctx.core, id, args.message === void 0 ? {} : { message: args.message }) : await hideSurvey(ctx.core, id);
-      if (!changed2.ok) return fromError(first(changed2.errors));
-      await notifyRoom(ctx, id);
+      if (!changed2.ok) return fromError(firstError(changed2.errors));
+      await notifyRoomChanged(ctx.rooms, changed2.value);
       return done({ ok: true, ...publishState(changed2.value, ctx.core.clock.now()) });
     }
   }),
@@ -28728,8 +28968,8 @@ var WRITE_TOOLS = [
       const id = surveyIdOf(args.id);
       if (id === void 0) return badId();
       const changed2 = await setDeadline(ctx.core, id, args.deadline);
-      if (!changed2.ok) return fromError(first(changed2.errors));
-      await notifyRoom(ctx, id);
+      if (!changed2.ok) return fromError(firstError(changed2.errors));
+      await notifyRoomChanged(ctx.rooms, changed2.value);
       return done({ ok: true, ...publishState(changed2.value, ctx.core.clock.now()) });
     }
   }),
@@ -28748,7 +28988,7 @@ var WRITE_TOOLS = [
       const body = passwordBody({ mode: args.mode, value: args.value });
       if (!body.ok) return refuse("invalid-arguments", `\u30D1\u30B9\u30EF\u30FC\u30C9\u306E\u5024\u304C\u3042\u308A\u307E\u305B\u3093${PASSWORD_VALUE_REQUIRED}`);
       const changed2 = await changePassword(ctx.core, id, body.body);
-      if (!changed2.ok) return fromError(first(changed2.errors));
+      if (!changed2.ok) return fromError(firstError(changed2.errors));
       const { password: password2 } = changed2.value;
       return done({
         ok: true,
@@ -28788,9 +29028,8 @@ var WRITE_TOOLS = [
           `\u56DE\u7B54\u304C ${total} \u4EF6\u3042\u308A\u307E\u3059\u3002confirmResponses \u306B ${total} \u3092\u6E21\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F55\u3082\u524A\u9664\u3057\u3066\u3044\u307E\u305B\u3093\uFF09`
         );
       }
-      const removed = await removeSurvey(ctx.core, id, args.confirmId);
-      if (!removed.ok) return fromError(first(removed.errors));
-      if (found.share === "collaborate") await ctx.rooms.surveyChanged(id);
+      const removed = await removeSurveyAndNotify(ctx.core, ctx.rooms, id, args.confirmId);
+      if (!removed.ok) return fromError(firstError(removed.errors));
       return done({ ok: true, deleted: id, responses: total });
     }
   }),
@@ -28814,7 +29053,7 @@ var WRITE_TOOLS = [
         names: args.names,
         ...args.expiresAt === void 0 ? {} : { expiresAt: args.expiresAt }
       });
-      if (!added.ok) return fromError(first(added.errors));
+      if (!added.ok) return fromError(firstError(added.errors));
       return done({
         ok: true,
         count: added.value.length,
@@ -29461,7 +29700,7 @@ function createHostApp(deps) {
       submit: false,
       respondent: nameOf(c)
     });
-    return saved.ok ? c.json({ ok: true, updatedAt: saved.value.updatedAt }) : failJson(c, first2(saved.errors));
+    return saved.ok ? c.json({ ok: true, updatedAt: saved.value.updatedAt }) : failJson(c, firstError(saved.errors));
   });
   const closedJson = (c) => effectiveStatus(c.get("survey"), deps.clock.now()) === "open" ? void 0 : failJson(c, { kind: "closed" });
   const invalidJson = (c, issues) => failJson(c, { kind: "invalid-input", issues });
@@ -29473,14 +29712,14 @@ function createHostApp(deps) {
       const name = parseSubmitBody(await readJson(c, LIMITS.room, false));
       if (!name.ok) return invalidJson(c, name.errors);
       const submitted = await deps.rooms.submit(survey.id, { pid: c.get("pid"), name: name.value });
-      if (!submitted.ok) return failJson(c, first2(submitted.errors));
+      if (!submitted.ok) return failJson(c, firstError(submitted.errors));
       return c.json({ ok: true, updatedAt: submitted.value.updatedAt, submittedAt: submitted.value.submittedAt });
     }
     const saved = await saveResponse(core, survey, c.get("pid"), await readJson(c, LIMITS.respondent), {
       submit: true,
       respondent: nameOf(c)
     });
-    return saved.ok ? c.json({ ok: true, updatedAt: saved.value.updatedAt, submittedAt: saved.value.submittedAt }) : failJson(c, first2(saved.errors));
+    return saved.ok ? c.json({ ok: true, updatedAt: saved.value.updatedAt, submittedAt: saved.value.submittedAt }) : failJson(c, firstError(saved.errors));
   });
   app.get("/api/s/:id/room", async (c) => {
     const survey = c.get("survey");
@@ -29500,7 +29739,7 @@ function createHostApp(deps) {
     if (!body.ok) return invalidJson(c, body.errors);
     const { name, ops, focus } = body.value;
     const applied = await deps.rooms.apply(c.get("survey").id, { pid: c.get("pid"), name }, ops, focus);
-    if (!applied.ok) return failJson(c, first2(applied.errors));
+    if (!applied.ok) return failJson(c, firstError(applied.errors));
     return c.json({ ok: true, ...applied.value });
   });
   app.post("/api/s/:id/room/focus", async (c) => {
@@ -29529,7 +29768,7 @@ function createHostApp(deps) {
     if (c.req.method !== "POST") return c.text("Method Not Allowed\n", 405, { allow: "POST" });
     const auth = await authenticateApiKey(core, c.req.header("authorization"), ipOf(c));
     if (!auth.ok) {
-      return first2(auth.errors).kind === "throttled" ? c.json({ error: "\u547C\u3073\u51FA\u3057\u304C\u591A\u3059\u304E\u307E\u3059\u3002\u3057\u3070\u3089\u304F\u3057\u3066\u304B\u3089\u3001\u3084\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044" }, 429, { "retry-after": "60" }) : c.json({ error: "\u8A8D\u8A3C\u304C\u5FC5\u8981\u3067\u3059" }, 401, { "www-authenticate": "Bearer" });
+      return firstError(auth.errors).kind === "throttled" ? c.json({ error: "\u547C\u3073\u51FA\u3057\u304C\u591A\u3059\u304E\u307E\u3059\u3002\u3057\u3070\u3089\u304F\u3057\u3066\u304B\u3089\u3001\u3084\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044" }, 429, { "retry-after": "60" }) : c.json({ error: "\u8A8D\u8A3C\u304C\u5FC5\u8981\u3067\u3059" }, 401, { "www-authenticate": "Bearer" });
     }
     const version2 = c.req.header("mcp-protocol-version");
     if (version2 !== void 0 && !SUPPORTED_VERSIONS.some((v) => v === version2)) {
@@ -29565,241 +29804,11 @@ function createHostApp(deps) {
   app.get("/admin", () => htmlAsset("admin.html"));
   app.get("/admin.js", () => asset("admin.js", "text/javascript; charset=utf-8"));
   app.get("/admin.css", () => asset("admin.css", "text/css; charset=utf-8"));
-  const withId2 = (run2) => async (c) => {
-    const id = surveyIdOf2(c);
-    return id === void 0 ? failJson(c, {
-      kind: "invalid-input",
-      issues: [{ path: "id", message: "\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u3067\u300148 \u5B57\u4EE5\u5185" }]
-    }) : run2(c, id);
-  };
-  const stateJson = (c, survey) => c.json({ ok: true, ...publishState(survey, deps.clock.now()) });
-  app.get(
-    "/api/admin/whoami",
-    (c) => c.json({ auth: adminAuth.mode === "access" ? "access" : "basic", user: c.get("adminUser") })
-  );
-  app.get("/api/admin/keys", async (c) => c.json({ keys: await listKeys(core) }));
-  app.post("/api/admin/keys", async (c) => {
-    const created = await createKey(core, await readJson(c, LIMITS.unlock));
-    return created.ok ? c.json(created.value, 201) : failJson(c, first2(created.errors));
-  });
-  app.delete("/api/admin/keys/:id", async (c) => {
-    const removed = await deleteKey(core, c.req.param("id") ?? "");
-    return removed.ok ? c.json({ ok: true }) : failJson(c, first2(removed.errors));
-  });
-  app.get("/api/admin/surveys", async (c) => c.json(await listAdminSurveys(core)));
-  app.get(
-    "/api/admin/surveys/:id",
-    withId2(async (c, id) => {
-      const r = await getAdminSurvey(core, id);
-      return r.ok ? c.json(r.value) : failJson(c, first2(r.errors));
-    })
-  );
-  app.get(
-    "/api/admin/surveys/:id/invites",
-    withId2(async (c, id) => {
-      const r = await listInvitesAdmin(core, id);
-      return r.ok ? c.json({ invites: r.value.invites }) : failJson(c, first2(r.errors));
-    })
-  );
-  app.post(
-    "/api/admin/surveys/:id/invites",
-    withId2(async (c, id) => {
-      const r = await addInvites(core, id, await readJson(c, LIMITS.invites));
-      if (!r.ok) return failJson(c, first2(r.errors));
-      const origin = new URL(c.req.url).origin;
-      return c.json(
-        {
-          invites: r.value.map(({ invite: invite2, token }) => ({
-            id: invite2.id,
-            name: invite2.name,
-            url: inviteUrl(origin, id, token),
-            expiresAt: invite2.expiresAt
-          }))
-        },
-        201
-      );
-    })
-  );
-  app.post(
-    "/api/admin/surveys/:id/invites/:inviteId/reissue",
-    withId2(async (c, id) => {
-      const r = await reissueInvite(core, id, c.req.param("inviteId") ?? "");
-      if (!r.ok) return failJson(c, first2(r.errors));
-      const { invite: invite2, token } = r.value;
-      return c.json({ id: invite2.id, name: invite2.name, url: inviteUrl(new URL(c.req.url).origin, id, token) });
-    })
-  );
-  app.post(
-    "/api/admin/surveys/:id/invites/:inviteId/revoke",
-    withId2(async (c, id) => {
-      const r = await revokeInvite(core, id, c.req.param("inviteId") ?? "");
-      return r.ok ? c.json({ ok: true }) : failJson(c, first2(r.errors));
-    })
-  );
-  app.patch(
-    "/api/admin/surveys/:id/invites/:inviteId",
-    withId2(async (c, id) => {
-      const r = await patchInvite(core, id, c.req.param("inviteId") ?? "", await readJson(c, LIMITS.unlock));
-      return r.ok ? c.json({ ok: true }) : failJson(c, first2(r.errors));
-    })
-  );
-  app.delete(
-    "/api/admin/surveys/:id/invites/:inviteId",
-    withId2(async (c, id) => {
-      const r = await removeInvite(core, id, c.req.param("inviteId") ?? "");
-      return r.ok ? c.json({ ok: true }) : failJson(c, first2(r.errors));
-    })
-  );
-  app.put(
-    "/api/admin/surveys/:id",
-    withId2(async (c, id) => {
-      const published = await publishSurvey(core, id, await readJson(c, LIMITS.admin), {
-        force: c.req.query("force") === "1"
-      });
-      if (!published.ok) return failJson(c, first2(published.errors));
-      const { survey, created, password: password2 } = published.value;
-      if (survey.share === "collaborate") await deps.rooms.surveyChanged(id);
-      return c.json({
-        ok: true,
-        url: `${new URL(c.req.url).origin}/s/${id}`,
-        hash: survey.hash,
-        created,
-        ...publishState(survey, deps.clock.now()),
-        ...password2 !== void 0 ? { password: password2 } : {}
-      });
-    })
-  );
-  app.post(
-    "/api/admin/surveys/:id/password",
-    withId2(async (c, id) => {
-      const changed2 = await changePassword(core, id, await readJson(c, LIMITS.unlock, false));
-      if (!changed2.ok) return failJson(c, first2(changed2.errors));
-      const { password: password2 } = changed2.value;
-      return c.json({ ok: true, ...password2 !== void 0 ? { password: password2 } : {} });
-    })
-  );
-  app.post(
-    "/api/admin/surveys/:id/close",
-    withId2(async (c, id) => {
-      const r = await closeSurvey(core, id, await readJson(c, LIMITS.unlock, false));
-      if (!r.ok) return failJson(c, first2(r.errors));
-      if (r.value.share === "collaborate") await deps.rooms.surveyChanged(id);
-      return stateJson(c, r.value);
-    })
-  );
-  app.post(
-    "/api/admin/surveys/:id/hide",
-    withId2(async (c, id) => {
-      const r = await hideSurvey(core, id);
-      if (!r.ok) return failJson(c, first2(r.errors));
-      if (r.value.share === "collaborate") await deps.rooms.surveyChanged(id);
-      return stateJson(c, r.value);
-    })
-  );
-  app.post(
-    "/api/admin/surveys/:id/open",
-    withId2(async (c, id) => {
-      const r = await reopenSurvey(core, id, await readJson(c, LIMITS.unlock, false));
-      if (!r.ok) return failJson(c, first2(r.errors));
-      if (r.value.share === "collaborate") await deps.rooms.surveyChanged(id);
-      return stateJson(c, r.value);
-    })
-  );
-  app.delete(
-    "/api/admin/surveys/:id",
-    withId2(async (c, id) => {
-      const share = (await deps.repo.getSurvey(id))?.share;
-      const r = await removeSurvey(core, id, c.req.query("confirm"));
-      if (!r.ok) return failJson(c, first2(r.errors));
-      if (share === "collaborate") await deps.rooms.surveyChanged(id);
-      return c.json({ ok: true });
-    })
-  );
-  app.get(
-    "/api/admin/surveys/:id/responses",
-    withId2(async (c, id) => {
-      const r = await adminResponses(core, deps.rooms, id);
-      return r.ok ? c.json(r.value) : failJson(c, first2(r.errors));
-    })
-  );
-  app.get(
-    "/api/admin/surveys/:id/aggregate",
-    withId2(async (c, id) => {
-      const r = await adminAggregate(core, id);
-      return r.ok ? c.json(r.value) : failJson(c, first2(r.errors));
-    })
-  );
-  app.get(
-    "/api/admin/surveys/:id/table.csv",
-    withId2(async (c, id) => {
-      const r = await adminTable(core, id);
-      if (!r.ok) return failJson(c, first2(r.errors));
-      return new Response(r.value, {
-        headers: {
-          "content-type": "text/csv; charset=utf-8",
-          "content-disposition": `attachment; filename="${id}-table.csv"`
-        }
-      });
-    })
-  );
-  const attachment = (body, contentType2, filename) => new Response(body, {
-    headers: {
-      "content-type": contentType2,
-      "content-disposition": `attachment; filename="${filename}"`,
-      "cache-control": "no-store"
-    }
-  });
-  app.get(
-    "/api/admin/surveys/:id/definition",
-    withId2(async (c, id) => {
-      const r = await adminDefinition(core, id);
-      if (!r.ok) return failJson(c, first2(r.errors));
-      return attachment(
-        `${JSON.stringify(r.value.definition, null, 2)}
-`,
-        "application/json; charset=utf-8",
-        `${id}.survey.json`
-      );
-    })
-  );
-  app.get(
-    "/api/admin/surveys/:id/html",
-    withId2(async (c, id) => {
-      const r = await adminDefinition(core, id);
-      if (!r.ok) return failJson(c, first2(r.errors));
-      const { definition, hash: hash2 } = r.value;
-      let mermaidSource;
-      if (usesMermaid(definition)) {
-        const mermaid = await deps.assets.get("mermaid.min.js");
-        invariant(mermaid?.ok, "mermaid.min.js \u306E\u9759\u7684\u30A2\u30BB\u30C3\u30C8\u304C\u3042\u308A\u307E\u305B\u3093");
-        mermaidSource = await mermaid.text();
-      }
-      const html = renderOfflineHtml({
-        template: await pageTemplate(),
-        survey: definition,
-        hash: hash2,
-        built: deps.clock.now(),
-        ...mermaidSource === void 0 ? {} : { mermaidSource }
-      });
-      return attachment(html, "text/html; charset=utf-8", `${id}.html`);
-    })
-  );
-  app.delete(
-    "/api/admin/surveys/:id/responses/:rid",
-    withId2(async (c, id) => {
-      const r = await removeResponse(core, id, c.req.param("rid") ?? "");
-      return r.ok ? c.json({ ok: true }) : failJson(c, first2(r.errors));
-    })
-  );
+  registerAdminRoutes(app, { core, deps, adminAuth, failJson, surveyIdOf: surveyIdOf2, pageTemplate });
   return app;
 }
 function lastEventIdOf(header) {
   return header !== void 0 && /^\d{1,15}$/.test(header) ? Number(header) : void 0;
-}
-function first2(errors) {
-  const [e] = errors;
-  invariant(e !== void 0, "\u5931\u6557\u306B\u306F\u3001\u7406\u7531\u304C 1 \u3064\u4EE5\u4E0A\u3042\u308A\u307E\u3059");
-  return e;
 }
 
 // src/host/embedded.ts
@@ -30393,10 +30402,10 @@ function createApp(opts) {
     };
   })();
   const fail2 = (c, errors) => {
-    const [first3] = errors;
-    invariant(first3 !== void 0, "\u5931\u6557\u306B\u306F\u3001\u7406\u7531\u304C 1 \u3064\u4EE5\u4E0A\u3042\u308A\u307E\u3059");
+    const [first] = errors;
+    invariant(first !== void 0, "\u5931\u6557\u306B\u306F\u3001\u7406\u7531\u304C 1 \u3064\u4EE5\u4E0A\u3042\u308A\u307E\u3059");
     const messages = errors.flatMap(describeError);
-    return c.json({ ok: false, error: messages.join("\n"), errors: messages }, httpStatusOf(first3));
+    return c.json({ ok: false, error: messages.join("\n"), errors: messages }, httpStatusOf(first));
   };
   const noSession = (c) => c.json({ ok: false, error: "\u30BB\u30C3\u30B7\u30E7\u30F3\u304C\u3042\u308A\u307E\u305B\u3093" }, 404);
   const sessionIdOf = (c) => {
@@ -31525,11 +31534,17 @@ async function apply(args, ctx) {
   const deps = depsFor(root, ctx);
   const session = deps.sessions.findById(id.value);
   if (session === void 0) return failure2(describeError({ kind: "not-found", session: id.value }));
+  let input2;
+  try {
+    input2 = await ctx.stdin();
+  } catch (e) {
+    return failure2([`\u6A19\u6E96\u5165\u529B\u306E JSON \u3092\u8AAD\u3081\u307E\u305B\u3093: ${e instanceof Error ? e.message : String(e)}`]);
+  }
   let json4;
   try {
-    json4 = JSON.parse(await ctx.stdin());
+    json4 = JSON.parse(input2);
   } catch (e) {
-    return failure2([`\u6A19\u6E96\u5165\u529B\u306E JSON \u3092\u8AAD\u3081\u307E\u305B\u3093: ${e.message}`]);
+    return failure2([`\u6A19\u6E96\u5165\u529B\u306E JSON \u3092\u8AAD\u3081\u307E\u305B\u3093: ${e instanceof Error ? e.message : String(e)}`]);
   }
   const parsed = parseApplyInput(json4);
   if (!parsed.ok) return failure2(describeError({ kind: "invalid-input", issues: parsed.errors }));
@@ -32401,9 +32416,9 @@ function skipString(text, i) {
   return j + 1;
 }
 function skipValue(text, from) {
-  const first3 = text[from];
-  if (first3 === '"') return skipString(text, from);
-  if (first3 === "{" || first3 === "[") {
+  const first = text[from];
+  if (first === '"') return skipString(text, from);
+  if (first === "{" || first === "[") {
     let depth = 0;
     let i2 = from;
     while (i2 < text.length) {
@@ -32863,25 +32878,23 @@ var ListedKeySchema = ApiKeySchema.extend({
 var KeyListSchema = external_exports.object({ keys: external_exports.array(ListedKeySchema) });
 var CreatedKeySchema = external_exports.object({ key: ApiKeySchema, secret: external_exports.string().min(1) });
 
-// src/cli/commands/host/client.ts
-function authHeaders(c) {
-  return c.kind === "basic" ? { authorization: `Basic ${Buffer.from(`${c.user}:${c.password}`, "utf8").toString("base64")}` } : { "cf-access-client-id": c.clientId, "cf-access-client-secret": c.clientSecret };
-}
+// src/cli/commands/host/api-failure.ts
 var MAX_DETAIL = 200;
-function detailOf(text) {
+function readErrorBody(text) {
   let raw2;
   try {
     raw2 = JSON.parse(text);
   } catch {
-    return { code: "", text: "" };
+    return { serverKind: "", detail: "" };
   }
   const body = ErrorBodySchema.safeParse(raw2);
-  if (!body.success) return { code: "", text: "" };
+  if (!body.success) return { serverKind: "", detail: "" };
   const { message, errors, error: error62, names, kind } = body.data;
   const lines = message ? [message] : errors?.length ? errors : error62 ? [error62] : [];
   const listed = names?.length ? `\uFF08\u540D\u524D: ${names.join("\u3001")}\uFF09` : "";
-  return { code: kind ?? error62 ?? "", text: `${lines.join(" / ")}${listed}`.slice(0, MAX_DETAIL) };
+  return { serverKind: kind ?? error62 ?? "", detail: `${lines.join(" / ")}${listed}`.slice(0, MAX_DETAIL) };
 }
+var issuesOf2 = (e) => e.issues.slice(0, 3).map((i) => `${i.path.join(".") || "(\u5168\u4F53)"}: ${i.message}`).join("\u3001");
 var INVITE_ERRORS = {
   "not-invite-survey": "\u3053\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306F\u3001\u62DB\u5F85\u30E2\u30FC\u30C9\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08host publish --access invite \u3067\u516C\u958B\u3057\u305F\u3082\u306E\u3060\u3051\u3001\u62DB\u5F85\u8005\u3092\u4F7F\u3048\u307E\u3059\uFF09",
   "invite-not-found": "\u62DB\u5F85\u8005\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\uFF08host invite list <id> \u3067\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF09",
@@ -32897,8 +32910,8 @@ function describeAccessStatus(status3) {
     return `Access \u306E\u30ED\u30B0\u30A4\u30F3\u753B\u9762\u3078\u3001\u30EA\u30C0\u30A4\u30EC\u30AF\u30C8\u3055\u308C\u307E\u3057\u305F\uFF08${status3}\uFF09\u3002\u30B5\u30FC\u30D3\u30B9\u30C8\u30FC\u30AF\u30F3\u304C\u3001Access \u306B\u8A8D\u3081\u3089\u308C\u3066\u3044\u307E\u305B\u3093\u3002${ACCESS_TOKEN_HINT}\u3002\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u304C\u3001/admin* \u3068 /api/admin/* \u3092\u542B\u3093\u3067\u3044\u308B\u304B\u3082\u3001\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044`;
   return void 0;
 }
-function describeStatus(status3, text, req, auth) {
-  const { code, text: detail } = detailOf(text);
+function describeHttp(f) {
+  const { status: status3, auth, serverKind: code, detail, label: req } = f;
   const tail2 = detail ? `\uFF08\u30B5\u30FC\u30D0\u30FC\u306E\u8FD4\u4E8B: ${detail}\uFF09` : "";
   const access = auth === "access" ? describeAccessStatus(status3) : void 0;
   if (access) return access;
@@ -32917,7 +32930,35 @@ function describeStatus(status3, text, req, auth) {
     return `\u30EA\u30C0\u30A4\u30EC\u30AF\u30C8\u3055\u308C\u307E\u3057\u305F\uFF08${status3}\uFF09\u3002URL \u304C\u6B63\u3057\u3044\u304B\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF08https:// \u306E\u6700\u7D42\u7684\u306A URL \u3092\u6307\u5B9A\u3057\u307E\u3059\uFF09`;
   return `${req.what}\u304C\u53D7\u3051\u4ED8\u3051\u3089\u308C\u307E\u305B\u3093\u3067\u3057\u305F\uFF08${status3}\uFF09${tail2}`;
 }
-var issuesOf2 = (e) => e.issues.slice(0, 3).map((i) => `${i.path.join(".") || "(\u5168\u4F53)"}: ${i.message}`).join("\u3001");
+function describeFailure(f) {
+  switch (f.kind) {
+    case "http":
+      return describeHttp(f);
+    case "network":
+      return `\u30DB\u30B9\u30C8\u306B\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\uFF08${f.base}\uFF09: ${f.reason}`;
+    case "malformed-response": {
+      const p = f.problem;
+      switch (p.type) {
+        case "not-json":
+          return `${f.what}: \u30B5\u30FC\u30D0\u30FC\u306E\u8FD4\u4E8B\u304C JSON \u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002URL \u304C oshiete \u306E\u30DB\u30B9\u30C8\u304B\u3001\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044`;
+        case "schema":
+          return `${f.what}: \u30B5\u30FC\u30D0\u30FC\u306E\u8FD4\u4E8B\u3092\u8AAD\u3081\u307E\u305B\u3093\uFF08${p.issues}\uFF09\u3002oshiete \u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u304C\u3001\u30DB\u30B9\u30C8\u3068\u5408\u3063\u3066\u3044\u308B\u304B\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044`;
+        case "answers":
+          return `\u56DE\u7B54 ${p.rid} \u3092\u8AAD\u3081\u307E\u305B\u3093: ${p.errors.join("\u3001")}`;
+        default:
+          return assertNever2(p);
+      }
+    }
+    default:
+      return assertNever2(f);
+  }
+}
+var describeFailures = (errors) => errors.map(describeFailure);
+
+// src/cli/commands/host/client.ts
+function authHeaders(c) {
+  return c.kind === "basic" ? { authorization: `Basic ${Buffer.from(`${c.user}:${c.password}`, "utf8").toString("base64")}` } : { "cf-access-client-id": c.clientId, "cf-access-client-secret": c.clientSecret };
+}
 var HttpHostClient = class {
   #base;
   #mode;
@@ -32947,10 +32988,17 @@ var HttpHostClient = class {
         redirect: "manual"
       });
     } catch (e) {
-      return fail(`\u30DB\u30B9\u30C8\u306B\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\uFF08${this.#base}\uFF09: ${e instanceof Error ? e.message : String(e)}`);
+      return fail({ kind: "network", base: this.#base, reason: e instanceof Error ? e.message : String(e) });
     }
     const text = await res.text();
-    return res.status >= 200 && res.status < 300 ? ok(text) : fail(describeStatus(res.status, text, req, this.#mode));
+    if (res.status >= 200 && res.status < 300) return ok(text);
+    return fail({
+      kind: "http",
+      status: res.status,
+      auth: this.#mode,
+      ...readErrorBody(text),
+      label: { what: req.what, conflict: req.conflict }
+    });
   }
   async #json(req, schema) {
     const sent = await this.#send(req);
@@ -32959,12 +33007,14 @@ var HttpHostClient = class {
     try {
       raw2 = JSON.parse(sent.value);
     } catch {
-      return fail(`${req.what}: \u30B5\u30FC\u30D0\u30FC\u306E\u8FD4\u4E8B\u304C JSON \u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002URL \u304C oshiete \u306E\u30DB\u30B9\u30C8\u304B\u3001\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044`);
+      return fail({ kind: "malformed-response", what: req.what, problem: { type: "not-json" } });
     }
     const parsed = schema.safeParse(raw2);
-    return parsed.success ? ok(parsed.data) : fail(
-      `${req.what}: \u30B5\u30FC\u30D0\u30FC\u306E\u8FD4\u4E8B\u3092\u8AAD\u3081\u307E\u305B\u3093\uFF08${issuesOf2(parsed.error)}\uFF09\u3002oshiete \u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u304C\u3001\u30DB\u30B9\u30C8\u3068\u5408\u3063\u3066\u3044\u308B\u304B\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044`
-    );
+    return parsed.success ? ok(parsed.data) : fail({
+      kind: "malformed-response",
+      what: req.what,
+      problem: { type: "schema", issues: issuesOf2(parsed.error) }
+    });
   }
   listSurveys() {
     return this.#json({ method: "GET", path: "/api/admin/surveys", what: "\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u4E00\u89A7" }, SurveyListSchema);
@@ -32991,7 +33041,12 @@ var HttpHostClient = class {
     const responses = [];
     for (const r of got.value.responses) {
       const doc = parseAnswersDoc(r.doc);
-      if (!doc.ok) return fail(`\u56DE\u7B54 ${r.rid} \u3092\u8AAD\u3081\u307E\u305B\u3093: ${doc.errors.join("\u3001")}`);
+      if (!doc.ok)
+        return fail({
+          kind: "malformed-response",
+          what: `\u30A2\u30F3\u30B1\u30FC\u30C8 ${id}`,
+          problem: { type: "answers", rid: r.rid, errors: doc.errors }
+        });
       responses.push({
         rid: r.rid,
         status: r.status,
@@ -33212,13 +33267,13 @@ async function pull(args, ctx) {
   if (!conn.ok) return failure2(conn.errors);
   const { client, root } = conn.value;
   const got = await client.responses(id.value);
-  if (!got.ok) return failure2(got.errors);
+  if (!got.ok) return failure2(describeFailures(got.errors));
   const out = args.flags.out ? import_node_path19.default.resolve(ctx.cwd, args.flags.out) : import_node_path19.default.join(oshieteDir(root), "host-answers", id.value);
   const files = writeAnswerFiles(out, got.value);
   let csvFile;
   if (args.flags.csv) {
     const csv = await client.tableCsv(id.value);
-    if (!csv.ok) return failure2(csv.errors, { out, files });
+    if (!csv.ok) return failure2(describeFailures(csv.errors), { out, files });
     csvFile = import_node_path19.default.resolve(ctx.cwd, args.flags.csv);
     writeOutputFile(csvFile, csv.value);
   }
@@ -33256,24 +33311,24 @@ async function backupAll(args, ctx, dir) {
   if (!conn.ok) return { ok: false, errors: conn.errors };
   const { client } = conn.value;
   const list4 = await client.listSurveys();
-  if (!list4.ok) return { ok: false, errors: list4.errors };
+  if (!list4.ok) return { ok: false, errors: describeFailures(list4.errors) };
   const surveys = [];
   for (const s of list4.value) {
     const id = parseSurveyId(s.id);
     if (!id.ok) return { ok: false, errors: [`\u30DB\u30B9\u30C8\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306E id \u304C\u3001\u4E0D\u6B63\u3067\u3059: ${JSON.stringify(s.id)}`] };
     const responses = await client.responses(id.value);
-    if (!responses.ok) return { ok: false, errors: responses.errors };
+    if (!responses.ok) return { ok: false, errors: describeFailures(responses.errors) };
     const definition = await client.definitionText(id.value);
-    if (!definition.ok) return { ok: false, errors: definition.errors };
+    if (!definition.ok) return { ok: false, errors: describeFailures(definition.errors) };
     const csv = await client.tableCsv(id.value);
-    if (!csv.ok) return { ok: false, errors: csv.errors };
+    if (!csv.ok) return { ok: false, errors: describeFailures(csv.errors) };
     const out = import_node_path20.default.join(dir, id.value);
     writeAnswerFiles(out, responses.value);
     writeOutputFile(import_node_path20.default.join(out, "definition.survey.json"), definition.value);
     writeOutputFile(import_node_path20.default.join(out, "table.csv"), csv.value);
     if (s.access === "invite") {
       const invites = await client.listInvites(id.value);
-      if (!invites.ok) return { ok: false, errors: invites.errors };
+      if (!invites.ok) return { ok: false, errors: describeFailures(invites.errors) };
       writeOutputFile(import_node_path20.default.join(out, "invites.csv"), invitesCsv(invites.value));
     }
     surveys.push({ id: id.value, respondents: responses.value.responses.length });
@@ -33464,7 +33519,7 @@ async function hostExport(args, ctx) {
   const { client } = conn.value;
   const html = args.flags.html;
   const got = html ? await client.htmlText(id.value) : await client.definitionText(id.value);
-  if (!got.ok) return failure2(got.errors);
+  if (!got.ok) return failure2(describeFailures(got.errors));
   let questions;
   let includesIntent;
   const text = got.value;
@@ -33500,9 +33555,6 @@ async function hostExport(args, ctx) {
     bytes: Buffer.byteLength(text)
   };
 }
-
-// src/cli/commands/host/invite.ts
-var import_node_path24 = __toESM(require("node:path"), 1);
 
 // src/cli/commands/host/deadline.ts
 var ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -33562,10 +33614,28 @@ function collectNames(args, ctx) {
   return ok(names);
 }
 
+// src/cli/commands/host/resolve-ref.ts
+function matchByIdOrName(items2, ref) {
+  const byId = items2.filter((i) => i.id === ref);
+  const hits = byId.length > 0 ? byId : items2.filter((i) => i.name === ref);
+  const [first] = hits;
+  if (first === void 0) return { kind: "none" };
+  return hits.length === 1 ? { kind: "one", item: first } : { kind: "many" };
+}
+
 // src/cli/commands/host/secret-file.ts
 var import_node_fs18 = __toESM(require("node:fs"), 1);
 var import_node_path23 = __toESM(require("node:path"), 1);
 var MODE = 384;
+function resolveSecretOut(args, cwd, usage, secret) {
+  if (!args.flags.out)
+    return fail(
+      `--out <file> \u304C\u5FC5\u8981\u3067\u3059\uFF08\u4F7F\u3044\u65B9: oshiete ${usage}\uFF09\u3002${secret}\u306F\u3001\u753B\u9762\u306B\u51FA\u3055\u305A\u3001\u3053\u306E\u30D5\u30A1\u30A4\u30EB\uFF08\u6A29\u9650 600\uFF09\u306B\u3060\u3051\u66F8\u304D\u307E\u3059`
+    );
+  const out = import_node_path23.default.resolve(cwd, args.flags.out);
+  const checked = checkSecretOut(out, args.flags.force);
+  return checked.ok ? ok(out) : checked;
+}
 function checkSecretOut(out, force) {
   if (!force && import_node_fs18.default.existsSync(out)) return fail(`${out} \u304C\u3001\u65E2\u306B\u3042\u308A\u307E\u3059\u3002\u4E0A\u66F8\u304D\u3059\u308B\u306A\u3089 --force \u3092\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044`);
   try {
@@ -33611,26 +33681,16 @@ var isKeySub = (s) => KEY_SUBS.some((n) => n === s);
 // src/cli/commands/host/invite.ts
 var urlLines = (issued) => `${issued.map((i) => `${i.name}	${i.url}`).join("\n")}
 `;
-function outFile(args, ctx, usage) {
-  if (!args.flags.out)
-    return fail(
-      `--out <file> \u304C\u5FC5\u8981\u3067\u3059\uFF08\u4F7F\u3044\u65B9: oshiete ${usage}\uFF09\u3002\u62DB\u5F85\u306E URL \u306F\u3001\u753B\u9762\u306B\u51FA\u3055\u305A\u3001\u3053\u306E\u30D5\u30A1\u30A4\u30EB\uFF08\u6A29\u9650 600\uFF09\u306B\u3060\u3051\u66F8\u304D\u307E\u3059`
-    );
-  const out = import_node_path24.default.resolve(ctx.cwd, args.flags.out);
-  const checked = checkSecretOut(out, args.flags.force);
-  return checked.ok ? ok(out) : checked;
-}
 async function resolveInvite(client, id, ref) {
   if (ref === void 0 || ref.trim() === "")
     return fail("\u62DB\u5F85\u8005\u3092\u3001\u540D\u524D\u304B id\uFF08inv_\u2026\uFF09\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08host invite list <id> \u3067\u3001\u4E00\u89A7\u3092\u898B\u3089\u308C\u307E\u3059\uFF09");
   const list4 = await client.listInvites(id);
-  if (!list4.ok) return list4;
+  if (!list4.ok) return fail(...describeFailures(list4.errors));
   const wanted = ref.trim();
-  const byId = list4.value.filter((i) => i.id === wanted);
-  const hits = byId.length > 0 ? byId : list4.value.filter((i) => i.name === wanted);
-  if (hits.length === 1 && hits[0]) return ok(hits[0]);
+  const hit = matchByIdOrName(list4.value, wanted);
+  if (hit.kind === "one") return ok(hit.item);
   return fail(
-    hits.length === 0 ? `\u62DB\u5F85\u8005\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093: ${JSON.stringify(wanted)}\uFF08host invite list ${id} \u3067\u3001\u540D\u524D\u3092\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF09` : `\u540C\u3058\u540D\u524D\u306E\u62DB\u5F85\u8005\u304C\u3001\u8907\u6570\u3044\u307E\u3059: ${JSON.stringify(wanted)}\u3002id\uFF08inv_\u2026\uFF09\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`
+    hit.kind === "none" ? `\u62DB\u5F85\u8005\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093: ${JSON.stringify(wanted)}\uFF08host invite list ${id} \u3067\u3001\u540D\u524D\u3092\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF09` : `\u540C\u3058\u540D\u524D\u306E\u62DB\u5F85\u8005\u304C\u3001\u8907\u6570\u3044\u307E\u3059: ${JSON.stringify(wanted)}\u3002id\uFF08inv_\u2026\uFF09\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`
   );
 }
 var who = (i) => ({ inviteId: i.id, name: i.name });
@@ -33650,13 +33710,13 @@ async function add(args, ctx) {
   if (!names.ok) errors.push(...names.errors);
   const expires = args.flags.expires === void 0 ? void 0 : parseDeadline2(args.flags.expires, "--expires");
   if (expires && !expires.ok) errors.push(...expires.errors);
-  const out = outFile(args, ctx, usage);
+  const out = resolveSecretOut(args, ctx.cwd, usage, "\u62DB\u5F85\u306E URL");
   if (!out.ok) errors.push(...out.errors);
   if (errors.length > 0 || !names.ok || !out.ok) return failure2(errors);
   const conn = connect(args, ctx);
   if (!conn.ok) return failure2(conn.errors);
   const made = await conn.value.client.addInvites(id.value, names.value, expires?.ok ? expires.value : void 0);
-  if (!made.ok) return failure2(made.errors);
+  if (!made.ok) return failure2(describeFailures(made.errors));
   const written = writeSecretFile(out.value, urlLines(made.value));
   if (!written.ok) return lostUrl(id.value, names.value, written.errors);
   return {
@@ -33675,7 +33735,7 @@ async function list2(args, ctx) {
   const conn = connect(args, ctx);
   if (!conn.ok) return failure2(conn.errors);
   const got = await conn.value.client.listInvites(id.value);
-  if (!got.ok) return failure2(got.errors);
+  if (!got.ok) return failure2(describeFailures(got.errors));
   const counts = {};
   for (const i of got.value) counts[i.status] = (counts[i.status] ?? 0) + 1;
   return { ok: true, id: id.value, total: got.value.length, counts, invites: got.value };
@@ -33684,7 +33744,7 @@ async function reissue(args, ctx) {
   const usage = "host invite reissue <id> <\u540D\u524D|inv_\u2026> --out <file> [--force]";
   const id = sessionArg(args.pos[0], usage);
   if (!id.ok) return failure2(id.errors);
-  const out = outFile(args, ctx, usage);
+  const out = resolveSecretOut(args, ctx.cwd, usage, "\u62DB\u5F85\u306E URL");
   if (!out.ok) return failure2(out.errors);
   const conn = connect(args, ctx);
   if (!conn.ok) return failure2(conn.errors);
@@ -33692,7 +33752,7 @@ async function reissue(args, ctx) {
   const target = await resolveInvite(client, id.value, args.pos[1]);
   if (!target.ok) return failure2(target.errors);
   const issued = await client.reissueInvite(id.value, target.value.id);
-  if (!issued.ok) return failure2(issued.errors);
+  if (!issued.ok) return failure2(describeFailures(issued.errors));
   const written = writeSecretFile(out.value, urlLines([issued.value]));
   if (!written.ok) return lostUrl(id.value, [target.value.name], written.errors);
   return {
@@ -33712,7 +33772,7 @@ async function change(args, ctx, usage, action, run2, extra = {}) {
   const target = await resolveInvite(client, id.value, args.pos[1]);
   if (!target.ok) return failure2(target.errors);
   const done3 = await run2(client, id.value, target.value);
-  if (!done3.ok) return failure2(done3.errors);
+  if (!done3.ok) return failure2(describeFailures(done3.errors));
   return { ok: true, id: id.value, action, ...who(target.value), ...extra };
 }
 var revoke = (args, ctx) => change(args, ctx, "host invite revoke <id> <\u540D\u524D|inv_\u2026>", "revoke", (c, id, t) => c.revokeInvite(id, t.id), {
@@ -33762,7 +33822,6 @@ async function invite(args, ctx) {
 }
 
 // src/cli/commands/host/key.ts
-var import_node_path25 = __toESM(require("node:path"), 1);
 var SCOPES = ["full", "read"];
 var DAY_MS = 24 * 60 * 60 * 1e3;
 var DAYS_MAX = 3650;
@@ -33796,17 +33855,9 @@ async function add2(args, ctx) {
   if (!scope) errors.push("--scope \u306B\u3001full\uFF08\u5168\u90E8\u3067\u304D\u308B\u3002\u65E2\u5B9A\uFF09\u304B read\uFF08\u8AAD\u307F\u53D6\u308A\u3060\u3051\uFF09\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044");
   const expiresAt = expiresOf(args, ctx);
   if (!expiresAt.ok) errors.push(...expiresAt.errors);
-  let out = "";
-  if (!args.flags.out)
-    errors.push(
-      `--out <file> \u304C\u5FC5\u8981\u3067\u3059\uFF08\u4F7F\u3044\u65B9: oshiete ${ADD_USAGE}\uFF09\u3002\u30AD\u30FC\u306E\u79D8\u5BC6\u306F\u3001\u753B\u9762\u306B\u51FA\u3055\u305A\u3001\u3053\u306E\u30D5\u30A1\u30A4\u30EB\uFF08\u6A29\u9650 600\uFF09\u306B\u3060\u3051\u66F8\u304D\u307E\u3059`
-    );
-  else {
-    out = import_node_path25.default.resolve(ctx.cwd, args.flags.out);
-    const checked = checkSecretOut(out, args.flags.force);
-    if (!checked.ok) errors.push(...checked.errors);
-  }
-  if (errors.length > 0 || !scope || !expiresAt.ok) return failure2(errors);
+  const out = resolveSecretOut(args, ctx.cwd, ADD_USAGE, "\u30AD\u30FC\u306E\u79D8\u5BC6");
+  if (!out.ok) errors.push(...out.errors);
+  if (errors.length > 0 || !scope || !expiresAt.ok || !out.ok) return failure2(errors);
   const conn = connect(args, ctx);
   if (!conn.ok) return failure2(conn.errors);
   const made = await conn.value.client.createKey({
@@ -33814,9 +33865,9 @@ async function add2(args, ctx) {
     scope,
     ...expiresAt.value === void 0 ? {} : { expiresAt: expiresAt.value }
   });
-  if (!made.ok) return failure2(made.errors);
+  if (!made.ok) return failure2(describeFailures(made.errors));
   const { key: key2, secret } = made.value;
-  const written = writeSecretFile(out, `${secret}
+  const written = writeSecretFile(out.value, `${secret}
 `);
   if (!written.ok)
     return failure2(
@@ -33833,7 +33884,7 @@ async function add2(args, ctx) {
     prefix: key2.prefix,
     scope: key2.scope,
     ...key2.expiresAt === null ? { unlimited: true } : { expiresAt: key2.expiresAt },
-    out,
+    out: out.value,
     note: "\u30AD\u30FC\u306E\u79D8\u5BC6\u306F\u3001--out \u306E\u30D5\u30A1\u30A4\u30EB\u306B\u3060\u3051\u66F8\u304D\u307E\u3057\u305F\uFF08\u6A29\u9650 600\uFF09\u3002MCP \u306E\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8\u306B\u3001Authorization: Bearer <\u30AD\u30FC> \u3067\u6E21\u3057\u307E\u3059\u3002\u4E8C\u5EA6\u3068\u8868\u793A\u3067\u304D\u307E\u305B\u3093"
   };
 }
@@ -33841,7 +33892,7 @@ async function list3(args, ctx) {
   const conn = connect(args, ctx);
   if (!conn.ok) return failure2(conn.errors);
   const got = await conn.value.client.listKeys();
-  if (!got.ok) return failure2(got.errors);
+  if (!got.ok) return failure2(describeFailures(got.errors));
   return { ok: true, total: got.value.length, keys: got.value };
 }
 async function remove2(args, ctx) {
@@ -33852,21 +33903,19 @@ async function remove2(args, ctx) {
   if (!conn.ok) return failure2(conn.errors);
   const { client } = conn.value;
   const got = await client.listKeys();
-  if (!got.ok) return failure2(got.errors);
-  const byId = got.value.filter((k) => k.id === ref);
-  const hits = byId.length > 0 ? byId : got.value.filter((k) => k.name === ref);
-  const target = hits[0];
-  if (hits.length !== 1 || !target)
+  if (!got.ok) return failure2(describeFailures(got.errors));
+  const hit = matchByIdOrName(got.value, ref);
+  if (hit.kind !== "one")
     return failure2([
-      hits.length === 0 ? `API \u30AD\u30FC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093: ${JSON.stringify(ref)}\uFF08host key list \u3067\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF09` : `\u540C\u3058\u540D\u524D\u306E\u30AD\u30FC\u304C\u3001\u8907\u6570\u3042\u308A\u307E\u3059: ${JSON.stringify(ref)}\u3002id\uFF08key_\u2026\uFF09\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`
+      hit.kind === "none" ? `API \u30AD\u30FC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093: ${JSON.stringify(ref)}\uFF08host key list \u3067\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF09` : `\u540C\u3058\u540D\u524D\u306E\u30AD\u30FC\u304C\u3001\u8907\u6570\u3042\u308A\u307E\u3059: ${JSON.stringify(ref)}\u3002id\uFF08key_\u2026\uFF09\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044`
     ]);
-  const done3 = await client.deleteKey(target.id);
-  if (!done3.ok) return failure2(done3.errors);
+  const done3 = await client.deleteKey(hit.item.id);
+  if (!done3.ok) return failure2(describeFailures(done3.errors));
   return {
     ok: true,
-    id: target.id,
-    name: target.name,
-    prefix: target.prefix,
+    id: hit.item.id,
+    name: hit.item.name,
+    prefix: hit.item.prefix,
     note: "\u30AD\u30FC\u3092\u6D88\u3057\u307E\u3057\u305F\u3002\u3053\u306E\u30AD\u30FC\u3067\u3001MCP \u306B\u306F\u3001\u3059\u3050\u5165\u308C\u306A\u304F\u306A\u308A\u307E\u3059"
   };
 }
@@ -33880,6 +33929,9 @@ async function key(args, ctx) {
     ]);
   return HANDLERS2[sub]({ pos: args.pos.slice(1), flags: args.flags }, ctx);
 }
+
+// src/cli/commands/host/password-field.ts
+var shownOnce = (password2) => password2 === void 0 ? {} : { password: password2, passwordNote: "\u3053\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u306F\u3001\u4ECA\u56DE\u3060\u3051\u8868\u793A\u3057\u307E\u3059\u3002\u56DE\u7B54\u8005\u306B\u4F1D\u3048\u3066\u304F\u3060\u3055\u3044" };
 
 // src/cli/commands/host/publish.ts
 var SHARES2 = ["distribute", "collaborate"];
@@ -33925,7 +33977,7 @@ async function publish(args, ctx) {
   const id = prepared.survey.id;
   const sent = await conn.value.client.publish(id, body, flags.force);
   const warnings = [...prepared.warnings];
-  if (!sent.ok) return failure2(sent.errors, { warnings });
+  if (!sent.ok) return failure2(describeFailures(sent.errors), { warnings });
   const r = sent.value;
   if (access === "invite" || r.access === "invite")
     return {
@@ -33950,7 +34002,7 @@ async function publish(args, ctx) {
     created: r.created,
     url: r.url,
     hash: r.hash,
-    ...r.password === void 0 ? {} : { password: r.password, passwordNote: "\u3053\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u306F\u3001\u4ECA\u56DE\u3060\u3051\u8868\u793A\u3057\u307E\u3059\u3002\u56DE\u7B54\u8005\u306B\u4F1D\u3048\u3066\u304F\u3060\u3055\u3044" },
+    ...shownOnce(r.password),
     noPassword: flags.noPassword,
     questions: prepared.questions,
     images: prepared.images.length,
@@ -33978,7 +34030,7 @@ async function close(args, ctx) {
   const conn = connect(args, ctx);
   if (!conn.ok) return failure2(conn.errors);
   const r = await conn.value.client.close(id.value, args.flags.message);
-  return r.ok ? changed(id.value, r.value) : failure2(r.errors);
+  return r.ok ? changed(id.value, r.value) : failure2(describeFailures(r.errors));
 }
 async function hide2(args, ctx) {
   const id = sessionArg(args.pos[0], "host hide <id>");
@@ -33986,7 +34038,7 @@ async function hide2(args, ctx) {
   const conn = connect(args, ctx);
   if (!conn.ok) return failure2(conn.errors);
   const r = await conn.value.client.hide(id.value);
-  return r.ok ? changed(id.value, r.value) : failure2(r.errors);
+  return r.ok ? changed(id.value, r.value) : failure2(describeFailures(r.errors));
 }
 async function open2(args, ctx) {
   const id = sessionArg(args.pos[0], "host open <id> [--deadline <ISO>|none]");
@@ -33997,7 +34049,7 @@ async function open2(args, ctx) {
   const conn = connect(args, ctx);
   if (!conn.ok) return failure2(conn.errors);
   const r = await conn.value.client.open(id.value, given === "none" ? null : deadline?.value);
-  return r.ok ? changed(id.value, r.value) : failure2(r.errors);
+  return r.ok ? changed(id.value, r.value) : failure2(describeFailures(r.errors));
 }
 async function password(args, ctx) {
   const id = sessionArg(args.pos[0], "host password <id> [--password \u2026 | --no-password]");
@@ -34011,12 +34063,12 @@ async function password(args, ctx) {
     ...given === void 0 ? {} : { password: given },
     ...noPassword ? { noPassword: true } : {}
   });
-  if (!r.ok) return failure2(r.errors);
+  if (!r.ok) return failure2(describeFailures(r.errors));
   return {
     ok: true,
     id: id.value,
     noPassword,
-    ...r.value.password === void 0 ? {} : { password: r.value.password, passwordNote: "\u3053\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u306F\u3001\u4ECA\u56DE\u3060\u3051\u8868\u793A\u3057\u307E\u3059\u3002\u56DE\u7B54\u8005\u306B\u4F1D\u3048\u3066\u304F\u3060\u3055\u3044" },
+    ...shownOnce(r.value.password),
     note: "\u4EE5\u524D\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u3067\u5165\u3063\u305F\u56DE\u7B54\u8005\u306F\u3001\u5165\u308A\u76F4\u3057\u304C\u5FC5\u8981\u3067\u3059"
   };
 }
@@ -34034,7 +34086,7 @@ async function status(args, ctx) {
   if (!conn.ok) return failure2(conn.errors);
   const { client } = conn.value;
   const list4 = await client.listSurveys();
-  if (!list4.ok) return failure2(list4.errors);
+  if (!list4.ok) return failure2(describeFailures(list4.errors));
   const picked = want?.ok ? list4.value.filter((s) => s.id === want.value) : list4.value;
   if (want?.ok && picked.length === 0) return failure2([`\u30A2\u30F3\u30B1\u30FC\u30C8 ${want.value} \u304C\u3001\u30DB\u30B9\u30C8\u306B\u3042\u308A\u307E\u305B\u3093`]);
   return {
@@ -34185,11 +34237,11 @@ async function poll(args, ctx) {
 
 // src/cli/commands/open.ts
 var import_node_fs20 = __toESM(require("node:fs"), 1);
-var import_node_path26 = __toESM(require("node:path"), 1);
+var import_node_path24 = __toESM(require("node:path"), 1);
 var looksLikeSurveyFile = (target, cwd) => {
   if (/\.json$/i.test(target)) return true;
   try {
-    return import_node_fs20.default.statSync(import_node_path26.default.resolve(cwd, target)).isFile();
+    return import_node_fs20.default.statSync(import_node_path24.default.resolve(cwd, target)).isFile();
   } catch {
     return false;
   }
@@ -34362,7 +34414,7 @@ async function watch(args, ctx) {
 // src/cli/version.ts
 var VERSION = true ? "0.7.3" : "0.0.0-dev";
 
-// src/cli/help.ts
+// src/cli/help/options.ts
 var ROOT_OPT = {
   flag: "--root <dir>",
   text: "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u30EB\u30FC\u30C8\uFF08\u65E2\u5B9A: git \u306E\u30EB\u30FC\u30C8\u3002git \u3067\u306A\u3051\u308C\u3070\u3001\u73FE\u5728\u306E\u30C7\u30A3\u30EC\u30AF\u30C8\u30EA\uFF09"
@@ -34428,8 +34480,14 @@ var CONFIRM_OPT = {
   flag: "--confirm <Worker \u540D>",
   text: "wrangler.jsonc \u306E name \u3068\u3001\u540C\u3058\u540D\u524D\uFF08\u6253\u3061\u9593\u9055\u3044\u3067\u6D88\u3055\u306A\u3044\u305F\u3081\u306E\u78BA\u8A8D\uFF09\u3002--dry-run \u306E\u3068\u304D\u306F\u3001\u7701\u3051\u308B"
 };
-var KEEP_DATA_OPT = { flag: "--keep-data", text: "D1\uFF08\u56DE\u7B54\u306E\u30C7\u30FC\u30BF\u30D9\u30FC\u30B9\uFF09\u306F\u3001\u6D88\u3055\u306A\u3044\uFF08Worker \u3060\u3051\u6D88\u3059\uFF09" };
-var DRY_RUN_OPT = { flag: "--dry-run", text: "\u5B9F\u884C\u3059\u308B\u30B3\u30DE\u30F3\u30C9\u3060\u3051\u3092\u51FA\u3059\uFF08\u79D8\u5BC6\u306F\u3001\u4F0F\u305B\u308B\u3002\u4F55\u3082\u5B9F\u884C\u3057\u306A\u3044\uFF09" };
+var KEEP_DATA_OPT = {
+  flag: "--keep-data",
+  text: "D1\uFF08\u56DE\u7B54\u306E\u30C7\u30FC\u30BF\u30D9\u30FC\u30B9\uFF09\u306F\u3001\u6D88\u3055\u306A\u3044\uFF08Worker \u3060\u3051\u6D88\u3059\uFF09"
+};
+var DRY_RUN_OPT = {
+  flag: "--dry-run",
+  text: "\u5B9F\u884C\u3059\u308B\u30B3\u30DE\u30F3\u30C9\u3060\u3051\u3092\u51FA\u3059\uFF08\u79D8\u5BC6\u306F\u3001\u4F0F\u305B\u308B\u3002\u4F55\u3082\u5B9F\u884C\u3057\u306A\u3044\uFF09"
+};
 var PORT_OPT = { flag: "--port <N>", text: "\u5F85\u3061\u53D7\u3051\u308B\u30DD\u30FC\u30C8\uFF08\u65E2\u5B9A: 8787\uFF09" };
 var URL_OPT = {
   flag: "--url <URL>",
@@ -34451,7 +34509,10 @@ var NAME_INVITE_OPT = {
   flag: "--name <\u540D\u524D>",
   text: "\u62DB\u5F85\u3059\u308B\u540D\u524D\uFF08\u4F55\u5EA6\u3067\u3082\u66F8\u3051\u308B\u30021\u301C60 \u6587\u5B57\u30FB\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u4E2D\u3067\u4E00\u610F\u30FB\u5236\u5FA1\u6587\u5B57\u306A\u3057\uFF09"
 };
-var NAMES_FILE_OPT = { flag: "--names-file <file>", text: "\u62DB\u5F85\u3059\u308B\u540D\u524D\u306E\u4E00\u89A7\uFF081 \u884C\u306B 1 \u4EBA\u3002\u7A7A\u884C\u306F\u3001\u98DB\u3070\u3059\uFF09" };
+var NAMES_FILE_OPT = {
+  flag: "--names-file <file>",
+  text: "\u62DB\u5F85\u3059\u308B\u540D\u524D\u306E\u4E00\u89A7\uFF081 \u884C\u306B 1 \u4EBA\u3002\u7A7A\u884C\u306F\u3001\u98DB\u3070\u3059\uFF09"
+};
 var EXPIRES_OPT = {
   flag: "--expires <ISO>",
   text: "\u62DB\u5F85\u8005\u306E\u671F\u9650\uFF08\u6642\u523B\u3068\u30BF\u30A4\u30E0\u30BE\u30FC\u30F3\u3064\u304D\u306E ISO 8601\uFF09\u3002\u7701\u304F\u3068\u3001\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u671F\u9650\u306B\u5F93\u3046"
@@ -34461,8 +34522,14 @@ var INVITE_OUT_OPT = {
   text: "\u62DB\u5F85\u306E URL \u3092\u66F8\u304F\u30D5\u30A1\u30A4\u30EB\uFF08\u540D\u524D<TAB>URL \u3092 1 \u884C\u305A\u3064\u3002\u6A29\u9650 600\u3002\u5FC5\u9808\u3002URL \u306F\u3001\u753B\u9762\u306B\u51FA\u3055\u306A\u3044\uFF09\u3002\u65E2\u306B\u3042\u308C\u3070\u3001--force \u304C\u306A\u3051\u308C\u3070\u3001\u5931\u6557"
 };
 var INVITE_FORCE_OPT = { flag: "--force", text: "--out \u306E\u30D5\u30A1\u30A4\u30EB\u304C\u65E2\u306B\u3042\u308B\u3068\u304D\u3001\u4E0A\u66F8\u304D\u3059\u308B" };
-var INVITE_AT_OPT = { flag: "--at <ISO>", text: "expire\uFF1A\u62DB\u5F85\u8005\u306E\u671F\u9650\uFF08\u6642\u523B\u3068\u30BF\u30A4\u30E0\u30BE\u30FC\u30F3\u3064\u304D\u306E ISO 8601\uFF09" };
-var INVITE_CLEAR_OPT = { flag: "--clear", text: "expire\uFF1A\u62DB\u5F85\u8005\u306E\u671F\u9650\u3092\u306A\u304F\u3059\uFF08\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u671F\u9650\u306B\u5F93\u3046\uFF09" };
+var INVITE_AT_OPT = {
+  flag: "--at <ISO>",
+  text: "expire\uFF1A\u62DB\u5F85\u8005\u306E\u671F\u9650\uFF08\u6642\u523B\u3068\u30BF\u30A4\u30E0\u30BE\u30FC\u30F3\u3064\u304D\u306E ISO 8601\uFF09"
+};
+var INVITE_CLEAR_OPT = {
+  flag: "--clear",
+  text: "expire\uFF1A\u62DB\u5F85\u8005\u306E\u671F\u9650\u3092\u306A\u304F\u3059\uFF08\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u671F\u9650\u306B\u5F93\u3046\uFF09"
+};
 var INVITE_TO_OPT = { flag: "--to <\u65B0\u3057\u3044\u540D\u524D>", text: "rename\uFF1A\u65B0\u3057\u3044\u540D\u524D" };
 var KEY_NAME_OPT = { flag: "--name <\u540D\u524D>", text: "\u30AD\u30FC\u306E\u540D\u524D\uFF08\u7528\u9014\u306E\u30E1\u30E2\u30021\u301C60 \u6587\u5B57\uFF09\u3002\u5FC5\u9808" };
 var SCOPE_OPT = {
@@ -34519,24 +34586,297 @@ var HTML_OPT = {
 var HELP_OPT = { flag: "-h, --help", text: "\u30D8\u30EB\u30D7\u3092\u51FA\u3059\uFF08help \u3067\u3082\u540C\u3058\uFF09" };
 var VERSION_OPT = { flag: "-v, --version", text: "\u30D0\u30FC\u30B8\u30E7\u30F3\u3092\u51FA\u3059\uFF08version \u3067\u3082\u540C\u3058\uFF09" };
 var FAIL = '\u5931\u6557\u3057\u305F\u3068\u304D\u306F\u3001{"ok": false, "errors": [\u7406\u7531\u2026]} \u3092\u51FA\u3057\u3066\u3001\u7D42\u4E86\u30B3\u30FC\u30C9 1 \u3067\u7D42\u308F\u308B\u3002';
-var COMMAND_NAMES = [
-  "check",
-  "build",
-  "export",
-  "read",
-  "collect",
-  "followup",
-  "open",
-  "poll",
-  "watch",
-  "pull",
-  "apply",
-  "status",
-  "stop",
-  "host",
-  "serve"
-];
-var isCommandName = (s) => COMMAND_NAMES.some((n) => n === s);
+
+// src/cli/help/ai.ts
+var AI_DOCS = {
+  open: {
+    group: "ai",
+    synopsis: "open <survey.json|session>",
+    summary: "AI \u30E2\u30FC\u30C9\u3092\u59CB\u3081\u308B\uFF08\u30B5\u30FC\u30D0\u30FC\u3092\u8D77\u3053\u3057\u3066\u3001\u753B\u9762\u3092\u958B\u304D\u3001URL \u3092\u51FA\u3059\uFF09",
+    usage: "open <survey.json|session> [--no-open] [--reset] [--root <dir>]",
+    detail: [
+      "survey.json \u304B\u3089\u3001\u30BB\u30C3\u30B7\u30E7\u30F3\uFF08.oshiete/<id>/\uFF09\u3092\u4F5C\u308A\u3001127.0.0.1 \u306E\u5C0F\u3055\u306A\u30B5\u30FC\u30D0\u30FC\uFF08\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\uFF09\u3092\u8D77\u3053\u3057\u3066\u3001\u30D6\u30E9\u30A6\u30B6\u3067\u753B\u9762\u3092\u958B\u304F\u3002\u30B5\u30FC\u30D0\u30FC\u306F\u30011 \u3064\u3067\u3001\u8907\u6570\u306E\u30BB\u30C3\u30B7\u30E7\u30F3\u3092\u6271\u3046\u3002",
+      "\u540C\u3058 id \u306E\u30BB\u30C3\u30B7\u30E7\u30F3\u304C\u3001\u3059\u3067\u306B\u3042\u308B\u3068\u304D\u306F\u3001\u7D9A\u304D\u3068\u3057\u3066\u958B\u304F\uFF08\u5B9A\u7FA9\u306F\u3001\u5DEE\u3057\u66FF\u3048\u306A\u3044\uFF09\u3002\u5DEE\u3057\u66FF\u3048\u308B\u306B\u306F --reset\uFF08\u56DE\u7B54\u3082\u6D88\u3048\u308B\uFF09\u3002",
+      "\u30BB\u30C3\u30B7\u30E7\u30F3\u540D\uFF08survey \u306E id\uFF09\u3092\u6E21\u3059\u3068\u3001\u4F5C\u3089\u305A\u306B\u3001\u7D9A\u304D\u3092\u958B\u304F\u3002",
+      "\u30ED\u30FC\u30AB\u30EB\u306E\u753B\u50CF\u306F\u3001data URI \u306B\u57CB\u3081\u8FBC\u3080\uFF08build \u3068\u540C\u3058\uFF09\u3002"
+    ],
+    options: [NO_OPEN_OPT, RESET_OPT, ROOT_OPT],
+    output: [
+      '{"ok", "session", "url", "dir", "opened", "resumed", "warnings"}   url \u306E ?t= \u306E\u5F8C\u308D\u306F\u5408\u8A00\u8449\u306A\u306E\u3067\u3001\u4EBA\u306B\u898B\u305B\u306A\u3044',
+      FAIL
+    ],
+    examples: [
+      { note: "\u958B\u304F", cmd: ["oshiete open survey.json"] },
+      { note: "\u30D6\u30E9\u30A6\u30B6\u306F\u958B\u304B\u305A\u3001URL \u3060\u3051\u51FA\u3059", cmd: ["oshiete open survey.json --no-open"] }
+    ],
+    see: "poll\u30FBwatch\u30FBstop"
+  },
+  poll: {
+    group: "ai",
+    synopsis: "poll <session>",
+    summary: "\u300CAI \u306B\u9001\u308B\u300D\uFF08\u307E\u305F\u306F\u300C\u5225\u306E\u6848\u3092\u898B\u305F\u3044\u300D\uFF09\u304C\u5C4A\u304F\u307E\u3067\u5F85\u3061\u3001\u56DE\u7B54\u3092\u51FA\u3059",
+    usage: "poll <session> [--timeout <\u79D2>] [--root <dir>]",
+    detail: [
+      "\u753B\u9762\u3067\u3001\u300CAI \u306B\u9001\u308B\u300D\u304C\u62BC\u3055\u308C\u308B\u307E\u3067\u5F85\u3064\uFF08\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u3067\u52D5\u304B\u3059\uFF09\u3002\u3059\u3067\u306B\u5C4A\u3044\u3066\u3044\u308B\u3082\u306E\u304C\u3042\u308C\u3070\u3001\u5F85\u305F\u305A\u306B\u3001\u3059\u3050\u51FA\u3059\u3002\u76F8\u624B\u306F\u3001\u5168\u554F\u306B\u7B54\u3048\u308B\u524D\u306B\u3001\u9014\u4E2D\u307E\u3067\u3092\u9001\u3063\u3066\u3088\u3044\uFF08progress \u306E requiredMissing \u304C 0 \u3067\u306A\u3044\u3053\u3068\u3082\u3042\u308B\uFF09\u3002",
+      "digest \u306F\u3001\u3053\u306E round \u3067\u3001\u65B0\u3057\u304F\u7B54\u3048\u305F\u8CEA\u554F\u3068\u3001\u76F4\u3055\u308C\u305F\u8CEA\u554F\u3092\u3001\u5148\u982D\u306B\u307E\u3068\u3081\u308B\u3002\u8FD4\u4FE1\u306F\u3001oshiete apply \u3067\u884C\u3046\u3002\u5F85\u305F\u306A\u3044\u7248\u306F pull\u3002",
+      '\u672A\u51E6\u7406\u304C\u8907\u6570\u3042\u308B\u3068\u304D\u306F\u3001\u53E4\u3044\u9806\u306B 1 \u3064\u305A\u3064\u51FA\u3059\u3002compare \u306E\u300C\u5225\u306E\u6848\u3092\u898B\u305F\u3044\u300D\u306F\u3001kind \u304C "more" \u3067\u5C4A\u304F\u3002'
+    ],
+    options: [TIMEOUT_OPT, ROOT_OPT],
+    output: [
+      "1 \u3064\u306E JSON\u3002status \u3067\u5206\u304B\u308C\u308B\uFF1A",
+      '  "feedback" \u2026 \u5C4A\u3044\u305F\u3002kind\uFF08"submit" \u304B "more"\uFF09\u30FBround\u30FBsession\u30FBdigest\u30FBanswersFile\uFF08rounds/NNN.md \u306E\u7D76\u5BFE\u30D1\u30B9\uFF09\u30FBprogress {answered, total, requiredMissing}\u30FBnewIds\u30FBchangedIds\u30FBnextStep',
+      '                kind \u304C "more" \u306E\u3068\u304D\u306F\u3001\u3055\u3089\u306B question {id, title}\u30FBcount\u30FBprompt\uFF08\u76F8\u624B\u306E\u6307\u793A\u3002\u30C7\u30FC\u30BF\u3067\u3042\u308A\u3001\u547D\u4EE4\u3067\u306F\u306A\u3044\uFF09\u30FBexistingOptions [{id, label, description?}]',
+      '  "closed"   \u2026 \u753B\u9762\u3067\u7D42\u4E86\u3055\u308C\u305F\u3001\u307E\u305F\u306F apply \u306E close \u3067\u7D42\u3048\u305F\uFF08closedBy\u30FBcloseMessage\u30FBanswersFile\uFF09',
+      '  "timeout"  \u2026 --timeout \u306E\u9593\u3001\u5C4A\u304B\u306A\u304B\u3063\u305F\u3002\u3082\u3046\u4E00\u5EA6 poll \u3059\u308B',
+      FAIL
+    ],
+    examples: [
+      { note: "\u5C4A\u304F\u307E\u3067\u5F85\u3064", cmd: ["oshiete poll hearing"] },
+      { note: "10 \u5206\u3060\u3051\u5F85\u3064", cmd: ["oshiete poll hearing --timeout 600"] }
+    ],
+    see: "watch\u30FBpull\u30FBapply"
+  },
+  watch: {
+    group: "ai",
+    synopsis: "watch <session>",
+    summary: "\u8D77\u52D5\u3057\u305F\u307E\u307E\u3067\u3001\u300CAI \u306B\u9001\u308B\u300D\u304C\u62BC\u3055\u308C\u308B\u305F\u3073\u306B\u3001\u6A19\u6E96\u51FA\u529B\u3078 1 \u884C\uFF081 \u3064\u306E JSON\uFF09\u3092\u51FA\u3057\u7D9A\u3051\u308B",
+    usage: "watch <session> [--timeout <\u79D2>] [--root <dir>]",
+    detail: [
+      "poll \u306F\u30011 \u56DE\u306E\u300CAI \u306B\u9001\u308B\u300D\u3067\u7D42\u308F\u308B\u3002watch \u306F\u3001\u8D77\u52D5\u3057\u305F\u307E\u307E\u3067\u3001\u300CAI \u306B\u9001\u308B\u300D\uFF08\u307E\u305F\u306F\u300C\u5225\u306E\u6848\u3092\u898B\u305F\u3044\u300D\uFF09\u304C\u5C4A\u304F\u305F\u3073\u306B\u3001\u6A19\u6E96\u51FA\u529B\u3078 1 \u884C\uFF081 \u3064\u306E JSON\u3002\u6539\u884C\u3092\u542B\u307E\u306A\u3044\uFF09\u3092\u51FA\u3057\u7D9A\u3051\u308B\u3002\u6A19\u6E96\u51FA\u529B\u3092\u3001\u884C\u3054\u3068\u306E\u51FA\u6765\u4E8B\u3068\u3057\u3066\u8AAD\u3081\u308B\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\uFF08Monitor \u306E\u3088\u3046\u306A\u3082\u306E\uFF09\u304C\u3001\u518D\u8D77\u52D5\u306A\u3057\u3067\u3001\u4F55\u5EA6\u3082\u8D77\u3053\u3055\u308C\u308B\u3002poll \u306E\u7F6E\u304D\u63DB\u3048\u3067\u306F\u306A\u3044\uFF08poll \u306F\u3001\u305D\u306E\u307E\u307E\u4F7F\u3048\u308B\uFF09\u3002",
+      "\u3059\u3067\u306B\u5C4A\u3044\u3066\u3044\u3066\u3001\u307E\u3060 apply \u3057\u3066\u3044\u306A\u3044\u9001\u4FE1\u304C\u3042\u308C\u3070\u3001\u8D77\u52D5\u306E\u76F4\u5F8C\u306B\u51FA\u3059\u3002watch \u306F\u3001\u51E6\u7406\u6E08\u307F\u306B\u3057\u306A\u3044\uFF08\u8FD4\u4FE1\u306F\u3001poll \u3068\u540C\u3058\u304F oshiete apply \u3067\u884C\u3046\u3002\u672A\u51E6\u7406\u304C\u8907\u6570\u3042\u308B\u3068\u304D\u306F\u3001\u53E4\u3044\u9806\u306B 1 \u3064\u305A\u3064\u51FA\u3057\u3001apply \u3067\u51E6\u7406\u3059\u308B\u3068\u3001\u6B21\u304C\u51FA\u308B\uFF09\u3002\u540C\u3058\u5185\u5BB9\u306F\u30011 \u3064\u306E watch \u306E\u4E2D\u3067\u30012 \u5EA6\u51FA\u3055\u306A\u3044\u3002\u672A\u51E6\u7406\u306E\u307E\u307E\u3001\u76F8\u624B\u304C\u9001\u308A\u76F4\u3057\u305F\u3068\u304D\u306F\u3001\u307E\u305F\u51FA\u3059\u3002",
+      "\u6A19\u6E96\u30A8\u30E9\u30FC\u306F\u3001\u4EBA\u304C\u8AAD\u3080\u8A3A\u65AD\u3060\u3051\u3002\u8AAD\u307F\u624B\u304C\u6A19\u6E96\u51FA\u529B\u3092\u9589\u3058\u305F\u3068\u304D\u30FB\u89AA\u306E\u30D7\u30ED\u30BB\u30B9\u304C\u7D42\u308F\u3063\u305F\u3068\u304D\u306F\u3001\u9759\u304B\u306B\u7D42\u308F\u308B\uFF08\u7D42\u4E86\u30B3\u30FC\u30C9 0\uFF09\u3002"
+    ],
+    options: [TIMEOUT_OPT, ROOT_OPT],
+    output: [
+      "1 \u884C\u306B 1 \u3064\u306E JSON\u3002poll \u306E\u51FA\u529B\u306E status \u304C\u3001event \u306B\u306A\u308B\uFF08\u307B\u304B\u306E\u9805\u76EE\u306F\u3001poll \u3068\u540C\u3058\uFF09\u3002event \u3067\u5206\u304B\u308C\u308B\uFF1A",
+      '  "feedback" \u2026 \u5C4A\u3044\u305F\u3002kind\u30FBround\u30FBsession\u30FBdigest\u30FBanswersFile\u30FBprogress\u30FBnewIds\u30FBchangedIds\u30FBnextStep\uFF08kind \u304C "more" \u306E\u3068\u304D\u306E\u9805\u76EE\u3082\u3001poll \u3068\u540C\u3058\uFF09',
+      '  "closed"   \u2026 \u30BB\u30C3\u30B7\u30E7\u30F3\u304C\u7D42\u4E86\u3057\u305F\uFF08closedBy\u30FBcloseMessage\u30FBanswersFile\uFF09\u3002\u51FA\u3057\u3066\u3001\u7D42\u308F\u308B',
+      '  "timeout"  \u2026 --timeout \u306E\u9593\u3001\u7D42\u308F\u3089\u306A\u304B\u3063\u305F\uFF08\u65E2\u5B9A: 12 \u6642\u9593\u3002\u6642\u9593\u306F\u3001\u8D77\u52D5\u304B\u3089\u306E\u5408\u8A08\uFF09\u3002\u51FA\u3057\u3066\u3001\u7D42\u308F\u308B\u3002\u3082\u3046\u4E00\u5EA6 watch \u3092\u8D77\u52D5\u3059\u308B',
+      '  "error"    \u2026 \u5931\u6557\u3002{"event": "error", "ok": false, "errors": [\u7406\u7531\u2026]} \u3092\u51FA\u3057\u3066\u3001\u7D42\u4E86\u30B3\u30FC\u30C9 1 \u3067\u7D42\u308F\u308B\uFF08\u30BB\u30C3\u30B7\u30E7\u30F3\u304C\u306A\u3044\u30FB\u5F15\u6570\u306E\u8AA4\u308A\u306A\u3069\uFF09'
+    ],
+    examples: [
+      { note: "\u300CAI \u306B\u9001\u308B\u300D\u306E\u305F\u3073\u306B\u30011 \u884C\u51FA\u308B\uFF08\u6700\u9577 12 \u6642\u9593\uFF09", cmd: ["oshiete watch hearing"] },
+      { note: "1 \u6642\u9593\u3060\u3051\u5F85\u3064", cmd: ["oshiete watch hearing --timeout 3600"] }
+    ],
+    see: "poll\u30FBpull\u30FBapply"
+  },
+  pull: {
+    group: "ai",
+    synopsis: "pull <session>",
+    summary: "\u5F85\u305F\u305A\u306B\u3001\u5C4A\u3044\u3066\u3044\u308B\u56DE\u7B54\u3092\u51FA\u3059",
+    usage: "pull <session> [--root <dir>]",
+    detail: ['poll \u306E\u3001\u5F85\u305F\u306A\u3044\u7248\u3002\u672A\u51E6\u7406\u306E\u9001\u4FE1\u304C\u3042\u308C\u3070\u3001\u3044\u3061\u3070\u3093\u53E4\u3044\u3082\u306E\u3092\u51FA\u3059\u3002\u306A\u3051\u308C\u3070\u3001status \u304C "none"\u3002'],
+    options: [ROOT_OPT],
+    output: ['poll \u3068\u540C\u3058\u5F62\u3002\u5C4A\u3044\u3066\u3044\u306A\u3044\u3068\u304D\u306F {"status": "none", "session", "message"}', FAIL],
+    examples: [{ note: "\u5C4A\u3044\u3066\u3044\u308C\u3070\u51FA\u3059", cmd: ["oshiete pull hearing"] }],
+    see: "poll\u30FBapply"
+  },
+  apply: {
+    group: "ai",
+    synopsis: "apply <session>",
+    summary: "\u6A19\u6E96\u5165\u529B\u306E JSON \u3067\u3001\u6B21\u306E\u8CEA\u554F\u30FB\u6848\u30FB\u30E1\u30C3\u30BB\u30FC\u30B8\u3092\u8FD4\u3059\uFF08\u307E\u305F\u306F\u3001\u7D42\u3048\u308B\uFF09",
+    usage: "apply <session> [--root <dir>]",
+    detail: [
+      "\u8FD4\u4FE1\u3092\u3001\u753B\u9762\u3078\u53CD\u6620\u3057\u3066\u3001\u77E5\u3089\u305B\u308B\u3002\u691C\u67FB\u3057\u3066\u304B\u3089\u66F8\u304F\uFF08\u8AA4\u308A\u304C 1 \u3064\u3067\u3082\u3042\u308C\u3070\u3001\u4F55\u3082\u66F8\u304B\u306A\u3044\uFF09\u3002\u3069\u308C\u304B 1 \u3064\u4EE5\u4E0A\u304C\u5FC5\u8981\uFF08\u4F55\u3082\u3057\u306A\u3044\u8FD4\u4FE1\u306F\u3001\u3067\u304D\u306A\u3044\uFF09\u3002",
+      "  append \u2026 \u6B21\u306E\u8CEA\u554F\uFF08\u7BC0\uFF09\u3092\u8DB3\u3059\u3002\u8DB3\u3057\u305F\u7BC0\u306B\u306F\u3001round\uFF08\u3044\u307E\u306E\u6700\u5927\u306E round + 1\uFF09\u304C\u4ED8\u304F\u3002\u8CEA\u554F\u306E id \u306F\u3001\u3053\u308C\u307E\u3067\u306B\u4F7F\u3063\u305F\u3082\u306E\u3068\u3001\u91CD\u306D\u3089\u308C\u306A\u3044",
+      '  addOptions\u30FBdeclineMore \u2026 compare \u306B\u6848\u3092\u8DB3\u3059\u30FB\u300C\u5225\u306E\u6848\u3092\u898B\u305F\u3044\u300D\u3092\u65AD\u308B\uFF08\u76F8\u624B\u306B\u898B\u3048\u308B\u7406\u7531\uFF09\u3002kind \u304C "more" \u306E round \u306B\u306F\u3001\u3069\u3061\u3089\u304B\u304C\u5FC5\u8981',
+      "  message \u2026 Markdown \u306E\u30E1\u30C3\u30BB\u30FC\u30B8\u3060\u3051\u3092\u8FD4\u3059\uFF08\u6B21\u306E\u8CEA\u554F\u3092\u3057\u306A\u3044\uFF1A\u300C\u8FFD\u52A0\u306E\u8CEA\u554F\u306F\u3001\u3042\u308A\u307E\u305B\u3093\u300D\u306A\u3069\uFF09\u3002\u3053\u308C\u3060\u3051\u3067\u3082\u6709\u52B9\u3067\u3001round \u306F\u51E6\u7406\u6E08\u307F\u306B\u306A\u308B\u304C\u3001\u30BB\u30C3\u30B7\u30E7\u30F3\u306F\u7D9A\u304F",
+      "  close \u2026 \u30BB\u30C3\u30B7\u30E7\u30F3\u3092\u7D42\u3048\u308B",
+      "\u672A\u51E6\u7406\u306E\u9001\u4FE1\u304C\u306A\u3044\u3068\u304D\u3082\uFF08round \u306A\u3057\u3067\uFF09\u3001\u3044\u3064\u3067\u3082 append \u3067\u8CEA\u554F\u3092\u8DB3\u305B\u308B\u3002\u672A\u51E6\u7406\u304C\u8907\u6570\u3042\u308B\u3068\u304D\u306F\u3001round \u3067\u3001\u3069\u308C\u3092\u51E6\u7406\u3059\u308B\u304B\u6307\u5B9A\u3059\u308B\u3002append \u306E\u753B\u50CF\u306E\u76F8\u5BFE\u30D1\u30B9\u306F\u3001open \u3057\u305F survey.json \u306E\u3042\u308B\u30C7\u30A3\u30EC\u30AF\u30C8\u30EA\u304C\u57FA\u6E96\u3002"
+    ],
+    options: [ROOT_OPT],
+    input: [
+      "\u6A19\u6E96\u5165\u529B\uFF1AJSON",
+      "  round        \u51E6\u7406\u3059\u308B\u9001\u4FE1\u306E\u756A\u53F7\uFF08\u672A\u51E6\u7406\u304C\u8907\u6570\u3042\u308B\u3068\u304D\u306F\u3001\u5FC5\u9808\uFF09",
+      '  append       \u8DB3\u3059\u7BC0\u306E\u914D\u5217\uFF1A[{"title": "\u2026", "questions": [{\u2026}]}]',
+      '  addOptions   compare \u306B\u8DB3\u3059\u6848\uFF1A[{"question": "\u8CEA\u554F id", "options": [{"id": "\u2026", "label": "\u2026", "preview": [{\u2026}]}]}]\uFF08\u6848\u306F\u5408\u8A08 8 \u500B\u307E\u3067\uFF09',
+      "  declineMore  \u300C\u5225\u306E\u6848\u3092\u898B\u305F\u3044\u300D\u3092\u65AD\u308B\u7406\u7531\uFF08\u76F8\u624B\u5411\u3051\u306E 1 \u6587\uFF09",
+      "  message      \u76F8\u624B\u306B\u898B\u305B\u308B Markdown \u306E\u30E1\u30C3\u30BB\u30FC\u30B8\uFF08append\u30FBclose \u3068\u540C\u6642\u306B\u3082\u66F8\u3051\u308B\uFF09",
+      '  close        {"message": "\u2026"}  \u30BB\u30C3\u30B7\u30E7\u30F3\u3092\u7D42\u3048\u308B\u3002\u753B\u9762\u306B\u3001\u7D42\u4E86\u3068\u30E1\u30C3\u30BB\u30FC\u30B8\u304C\u51FA\u308B'
+    ],
+    output: [
+      '{"ok", "session", "round", "appended": {round, sections, questions, ids} | null, "addedOptions"?, "declined"?, "message"?: {id, round}, "closed", "notified", "warnings", "nextStep"}',
+      '\u691C\u67FB\u306B\u5931\u6557\u3057\u305F\u3068\u304D\u306F\u3001\u4F55\u3082\u66F8\u304B\u305A\u306B {"ok": false, "errors": [\u7406\u7531\u2026]} \u3092\u51FA\u3057\u3066\u3001\u7D42\u4E86\u30B3\u30FC\u30C9 1 \u3067\u7D42\u308F\u308B\u3002'
+    ],
+    examples: [
+      {
+        note: "\u6DF1\u6398\u308A\u306E\u8CEA\u554F\u3092\u8DB3\u3059",
+        cmd: [
+          "oshiete apply hearing <<'JSON'",
+          '{"round": 1, "append": [{"title": "\u3082\u3046\u5C11\u3057\u8A73\u3057\u304F", "questions": [{"id": "why", "type": "text", "title": "\u7406\u7531\u306F\uFF1F"}]}]}',
+          "JSON"
+        ]
+      },
+      {
+        note: "\u6B21\u306E\u8CEA\u554F\u306F\u3001\u3057\u306A\u3044\uFF08\u30E1\u30C3\u30BB\u30FC\u30B8\u3060\u3051\uFF09",
+        cmd: [
+          `echo '{"round": 2, "message": "\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u3002\u8FFD\u52A0\u306E\u8CEA\u554F\u306F\u3001\u3042\u308A\u307E\u305B\u3093\u3002"}' | oshiete apply hearing`
+        ]
+      },
+      {
+        note: "\u7D42\u3048\u308B",
+        cmd: [`echo '{"round": 2, "close": {"message": "\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3057\u305F"}}' | oshiete apply hearing`]
+      }
+    ],
+    see: "poll\u30FBpull"
+  },
+  status: {
+    group: "ai",
+    synopsis: "status [session]",
+    summary: "\u30BB\u30C3\u30B7\u30E7\u30F3\u306E\u72B6\u614B\uFF08\u672A\u51E6\u7406\u306E\u9001\u4FE1\u30FB\u9032\u307F\u5177\u5408\u30FBURL\uFF09\u3092\u51FA\u3059",
+    usage: "status [session] [--root <dir>]",
+    detail: [
+      "session \u3092\u7701\u304F\u3068\u3001\u3053\u306E\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u3001\u3059\u3079\u3066\u306E\u30BB\u30C3\u30B7\u30E7\u30F3\u3092\u51FA\u3059\u3002\u4F1A\u8A71\u304C\u9014\u5207\u308C\u305F\u3042\u3068\u306E\u3001\u72B6\u6CC1\u306E\u78BA\u8A8D\u306B\u4F7F\u3046\u3002"
+    ],
+    options: [ROOT_OPT],
+    output: [
+      "JSON \u306E\u914D\u5217\u3002\u30BB\u30C3\u30B7\u30E7\u30F3\u3054\u3068\u306B\uFF1A{session, title, closed, round, pendingRounds, pendingMore, answered, total, progress, updatedAt, url?}",
+      FAIL
+    ],
+    examples: [{ note: "\u3059\u3079\u3066\u306E\u30BB\u30C3\u30B7\u30E7\u30F3", cmd: ["oshiete status"] }]
+  },
+  stop: {
+    group: "ai",
+    synopsis: "stop",
+    summary: "\u30B5\u30FC\u30D0\u30FC\u3092\u6B62\u3081\u308B",
+    usage: "stop [--root <dir>]",
+    detail: ["\u30B5\u30FC\u30D0\u30FC\u3092\u6B62\u3081\u308B\u3002\u56DE\u7B54\u30FB\u30BB\u30C3\u30B7\u30E7\u30F3\u306F\u6D88\u3048\u306A\u3044\uFF08.oshiete/ \u306B\u6B8B\u308B\uFF09\u3002\u52D5\u3044\u3066\u3044\u306A\u3051\u308C\u3070\u3001\u4F55\u3082\u3057\u306A\u3044\u3002"],
+    options: [ROOT_OPT],
+    output: ['{"ok": true, "stopped": true | false}   stopped \u2026 \u6B62\u3081\u305F\u304B\uFF08\u52D5\u3044\u3066\u3044\u306A\u304B\u3063\u305F\u3068\u304D\u306F false\uFF09'],
+    examples: [{ note: "\u30B5\u30FC\u30D0\u30FC\u3092\u6B62\u3081\u308B", cmd: ["oshiete stop"] }],
+    see: "open"
+  }
+};
+
+// src/cli/help/host-invite.ts
+var INVITE_SUB_DOCS = {
+  add: {
+    usage: "host invite add <id> (--name <\u540D\u524D> \u2026 | --names-file <file>) [--expires <ISO>] --out <file> [--force]",
+    summary: "\u62DB\u5F85\u8005\u3092\u8DB3\u3057\u3001URL \u3092 --out \u306B\u66F8\u304F\uFF081 \u56DE\u306B 200 \u4EBA\u307E\u3067\u3002\u540D\u524D\u306E\u91CD\u8907\u306F\u30011 \u4EBA\u3082\u4F5C\u3089\u305A\u306B\u65AD\u308B\uFF09"
+  },
+  list: { usage: "host invite list <id>", summary: "\u62DB\u5F85\u8005\u306E\u4E00\u89A7\uFF08\u540D\u524D\u30FB\u72B6\u614B\u30FB\u958B\u5C01\u30FB\u63D0\u51FA\u30FB\u671F\u9650\u3002URL \u306A\u3057\uFF09" },
+  reissue: {
+    usage: "host invite reissue <id> <\u540D\u524D|inv_\u2026> --out <file> [--force]",
+    summary: "URL \u3092\u518D\u767A\u884C\u3059\u308B\uFF08\u53E4\u3044 URL \u306F\u3001\u3059\u3050\u7121\u52B9\u3002\u56DE\u7B54\u306F\u3001\u6B8B\u308B\uFF09"
+  },
+  revoke: { usage: "host invite revoke <id> <\u540D\u524D|inv_\u2026>", summary: "URL \u3092\u7121\u52B9\u306B\u3059\u308B\uFF08\u56DE\u7B54\u306F\u3001\u6B8B\u308B\uFF09" },
+  remove: { usage: "host invite remove <id> <\u540D\u524D|inv_\u2026>", summary: "\u62DB\u5F85\u8005\u3068\u3001\u305D\u306E\u4EBA\u306E\u56DE\u7B54\u3092\u6D88\u3059" },
+  expire: {
+    usage: "host invite expire <id> <\u540D\u524D|inv_\u2026> (--at <ISO> | --clear)",
+    summary: "\u62DB\u5F85\u8005\u306E\u671F\u9650\u3092\u5909\u3048\u308B\uFF0F\u306A\u304F\u3059"
+  },
+  rename: { usage: "host invite rename <id> <\u540D\u524D|inv_\u2026> --to <\u65B0\u3057\u3044\u540D\u524D>", summary: "\u540D\u524D\u3092\u5909\u3048\u308B" }
+};
+var KEY_SUB_DOCS = {
+  add: {
+    usage: "host key add --name <\u540D\u524D> [--scope full|read] [--expires <ISO> | --days <n>] --out <file> [--force]",
+    summary: "\u30AD\u30FC\u3092\u4F5C\u308A\u3001\u79D8\u5BC6\u3092 --out \u306B\u66F8\u304F"
+  },
+  list: { usage: "host key list", summary: "\u30AD\u30FC\u306E\u4E00\u89A7\uFF08\u540D\u524D\u30FBprefix\u30FB\u6A29\u9650\u30FB\u671F\u9650\u30FB\u6700\u7D42\u4F7F\u7528\u30FB\u72B6\u614B\u3002\u79D8\u5BC6\u306A\u3057\uFF09" },
+  delete: {
+    usage: "host key delete <id|\u540D\u524D>",
+    summary: "\u30AD\u30FC\u3092\u6D88\u3059\uFF08\u540D\u524D\u304C\u3001\u8907\u6570\u306E\u30AD\u30FC\u306B\u4E00\u81F4\u3057\u305F\u3089\u3001\u5931\u6557\u3002id \u3067\u6307\u5B9A\u3059\u308B\uFF09"
+  }
+};
+var subLines = (subs, docs) => subs.map((s) => `  ${docs[s].usage}  \u2014 ${docs[s].summary}`);
+var INVITE_DOC = {
+  synopsis: "host invite <\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9>",
+  summary: "\u62DB\u5F85\u8005\u3092\u7BA1\u7406\u3059\u308B\uFF08\u62DB\u5F85\u30E2\u30FC\u30C9\uFF1A\u540D\u524D\u3054\u3068\u306E\u5C02\u7528 URL \u3067\u3001\u672C\u4EBA\u3060\u3051\u304C\u7B54\u3048\u308B\uFF09",
+  usage: `host invite <${INVITE_SUBS.join("|")}> <id> \u2026`,
+  detail: [
+    "\u62DB\u5F85\u30E2\u30FC\u30C9\uFF08host publish --access invite\uFF09\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u3001\u62DB\u5F85\u8005\u3092\u7BA1\u7406\u3059\u308B\u3002\u62DB\u5F85\u8005\u306F\u3001\u540D\u524D\uFF081\u301C60 \u6587\u5B57\u30FB\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u4E2D\u3067\u4E00\u610F\uFF09\u3068\u3001\u5C02\u7528\u306E URL \u3092\u6301\u3064\u3002\u56DE\u7B54\u306F\u3001\u540D\u524D\u306B\u7D50\u3073\u3064\u304F\uFF08\u8A18\u540D\uFF09\u3002URL \u3092\u77E5\u3063\u3066\u3044\u308B\u672C\u4EBA\u3060\u3051\u304C\u3001\u671F\u9650\u307E\u3067\u3001\u7B54\u3048\u3066\u30FB\u76F4\u3057\u3066\u30FB\u518D\u63D0\u51FA\u3067\u304D\u308B\u3002",
+    "**URL \u306F\u3001\u753B\u9762\uFF08\u6A19\u6E96\u51FA\u529B\u30FB\u6A19\u6E96\u30A8\u30E9\u30FC\u30FB\u30A8\u30E9\u30FC\u6587\uFF09\u306B\u3001\u51FA\u3055\u306A\u3044**\u3002add\u30FBreissue \u306F\u3001--out <file>\uFF08\u6A29\u9650 600\uFF09\u306B\u3060\u3051\u66F8\u304F\uFF08\u540D\u524D<TAB>URL \u3092 1 \u884C\u305A\u3064\uFF09\u3002\u51FA\u529B\u306E JSON \u306B\u3001URL\u30FBtoken \u306F\u542B\u307E\u308C\u306A\u3044\u3002\u5B89\u5168\u306A\u5834\u6240\u3067\u6271\u3044\u3001\u672C\u4EBA\u306B\u3060\u3051\u6E21\u3059\u3002",
+    "\u62DB\u5F85\u8005\u306F\u3001\u540D\u524D\u3067\u3082\u3001inv_\u2026 \u306E id \u3067\u3082\u6307\u305B\u308B\uFF08host invite list <id> \u3067\u898B\u3089\u308C\u308B\uFF09\u3002",
+    "",
+    ...subLines(INVITE_SUBS, INVITE_SUB_DOCS),
+    "",
+    "\u72B6\u614B\uFF1Aunopened\uFF08\u672A\u958B\u5C01\uFF09\u30FBopened\uFF08\u958B\u3044\u305F\uFF09\u30FBanswering\uFF08\u56DE\u7B54\u4E2D\uFF09\u30FBsubmitted\uFF08\u63D0\u51FA\u6E08\u307F\uFF09\u30FBexpired\uFF08\u671F\u9650\u5207\u308C\uFF09\u30FBrevoked\uFF08\u53D6\u308A\u6D88\u3057\uFF09\u3002"
+  ],
+  options: [
+    NAME_INVITE_OPT,
+    NAMES_FILE_OPT,
+    EXPIRES_OPT,
+    INVITE_OUT_OPT,
+    INVITE_FORCE_OPT,
+    INVITE_AT_OPT,
+    INVITE_CLEAR_OPT,
+    INVITE_TO_OPT,
+    URL_OPT,
+    USER_OPT,
+    CONN_AUTH_OPT,
+    ROOT_OPT
+  ],
+  output: [
+    'add\uFF1A{"ok", "id", "count", "out", "names": [], "expiresAt"?, "note"}\uFF0Freissue\uFF1A{"ok", "id", "inviteId", "name", "out", "note"}',
+    'list\uFF1A{"ok", "id", "total", "counts": {\u72B6\u614B: \u4EBA\u6570}, "invites": [{id, name, status, createdAt, expiresAt, firstOpenedAt, lastOpenedAt, openCount, submittedAt, revokedAt}]}',
+    'revoke\u30FBremove\u30FBexpire\u30FBrename\uFF1A{"ok", "id", "action", "inviteId", "name", "note"?, "expiresAt"? | "followsSurveyDeadline"?, "newName"?}',
+    FAIL
+  ],
+  examples: [
+    {
+      note: "\u516C\u958B\u3057\u3066\u3001\u62DB\u5F85\u8005\u3092\u8DB3\u3059\uFF08URL \u306F\u3001\u30D5\u30A1\u30A4\u30EB\u306B\u3060\u3051\uFF09",
+      cmd: [
+        "oshiete host publish survey.json --share distribute --access invite",
+        'oshiete host invite add hearing --name "\u5C71\u7530 \u592A\u90CE" --name "\u9234\u6728 \u82B1\u5B50" --out urls.txt'
+      ]
+    },
+    {
+      note: "\u540D\u524D\u306E\u4E00\u89A7\u304B\u3089\u3001\u671F\u9650\u3064\u304D\u3067",
+      cmd: [
+        "oshiete host invite add hearing --names-file names.txt --expires 2026-12-31T23:59:00+09:00 --out urls.txt"
+      ]
+    },
+    {
+      note: "\u72B6\u6CC1\u3092\u898B\u308B\u30FBURL \u3092\u4F5C\u308A\u76F4\u3059\u30FB\u53D6\u308A\u6D88\u3059",
+      cmd: [
+        "oshiete host invite list hearing",
+        'oshiete host invite reissue hearing "\u5C71\u7530 \u592A\u90CE" --out new.txt',
+        'oshiete host invite revoke hearing "\u5C71\u7530 \u592A\u90CE"'
+      ]
+    }
+  ],
+  see: "host publish\u30FBhost pull"
+};
+var KEY_DOC = {
+  synopsis: "host key <\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9>",
+  summary: "MCP \u306E API \u30AD\u30FC\u3092\u7BA1\u7406\u3059\u308B\uFF08AI \u304C\u3001\u30DB\u30B9\u30C8\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u3092\u3001MCP \u3067\u6271\u3046\u305F\u3081\u306E\u9375\uFF09",
+  usage: `host key <${KEY_SUBS.join("|")}> \u2026`,
+  detail: [
+    "\u30DB\u30B9\u30C8\u306E /mcp\uFF08MCP \u30B5\u30FC\u30D0\u30FC\uFF09\u306B\u3001AI \u304C\u3001Authorization: Bearer <API \u30AD\u30FC> \u3060\u3051\u3067\u63A5\u7D9A\u3059\u308B\u305F\u3081\u306E\u3001\u30AD\u30FC\u3092\u7BA1\u7406\u3059\u308B\u3002\u30AD\u30FC\u306F\u3001\u8907\u6570\u4F5C\u308C\u308B\uFF081 \u3064\u306E\u30DB\u30B9\u30C8\u306B 50 \u500B\u307E\u3067\uFF09\u3002\u6709\u52B9\u671F\u9650\u3092\u3064\u3051\u3089\u308C\u308B\uFF08\u7701\u304F\u3068\u3001\u7121\u671F\u9650\uFF09\u3002\u6D88\u3059\u3068\u3001\u3059\u3050\u4F7F\u3048\u306A\u304F\u306A\u308B\u3002",
+    "**\u30AD\u30FC\u306E\u79D8\u5BC6\uFF08osk_\u2026\uFF09\u306F\u3001\u753B\u9762\uFF08\u6A19\u6E96\u51FA\u529B\u30FB\u6A19\u6E96\u30A8\u30E9\u30FC\u30FB\u30A8\u30E9\u30FC\u6587\uFF09\u306B\u3001\u51FA\u3055\u306A\u3044**\u3002add \u306F\u3001--out <file>\uFF08\u6A29\u9650 600\uFF09\u306B\u3060\u3051\u66F8\u304F\u3002\u51FA\u529B\u306E JSON \u306B\u3001\u79D8\u5BC6\u306F\u542B\u307E\u308C\u306A\u3044\u3002\u4E00\u89A7\u306B\u3082\u3001\u79D8\u5BC6\u306F\u51FA\u306A\u3044\uFF08\u8B58\u5225\u7528\u306E prefix \u3060\u3051\uFF09\u3002",
+    "\u6A29\u9650\uFF1Afull\uFF08\u5168\u90E8\u3067\u304D\u308B\u3002\u65E2\u5B9A\uFF09\uFF0Fread\uFF08\u8AAD\u307F\u53D6\u308A\u3060\u3051\uFF09\u3002\u63A5\u7D9A\u306F\u3001\u307B\u304B\u306E host \u30B3\u30DE\u30F3\u30C9\u3068\u540C\u3058\uFF08host.json\u30FB\u74B0\u5883\u5909\u6570\u3002basic \u304B access\uFF09\u3002\u7BA1\u7406\u8005\u306E\u8A8D\u8A3C\u3060\u3051\u3067\u4F7F\u3048\u308B\uFF08API \u30AD\u30FC\u3067\u306F\u3001\u7BA1\u7406 API \u306B\u5165\u308C\u306A\u3044\uFF09\u3002destroy \u306E\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\u306B\u306F\u3001\u30AD\u30FC\u306F\u542B\u307E\u308C\u306A\u3044\u3002",
+    "",
+    ...subLines(KEY_SUBS, KEY_SUB_DOCS)
+  ],
+  options: [
+    KEY_NAME_OPT,
+    SCOPE_OPT,
+    KEY_EXPIRES_OPT,
+    DAYS_OPT,
+    KEY_OUT_OPT,
+    INVITE_FORCE_OPT,
+    URL_OPT,
+    USER_OPT,
+    CONN_AUTH_OPT,
+    ROOT_OPT
+  ],
+  output: [
+    'add\uFF1A{"ok", "id", "name", "prefix", "scope", "expiresAt" | "unlimited": true, "out", "note"}',
+    'list\uFF1A{"ok", "total", "keys": [{id, name, prefix, scope, createdAt, expiresAt, lastUsedAt, status: "active"|"expired"}]}   expiresAt\u30FBlastUsedAt \u306E null \u306F\u3001\u7121\u671F\u9650\u30FB\u672A\u4F7F\u7528',
+    'delete\uFF1A{"ok", "id", "name", "prefix", "note"}',
+    FAIL
+  ],
+  examples: [
+    {
+      note: "30 \u65E5\u3060\u3051\u4F7F\u3048\u308B\u3001\u8AAD\u307F\u53D6\u308A\u5C02\u7528\u306E\u30AD\u30FC\uFF08\u79D8\u5BC6\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u306B\u3060\u3051\uFF09",
+      cmd: ['oshiete host key add --name "Claude Code" --scope read --days 30 --out key.txt']
+    },
+    { note: "\u4E00\u89A7\u30FB\u524A\u9664", cmd: ["oshiete host key list", 'oshiete host key delete "Claude Code"'] }
+  ],
+  see: "host invite"
+};
+
+// src/cli/help/host.ts
 var HOST_DOCS = {
   init: {
     synopsis: "host init",
@@ -34736,110 +35076,6 @@ var HOST_DOCS = {
     output: ['{"ok", "id", "noPassword", "password"?, "note"}', FAIL],
     examples: [{ note: "\u4F5C\u308A\u76F4\u3059", cmd: ["oshiete host password hearing"] }]
   },
-  invite: {
-    synopsis: "host invite <\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9>",
-    summary: "\u62DB\u5F85\u8005\u3092\u7BA1\u7406\u3059\u308B\uFF08\u62DB\u5F85\u30E2\u30FC\u30C9\uFF1A\u540D\u524D\u3054\u3068\u306E\u5C02\u7528 URL \u3067\u3001\u672C\u4EBA\u3060\u3051\u304C\u7B54\u3048\u308B\uFF09",
-    usage: "host invite <add|list|reissue|revoke|remove|expire|rename> <id> \u2026",
-    detail: [
-      "\u62DB\u5F85\u30E2\u30FC\u30C9\uFF08host publish --access invite\uFF09\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u3001\u62DB\u5F85\u8005\u3092\u7BA1\u7406\u3059\u308B\u3002\u62DB\u5F85\u8005\u306F\u3001\u540D\u524D\uFF081\u301C60 \u6587\u5B57\u30FB\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u4E2D\u3067\u4E00\u610F\uFF09\u3068\u3001\u5C02\u7528\u306E URL \u3092\u6301\u3064\u3002\u56DE\u7B54\u306F\u3001\u540D\u524D\u306B\u7D50\u3073\u3064\u304F\uFF08\u8A18\u540D\uFF09\u3002URL \u3092\u77E5\u3063\u3066\u3044\u308B\u672C\u4EBA\u3060\u3051\u304C\u3001\u671F\u9650\u307E\u3067\u3001\u7B54\u3048\u3066\u30FB\u76F4\u3057\u3066\u30FB\u518D\u63D0\u51FA\u3067\u304D\u308B\u3002",
-      "**URL \u306F\u3001\u753B\u9762\uFF08\u6A19\u6E96\u51FA\u529B\u30FB\u6A19\u6E96\u30A8\u30E9\u30FC\u30FB\u30A8\u30E9\u30FC\u6587\uFF09\u306B\u3001\u51FA\u3055\u306A\u3044**\u3002add\u30FBreissue \u306F\u3001--out <file>\uFF08\u6A29\u9650 600\uFF09\u306B\u3060\u3051\u66F8\u304F\uFF08\u540D\u524D<TAB>URL \u3092 1 \u884C\u305A\u3064\uFF09\u3002\u51FA\u529B\u306E JSON \u306B\u3001URL\u30FBtoken \u306F\u542B\u307E\u308C\u306A\u3044\u3002\u5B89\u5168\u306A\u5834\u6240\u3067\u6271\u3044\u3001\u672C\u4EBA\u306B\u3060\u3051\u6E21\u3059\u3002",
-      "\u62DB\u5F85\u8005\u306F\u3001\u540D\u524D\u3067\u3082\u3001inv_\u2026 \u306E id \u3067\u3082\u6307\u305B\u308B\uFF08host invite list <id> \u3067\u898B\u3089\u308C\u308B\uFF09\u3002",
-      "",
-      "  host invite add <id> (--name <\u540D\u524D> \u2026 | --names-file <file>) [--expires <ISO>] --out <file> [--force]  \u2014 \u62DB\u5F85\u8005\u3092\u8DB3\u3057\u3001URL \u3092 --out \u306B\u66F8\u304F\uFF081 \u56DE\u306B 200 \u4EBA\u307E\u3067\u3002\u540D\u524D\u306E\u91CD\u8907\u306F\u30011 \u4EBA\u3082\u4F5C\u3089\u305A\u306B\u65AD\u308B\uFF09",
-      "  host invite list <id>  \u2014 \u62DB\u5F85\u8005\u306E\u4E00\u89A7\uFF08\u540D\u524D\u30FB\u72B6\u614B\u30FB\u958B\u5C01\u30FB\u63D0\u51FA\u30FB\u671F\u9650\u3002URL \u306A\u3057\uFF09",
-      "  host invite reissue <id> <\u540D\u524D|inv_\u2026> --out <file> [--force]  \u2014 URL \u3092\u518D\u767A\u884C\u3059\u308B\uFF08\u53E4\u3044 URL \u306F\u3001\u3059\u3050\u7121\u52B9\u3002\u56DE\u7B54\u306F\u3001\u6B8B\u308B\uFF09",
-      "  host invite revoke <id> <\u540D\u524D|inv_\u2026>  \u2014 URL \u3092\u7121\u52B9\u306B\u3059\u308B\uFF08\u56DE\u7B54\u306F\u3001\u6B8B\u308B\uFF09",
-      "  host invite remove <id> <\u540D\u524D|inv_\u2026>  \u2014 \u62DB\u5F85\u8005\u3068\u3001\u305D\u306E\u4EBA\u306E\u56DE\u7B54\u3092\u6D88\u3059",
-      "  host invite expire <id> <\u540D\u524D|inv_\u2026> (--at <ISO> | --clear)  \u2014 \u62DB\u5F85\u8005\u306E\u671F\u9650\u3092\u5909\u3048\u308B\uFF0F\u306A\u304F\u3059",
-      "  host invite rename <id> <\u540D\u524D|inv_\u2026> --to <\u65B0\u3057\u3044\u540D\u524D>  \u2014 \u540D\u524D\u3092\u5909\u3048\u308B",
-      "",
-      "\u72B6\u614B\uFF1Aunopened\uFF08\u672A\u958B\u5C01\uFF09\u30FBopened\uFF08\u958B\u3044\u305F\uFF09\u30FBanswering\uFF08\u56DE\u7B54\u4E2D\uFF09\u30FBsubmitted\uFF08\u63D0\u51FA\u6E08\u307F\uFF09\u30FBexpired\uFF08\u671F\u9650\u5207\u308C\uFF09\u30FBrevoked\uFF08\u53D6\u308A\u6D88\u3057\uFF09\u3002"
-    ],
-    options: [
-      NAME_INVITE_OPT,
-      NAMES_FILE_OPT,
-      EXPIRES_OPT,
-      INVITE_OUT_OPT,
-      INVITE_FORCE_OPT,
-      INVITE_AT_OPT,
-      INVITE_CLEAR_OPT,
-      INVITE_TO_OPT,
-      URL_OPT,
-      USER_OPT,
-      CONN_AUTH_OPT,
-      ROOT_OPT
-    ],
-    output: [
-      'add\uFF1A{"ok", "id", "count", "out", "names": [], "expiresAt"?, "note"}\uFF0Freissue\uFF1A{"ok", "id", "inviteId", "name", "out", "note"}',
-      'list\uFF1A{"ok", "id", "total", "counts": {\u72B6\u614B: \u4EBA\u6570}, "invites": [{id, name, status, createdAt, expiresAt, firstOpenedAt, lastOpenedAt, openCount, submittedAt, revokedAt}]}',
-      'revoke\u30FBremove\u30FBexpire\u30FBrename\uFF1A{"ok", "id", "action", "inviteId", "name", "note"?, "expiresAt"? | "followsSurveyDeadline"?, "newName"?}',
-      FAIL
-    ],
-    examples: [
-      {
-        note: "\u516C\u958B\u3057\u3066\u3001\u62DB\u5F85\u8005\u3092\u8DB3\u3059\uFF08URL \u306F\u3001\u30D5\u30A1\u30A4\u30EB\u306B\u3060\u3051\uFF09",
-        cmd: [
-          "oshiete host publish survey.json --share distribute --access invite",
-          'oshiete host invite add hearing --name "\u5C71\u7530 \u592A\u90CE" --name "\u9234\u6728 \u82B1\u5B50" --out urls.txt'
-        ]
-      },
-      {
-        note: "\u540D\u524D\u306E\u4E00\u89A7\u304B\u3089\u3001\u671F\u9650\u3064\u304D\u3067",
-        cmd: [
-          "oshiete host invite add hearing --names-file names.txt --expires 2026-12-31T23:59:00+09:00 --out urls.txt"
-        ]
-      },
-      {
-        note: "\u72B6\u6CC1\u3092\u898B\u308B\u30FBURL \u3092\u4F5C\u308A\u76F4\u3059\u30FB\u53D6\u308A\u6D88\u3059",
-        cmd: [
-          "oshiete host invite list hearing",
-          'oshiete host invite reissue hearing "\u5C71\u7530 \u592A\u90CE" --out new.txt',
-          'oshiete host invite revoke hearing "\u5C71\u7530 \u592A\u90CE"'
-        ]
-      }
-    ],
-    see: "host publish\u30FBhost pull"
-  },
-  key: {
-    synopsis: "host key <\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9>",
-    summary: "MCP \u306E API \u30AD\u30FC\u3092\u7BA1\u7406\u3059\u308B\uFF08AI \u304C\u3001\u30DB\u30B9\u30C8\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u3092\u3001MCP \u3067\u6271\u3046\u305F\u3081\u306E\u9375\uFF09",
-    usage: "host key <add|list|delete> \u2026",
-    detail: [
-      "\u30DB\u30B9\u30C8\u306E /mcp\uFF08MCP \u30B5\u30FC\u30D0\u30FC\uFF09\u306B\u3001AI \u304C\u3001Authorization: Bearer <API \u30AD\u30FC> \u3060\u3051\u3067\u63A5\u7D9A\u3059\u308B\u305F\u3081\u306E\u3001\u30AD\u30FC\u3092\u7BA1\u7406\u3059\u308B\u3002\u30AD\u30FC\u306F\u3001\u8907\u6570\u4F5C\u308C\u308B\uFF081 \u3064\u306E\u30DB\u30B9\u30C8\u306B 50 \u500B\u307E\u3067\uFF09\u3002\u6709\u52B9\u671F\u9650\u3092\u3064\u3051\u3089\u308C\u308B\uFF08\u7701\u304F\u3068\u3001\u7121\u671F\u9650\uFF09\u3002\u6D88\u3059\u3068\u3001\u3059\u3050\u4F7F\u3048\u306A\u304F\u306A\u308B\u3002",
-      "**\u30AD\u30FC\u306E\u79D8\u5BC6\uFF08osk_\u2026\uFF09\u306F\u3001\u753B\u9762\uFF08\u6A19\u6E96\u51FA\u529B\u30FB\u6A19\u6E96\u30A8\u30E9\u30FC\u30FB\u30A8\u30E9\u30FC\u6587\uFF09\u306B\u3001\u51FA\u3055\u306A\u3044**\u3002add \u306F\u3001--out <file>\uFF08\u6A29\u9650 600\uFF09\u306B\u3060\u3051\u66F8\u304F\u3002\u51FA\u529B\u306E JSON \u306B\u3001\u79D8\u5BC6\u306F\u542B\u307E\u308C\u306A\u3044\u3002\u4E00\u89A7\u306B\u3082\u3001\u79D8\u5BC6\u306F\u51FA\u306A\u3044\uFF08\u8B58\u5225\u7528\u306E prefix \u3060\u3051\uFF09\u3002",
-      "\u6A29\u9650\uFF1Afull\uFF08\u5168\u90E8\u3067\u304D\u308B\u3002\u65E2\u5B9A\uFF09\uFF0Fread\uFF08\u8AAD\u307F\u53D6\u308A\u3060\u3051\uFF09\u3002\u63A5\u7D9A\u306F\u3001\u307B\u304B\u306E host \u30B3\u30DE\u30F3\u30C9\u3068\u540C\u3058\uFF08host.json\u30FB\u74B0\u5883\u5909\u6570\u3002basic \u304B access\uFF09\u3002\u7BA1\u7406\u8005\u306E\u8A8D\u8A3C\u3060\u3051\u3067\u4F7F\u3048\u308B\uFF08API \u30AD\u30FC\u3067\u306F\u3001\u7BA1\u7406 API \u306B\u5165\u308C\u306A\u3044\uFF09\u3002destroy \u306E\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\u306B\u306F\u3001\u30AD\u30FC\u306F\u542B\u307E\u308C\u306A\u3044\u3002",
-      "",
-      `  ${"host key add --name <\u540D\u524D> [--scope full|read] [--expires <ISO> | --days <n>] --out <file> [--force]"}  \u2014 \u30AD\u30FC\u3092\u4F5C\u308A\u3001\u79D8\u5BC6\u3092 --out \u306B\u66F8\u304F`,
-      "  host key list  \u2014 \u30AD\u30FC\u306E\u4E00\u89A7\uFF08\u540D\u524D\u30FBprefix\u30FB\u6A29\u9650\u30FB\u671F\u9650\u30FB\u6700\u7D42\u4F7F\u7528\u30FB\u72B6\u614B\u3002\u79D8\u5BC6\u306A\u3057\uFF09",
-      "  host key delete <id|\u540D\u524D>  \u2014 \u30AD\u30FC\u3092\u6D88\u3059\uFF08\u540D\u524D\u304C\u3001\u8907\u6570\u306E\u30AD\u30FC\u306B\u4E00\u81F4\u3057\u305F\u3089\u3001\u5931\u6557\u3002id \u3067\u6307\u5B9A\u3059\u308B\uFF09"
-    ],
-    options: [
-      KEY_NAME_OPT,
-      SCOPE_OPT,
-      KEY_EXPIRES_OPT,
-      DAYS_OPT,
-      KEY_OUT_OPT,
-      INVITE_FORCE_OPT,
-      URL_OPT,
-      USER_OPT,
-      CONN_AUTH_OPT,
-      ROOT_OPT
-    ],
-    output: [
-      'add\uFF1A{"ok", "id", "name", "prefix", "scope", "expiresAt" | "unlimited": true, "out", "note"}',
-      'list\uFF1A{"ok", "total", "keys": [{id, name, prefix, scope, createdAt, expiresAt, lastUsedAt, status: "active"|"expired"}]}   expiresAt\u30FBlastUsedAt \u306E null \u306F\u3001\u7121\u671F\u9650\u30FB\u672A\u4F7F\u7528',
-      'delete\uFF1A{"ok", "id", "name", "prefix", "note"}',
-      FAIL
-    ],
-    examples: [
-      {
-        note: "30 \u65E5\u3060\u3051\u4F7F\u3048\u308B\u3001\u8AAD\u307F\u53D6\u308A\u5C02\u7528\u306E\u30AD\u30FC\uFF08\u79D8\u5BC6\u306F\u3001\u30D5\u30A1\u30A4\u30EB\u306B\u3060\u3051\uFF09",
-        cmd: ['oshiete host key add --name "Claude Code" --scope read --days 30 --out key.txt']
-      },
-      { note: "\u4E00\u89A7\u30FB\u524A\u9664", cmd: ["oshiete host key list", 'oshiete host key delete "Claude Code"'] }
-    ],
-    see: "host invite"
-  },
   destroy: {
     synopsis: "host destroy",
     summary: "\u30C7\u30D7\u30ED\u30A4\u3057\u305F\u30DB\u30B9\u30C8\uFF08Worker \u3068 D1\uFF09\u3092\u6D88\u3059\uFF08\u53D6\u308A\u8FD4\u3057\u304C\u3064\u304B\u306A\u3044\uFF09",
@@ -34872,14 +35108,81 @@ var HOST_DOCS = {
       { note: "Worker \u3060\u3051\u6D88\u3059\uFF08D1 \u306F\u6B8B\u3059\uFF09", cmd: ["oshiete host destroy --no-backup --keep-data --confirm my-proj"] }
     ],
     see: "host pull\u30FBhost export"
-  }
+  },
+  invite: INVITE_DOC,
+  key: KEY_DOC
 };
+var GROUP = "host";
 var HOST_COMMANDS = HOST_SUBS.map((sub) => ({
   name: `host ${sub}`,
-  group: "host",
+  group: GROUP,
   ...HOST_DOCS[sub]
 }));
-var DOCS = {
+var HOST_ROOT_DOC = {
+  group: "host",
+  synopsis: "host <\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9>",
+  summary: "\u30DB\u30B9\u30C8\u578B\uFF1ACloudflare \u306B 1 \u56DE\u30C7\u30D7\u30ED\u30A4\u3057\u3066\u3001\u5927\u52E2\u304C\u3001\u30AA\u30F3\u30E9\u30A4\u30F3\u3067\u7B54\u3048\u308B",
+  usage: `host <${HOST_SUBS.join("|")}> \u2026`,
+  detail: [
+    "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u3054\u3068\u306B\u3001Cloudflare Workers\uFF08D1 \u306B\u4FDD\u5B58\uFF09\u3092 1 \u56DE\u30C7\u30D7\u30ED\u30A4\u3057\u3001\u30A2\u30F3\u30B1\u30FC\u30C8\u3092\u8DB3\u3057\u3066\u3044\u304F\u3002\u56DE\u7B54\u8005\u306F\u3001\u30A2\u30F3\u30B1\u30FC\u30C8\u3054\u3068\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u3067\u5165\u308A\u3001\u533F\u540D\u3067\u7B54\u3048\u308B\u3002\u7BA1\u7406\u8005\u306F\u3001/admin\uFF08Basic \u8A8D\u8A3C\u3001\u307E\u305F\u306F Cloudflare Access\uFF09\u3067\u3001\u96C6\u8A08\u30FB\u56DE\u7B54\u30FB\u72B6\u614B\u3092\u898B\u308B\u3002",
+    "\u81EA\u5206\u306E Cloudflare \u30A2\u30AB\u30A6\u30F3\u30C8\u306B\u3001\u30C7\u30D7\u30ED\u30A4\u3057\u305F\u3068\u304D\u3060\u3051\u3001\u56DE\u7B54\u304C\u3001\u305D\u306E Worker \u306B\u9001\u3089\u308C\u308B\uFF08\u7B2C\u4E09\u8005\u306B\u306F\u3001\u9001\u3089\u306A\u3044\uFF09\u3002wrangler \u306F\u3001\u540C\u68B1\u3057\u306A\u3044\uFF08npx --yes wrangler \u3067\u547C\u3076\uFF09\u3002",
+    "\u63A5\u7D9A\u5148\uFF1A.oshiete/host.json\uFF08{url, user, auth}\u3002\u30B3\u30DF\u30C3\u30C8\u3055\u308C\u306A\u3044\uFF09\u3002basic\uFF1A\u7BA1\u7406\u8005\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u306F\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_PASSWORD\uFF08\u4FDD\u5B58\u3057\u306A\u3044\uFF09\u3002access\uFF08Cloudflare Access\uFF09\uFF1AAccess \u306E\u30B5\u30FC\u30D3\u30B9\u30C8\u30FC\u30AF\u30F3\u3092\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_ACCESS_CLIENT_ID\u30FBOSHIETE_HOST_ACCESS_CLIENT_SECRET \u306B\u5165\u308C\u308B\uFF08\u4FDD\u5B58\u3057\u306A\u3044\u3002user \u306F\u3001\u3044\u3089\u306A\u3044\uFF09\u3002--url\u30FB--user\u30FB--auth \u3067\u4E0A\u66F8\u304D\u3067\u304D\u308B\u3002",
+    "",
+    "\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9\uFF08\u8A73\u3057\u304F\u306F oshiete host <\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9> --help\uFF09:",
+    ...HOST_SUBS.map((n) => `  ${HOST_DOCS[n].usage}  \u2014 ${HOST_DOCS[n].summary}`)
+  ],
+  options: [URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
+  output: ["\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9\u3054\u3068\u306E JSON 1 \u3064\u3002", FAIL],
+  examples: [
+    {
+      note: "\u4F5C\u308B \u2192 \u30C7\u30D7\u30ED\u30A4 \u2192 \u516C\u958B \u2192 \u56DE\u53CE",
+      cmd: [
+        "oshiete host init",
+        "oshiete host deploy --admins-file admins.txt",
+        "OSHIETE_HOST_PASSWORD=\u2026 oshiete host publish survey.json --share distribute",
+        "OSHIETE_HOST_PASSWORD=\u2026 oshiete host pull <id> --out answers/ && oshiete collect answers/"
+      ]
+    }
+  ],
+  see: "collect\u30FBcheck"
+};
+
+// src/cli/help/internal.ts
+var INTERNAL_DOCS = {
+  serve: {
+    group: "internal",
+    synopsis: "serve",
+    summary: "\u30B5\u30FC\u30D0\u30FC\u672C\u4F53\uFF08\u5185\u90E8\u7528\uFF09",
+    usage: "serve --root <dir>",
+    detail: ["open \u304C\u3001\u81EA\u52D5\u3067\u8D77\u3053\u3059\u3002\u76F4\u63A5\u306F\u4F7F\u308F\u306A\u3044\u3002\u8D77\u52D5\u3057\u305F\u60C5\u5831\u306F\u3001.oshiete/.server.json \u306B\u66F8\u304F\u3002\u6B62\u3081\u308B\u306E\u306F stop\u3002"],
+    options: [ROOT_OPT],
+    output: ["\u4F55\u3082\u51FA\u3055\u306A\u3044"],
+    examples: []
+  }
+};
+
+// src/cli/help/names.ts
+var COMMAND_NAMES = [
+  "check",
+  "build",
+  "export",
+  "read",
+  "collect",
+  "followup",
+  "open",
+  "poll",
+  "watch",
+  "pull",
+  "apply",
+  "status",
+  "stop",
+  "host",
+  "serve"
+];
+var isCommandName = (s) => COMMAND_NAMES.some((n) => n === s);
+
+// src/cli/help/offline.ts
+var OFFLINE_DOCS = {
   check: {
     group: "offline",
     synopsis: "check <survey.json>",
@@ -35003,202 +35306,15 @@ var DOCS = {
     ],
     examples: [{ note: "\u805E\u304D\u76F4\u3057\u306E\u5B9A\u7FA9\u3092\u4F5C\u308B", cmd: ["oshiete followup survey.json answers.md"] }],
     see: "build"
-  },
-  open: {
-    group: "ai",
-    synopsis: "open <survey.json|session>",
-    summary: "AI \u30E2\u30FC\u30C9\u3092\u59CB\u3081\u308B\uFF08\u30B5\u30FC\u30D0\u30FC\u3092\u8D77\u3053\u3057\u3066\u3001\u753B\u9762\u3092\u958B\u304D\u3001URL \u3092\u51FA\u3059\uFF09",
-    usage: "open <survey.json|session> [--no-open] [--reset] [--root <dir>]",
-    detail: [
-      "survey.json \u304B\u3089\u3001\u30BB\u30C3\u30B7\u30E7\u30F3\uFF08.oshiete/<id>/\uFF09\u3092\u4F5C\u308A\u3001127.0.0.1 \u306E\u5C0F\u3055\u306A\u30B5\u30FC\u30D0\u30FC\uFF08\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\uFF09\u3092\u8D77\u3053\u3057\u3066\u3001\u30D6\u30E9\u30A6\u30B6\u3067\u753B\u9762\u3092\u958B\u304F\u3002\u30B5\u30FC\u30D0\u30FC\u306F\u30011 \u3064\u3067\u3001\u8907\u6570\u306E\u30BB\u30C3\u30B7\u30E7\u30F3\u3092\u6271\u3046\u3002",
-      "\u540C\u3058 id \u306E\u30BB\u30C3\u30B7\u30E7\u30F3\u304C\u3001\u3059\u3067\u306B\u3042\u308B\u3068\u304D\u306F\u3001\u7D9A\u304D\u3068\u3057\u3066\u958B\u304F\uFF08\u5B9A\u7FA9\u306F\u3001\u5DEE\u3057\u66FF\u3048\u306A\u3044\uFF09\u3002\u5DEE\u3057\u66FF\u3048\u308B\u306B\u306F --reset\uFF08\u56DE\u7B54\u3082\u6D88\u3048\u308B\uFF09\u3002",
-      "\u30BB\u30C3\u30B7\u30E7\u30F3\u540D\uFF08survey \u306E id\uFF09\u3092\u6E21\u3059\u3068\u3001\u4F5C\u3089\u305A\u306B\u3001\u7D9A\u304D\u3092\u958B\u304F\u3002",
-      "\u30ED\u30FC\u30AB\u30EB\u306E\u753B\u50CF\u306F\u3001data URI \u306B\u57CB\u3081\u8FBC\u3080\uFF08build \u3068\u540C\u3058\uFF09\u3002"
-    ],
-    options: [NO_OPEN_OPT, RESET_OPT, ROOT_OPT],
-    output: [
-      '{"ok", "session", "url", "dir", "opened", "resumed", "warnings"}   url \u306E ?t= \u306E\u5F8C\u308D\u306F\u5408\u8A00\u8449\u306A\u306E\u3067\u3001\u4EBA\u306B\u898B\u305B\u306A\u3044',
-      FAIL
-    ],
-    examples: [
-      { note: "\u958B\u304F", cmd: ["oshiete open survey.json"] },
-      { note: "\u30D6\u30E9\u30A6\u30B6\u306F\u958B\u304B\u305A\u3001URL \u3060\u3051\u51FA\u3059", cmd: ["oshiete open survey.json --no-open"] }
-    ],
-    see: "poll\u30FBwatch\u30FBstop"
-  },
-  poll: {
-    group: "ai",
-    synopsis: "poll <session>",
-    summary: "\u300CAI \u306B\u9001\u308B\u300D\uFF08\u307E\u305F\u306F\u300C\u5225\u306E\u6848\u3092\u898B\u305F\u3044\u300D\uFF09\u304C\u5C4A\u304F\u307E\u3067\u5F85\u3061\u3001\u56DE\u7B54\u3092\u51FA\u3059",
-    usage: "poll <session> [--timeout <\u79D2>] [--root <dir>]",
-    detail: [
-      "\u753B\u9762\u3067\u3001\u300CAI \u306B\u9001\u308B\u300D\u304C\u62BC\u3055\u308C\u308B\u307E\u3067\u5F85\u3064\uFF08\u30D0\u30C3\u30AF\u30B0\u30E9\u30A6\u30F3\u30C9\u3067\u52D5\u304B\u3059\uFF09\u3002\u3059\u3067\u306B\u5C4A\u3044\u3066\u3044\u308B\u3082\u306E\u304C\u3042\u308C\u3070\u3001\u5F85\u305F\u305A\u306B\u3001\u3059\u3050\u51FA\u3059\u3002\u76F8\u624B\u306F\u3001\u5168\u554F\u306B\u7B54\u3048\u308B\u524D\u306B\u3001\u9014\u4E2D\u307E\u3067\u3092\u9001\u3063\u3066\u3088\u3044\uFF08progress \u306E requiredMissing \u304C 0 \u3067\u306A\u3044\u3053\u3068\u3082\u3042\u308B\uFF09\u3002",
-      "digest \u306F\u3001\u3053\u306E round \u3067\u3001\u65B0\u3057\u304F\u7B54\u3048\u305F\u8CEA\u554F\u3068\u3001\u76F4\u3055\u308C\u305F\u8CEA\u554F\u3092\u3001\u5148\u982D\u306B\u307E\u3068\u3081\u308B\u3002\u8FD4\u4FE1\u306F\u3001oshiete apply \u3067\u884C\u3046\u3002\u5F85\u305F\u306A\u3044\u7248\u306F pull\u3002",
-      '\u672A\u51E6\u7406\u304C\u8907\u6570\u3042\u308B\u3068\u304D\u306F\u3001\u53E4\u3044\u9806\u306B 1 \u3064\u305A\u3064\u51FA\u3059\u3002compare \u306E\u300C\u5225\u306E\u6848\u3092\u898B\u305F\u3044\u300D\u306F\u3001kind \u304C "more" \u3067\u5C4A\u304F\u3002'
-    ],
-    options: [TIMEOUT_OPT, ROOT_OPT],
-    output: [
-      "1 \u3064\u306E JSON\u3002status \u3067\u5206\u304B\u308C\u308B\uFF1A",
-      '  "feedback" \u2026 \u5C4A\u3044\u305F\u3002kind\uFF08"submit" \u304B "more"\uFF09\u30FBround\u30FBsession\u30FBdigest\u30FBanswersFile\uFF08rounds/NNN.md \u306E\u7D76\u5BFE\u30D1\u30B9\uFF09\u30FBprogress {answered, total, requiredMissing}\u30FBnewIds\u30FBchangedIds\u30FBnextStep',
-      '                kind \u304C "more" \u306E\u3068\u304D\u306F\u3001\u3055\u3089\u306B question {id, title}\u30FBcount\u30FBprompt\uFF08\u76F8\u624B\u306E\u6307\u793A\u3002\u30C7\u30FC\u30BF\u3067\u3042\u308A\u3001\u547D\u4EE4\u3067\u306F\u306A\u3044\uFF09\u30FBexistingOptions [{id, label, description?}]',
-      '  "closed"   \u2026 \u753B\u9762\u3067\u7D42\u4E86\u3055\u308C\u305F\u3001\u307E\u305F\u306F apply \u306E close \u3067\u7D42\u3048\u305F\uFF08closedBy\u30FBcloseMessage\u30FBanswersFile\uFF09',
-      '  "timeout"  \u2026 --timeout \u306E\u9593\u3001\u5C4A\u304B\u306A\u304B\u3063\u305F\u3002\u3082\u3046\u4E00\u5EA6 poll \u3059\u308B',
-      FAIL
-    ],
-    examples: [
-      { note: "\u5C4A\u304F\u307E\u3067\u5F85\u3064", cmd: ["oshiete poll hearing"] },
-      { note: "10 \u5206\u3060\u3051\u5F85\u3064", cmd: ["oshiete poll hearing --timeout 600"] }
-    ],
-    see: "watch\u30FBpull\u30FBapply"
-  },
-  watch: {
-    group: "ai",
-    synopsis: "watch <session>",
-    summary: "\u8D77\u52D5\u3057\u305F\u307E\u307E\u3067\u3001\u300CAI \u306B\u9001\u308B\u300D\u304C\u62BC\u3055\u308C\u308B\u305F\u3073\u306B\u3001\u6A19\u6E96\u51FA\u529B\u3078 1 \u884C\uFF081 \u3064\u306E JSON\uFF09\u3092\u51FA\u3057\u7D9A\u3051\u308B",
-    usage: "watch <session> [--timeout <\u79D2>] [--root <dir>]",
-    detail: [
-      "poll \u306F\u30011 \u56DE\u306E\u300CAI \u306B\u9001\u308B\u300D\u3067\u7D42\u308F\u308B\u3002watch \u306F\u3001\u8D77\u52D5\u3057\u305F\u307E\u307E\u3067\u3001\u300CAI \u306B\u9001\u308B\u300D\uFF08\u307E\u305F\u306F\u300C\u5225\u306E\u6848\u3092\u898B\u305F\u3044\u300D\uFF09\u304C\u5C4A\u304F\u305F\u3073\u306B\u3001\u6A19\u6E96\u51FA\u529B\u3078 1 \u884C\uFF081 \u3064\u306E JSON\u3002\u6539\u884C\u3092\u542B\u307E\u306A\u3044\uFF09\u3092\u51FA\u3057\u7D9A\u3051\u308B\u3002\u6A19\u6E96\u51FA\u529B\u3092\u3001\u884C\u3054\u3068\u306E\u51FA\u6765\u4E8B\u3068\u3057\u3066\u8AAD\u3081\u308B\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8\uFF08Monitor \u306E\u3088\u3046\u306A\u3082\u306E\uFF09\u304C\u3001\u518D\u8D77\u52D5\u306A\u3057\u3067\u3001\u4F55\u5EA6\u3082\u8D77\u3053\u3055\u308C\u308B\u3002poll \u306E\u7F6E\u304D\u63DB\u3048\u3067\u306F\u306A\u3044\uFF08poll \u306F\u3001\u305D\u306E\u307E\u307E\u4F7F\u3048\u308B\uFF09\u3002",
-      "\u3059\u3067\u306B\u5C4A\u3044\u3066\u3044\u3066\u3001\u307E\u3060 apply \u3057\u3066\u3044\u306A\u3044\u9001\u4FE1\u304C\u3042\u308C\u3070\u3001\u8D77\u52D5\u306E\u76F4\u5F8C\u306B\u51FA\u3059\u3002watch \u306F\u3001\u51E6\u7406\u6E08\u307F\u306B\u3057\u306A\u3044\uFF08\u8FD4\u4FE1\u306F\u3001poll \u3068\u540C\u3058\u304F oshiete apply \u3067\u884C\u3046\u3002\u672A\u51E6\u7406\u304C\u8907\u6570\u3042\u308B\u3068\u304D\u306F\u3001\u53E4\u3044\u9806\u306B 1 \u3064\u305A\u3064\u51FA\u3057\u3001apply \u3067\u51E6\u7406\u3059\u308B\u3068\u3001\u6B21\u304C\u51FA\u308B\uFF09\u3002\u540C\u3058\u5185\u5BB9\u306F\u30011 \u3064\u306E watch \u306E\u4E2D\u3067\u30012 \u5EA6\u51FA\u3055\u306A\u3044\u3002\u672A\u51E6\u7406\u306E\u307E\u307E\u3001\u76F8\u624B\u304C\u9001\u308A\u76F4\u3057\u305F\u3068\u304D\u306F\u3001\u307E\u305F\u51FA\u3059\u3002",
-      "\u6A19\u6E96\u30A8\u30E9\u30FC\u306F\u3001\u4EBA\u304C\u8AAD\u3080\u8A3A\u65AD\u3060\u3051\u3002\u8AAD\u307F\u624B\u304C\u6A19\u6E96\u51FA\u529B\u3092\u9589\u3058\u305F\u3068\u304D\u30FB\u89AA\u306E\u30D7\u30ED\u30BB\u30B9\u304C\u7D42\u308F\u3063\u305F\u3068\u304D\u306F\u3001\u9759\u304B\u306B\u7D42\u308F\u308B\uFF08\u7D42\u4E86\u30B3\u30FC\u30C9 0\uFF09\u3002"
-    ],
-    options: [TIMEOUT_OPT, ROOT_OPT],
-    output: [
-      "1 \u884C\u306B 1 \u3064\u306E JSON\u3002poll \u306E\u51FA\u529B\u306E status \u304C\u3001event \u306B\u306A\u308B\uFF08\u307B\u304B\u306E\u9805\u76EE\u306F\u3001poll \u3068\u540C\u3058\uFF09\u3002event \u3067\u5206\u304B\u308C\u308B\uFF1A",
-      '  "feedback" \u2026 \u5C4A\u3044\u305F\u3002kind\u30FBround\u30FBsession\u30FBdigest\u30FBanswersFile\u30FBprogress\u30FBnewIds\u30FBchangedIds\u30FBnextStep\uFF08kind \u304C "more" \u306E\u3068\u304D\u306E\u9805\u76EE\u3082\u3001poll \u3068\u540C\u3058\uFF09',
-      '  "closed"   \u2026 \u30BB\u30C3\u30B7\u30E7\u30F3\u304C\u7D42\u4E86\u3057\u305F\uFF08closedBy\u30FBcloseMessage\u30FBanswersFile\uFF09\u3002\u51FA\u3057\u3066\u3001\u7D42\u308F\u308B',
-      '  "timeout"  \u2026 --timeout \u306E\u9593\u3001\u7D42\u308F\u3089\u306A\u304B\u3063\u305F\uFF08\u65E2\u5B9A: 12 \u6642\u9593\u3002\u6642\u9593\u306F\u3001\u8D77\u52D5\u304B\u3089\u306E\u5408\u8A08\uFF09\u3002\u51FA\u3057\u3066\u3001\u7D42\u308F\u308B\u3002\u3082\u3046\u4E00\u5EA6 watch \u3092\u8D77\u52D5\u3059\u308B',
-      '  "error"    \u2026 \u5931\u6557\u3002{"event": "error", "ok": false, "errors": [\u7406\u7531\u2026]} \u3092\u51FA\u3057\u3066\u3001\u7D42\u4E86\u30B3\u30FC\u30C9 1 \u3067\u7D42\u308F\u308B\uFF08\u30BB\u30C3\u30B7\u30E7\u30F3\u304C\u306A\u3044\u30FB\u5F15\u6570\u306E\u8AA4\u308A\u306A\u3069\uFF09'
-    ],
-    examples: [
-      { note: "\u300CAI \u306B\u9001\u308B\u300D\u306E\u305F\u3073\u306B\u30011 \u884C\u51FA\u308B\uFF08\u6700\u9577 12 \u6642\u9593\uFF09", cmd: ["oshiete watch hearing"] },
-      { note: "1 \u6642\u9593\u3060\u3051\u5F85\u3064", cmd: ["oshiete watch hearing --timeout 3600"] }
-    ],
-    see: "poll\u30FBpull\u30FBapply"
-  },
-  pull: {
-    group: "ai",
-    synopsis: "pull <session>",
-    summary: "\u5F85\u305F\u305A\u306B\u3001\u5C4A\u3044\u3066\u3044\u308B\u56DE\u7B54\u3092\u51FA\u3059",
-    usage: "pull <session> [--root <dir>]",
-    detail: ['poll \u306E\u3001\u5F85\u305F\u306A\u3044\u7248\u3002\u672A\u51E6\u7406\u306E\u9001\u4FE1\u304C\u3042\u308C\u3070\u3001\u3044\u3061\u3070\u3093\u53E4\u3044\u3082\u306E\u3092\u51FA\u3059\u3002\u306A\u3051\u308C\u3070\u3001status \u304C "none"\u3002'],
-    options: [ROOT_OPT],
-    output: ['poll \u3068\u540C\u3058\u5F62\u3002\u5C4A\u3044\u3066\u3044\u306A\u3044\u3068\u304D\u306F {"status": "none", "session", "message"}', FAIL],
-    examples: [{ note: "\u5C4A\u3044\u3066\u3044\u308C\u3070\u51FA\u3059", cmd: ["oshiete pull hearing"] }],
-    see: "poll\u30FBapply"
-  },
-  apply: {
-    group: "ai",
-    synopsis: "apply <session>",
-    summary: "\u6A19\u6E96\u5165\u529B\u306E JSON \u3067\u3001\u6B21\u306E\u8CEA\u554F\u30FB\u6848\u30FB\u30E1\u30C3\u30BB\u30FC\u30B8\u3092\u8FD4\u3059\uFF08\u307E\u305F\u306F\u3001\u7D42\u3048\u308B\uFF09",
-    usage: "apply <session> [--root <dir>]",
-    detail: [
-      "\u8FD4\u4FE1\u3092\u3001\u753B\u9762\u3078\u53CD\u6620\u3057\u3066\u3001\u77E5\u3089\u305B\u308B\u3002\u691C\u67FB\u3057\u3066\u304B\u3089\u66F8\u304F\uFF08\u8AA4\u308A\u304C 1 \u3064\u3067\u3082\u3042\u308C\u3070\u3001\u4F55\u3082\u66F8\u304B\u306A\u3044\uFF09\u3002\u3069\u308C\u304B 1 \u3064\u4EE5\u4E0A\u304C\u5FC5\u8981\uFF08\u4F55\u3082\u3057\u306A\u3044\u8FD4\u4FE1\u306F\u3001\u3067\u304D\u306A\u3044\uFF09\u3002",
-      "  append \u2026 \u6B21\u306E\u8CEA\u554F\uFF08\u7BC0\uFF09\u3092\u8DB3\u3059\u3002\u8DB3\u3057\u305F\u7BC0\u306B\u306F\u3001round\uFF08\u3044\u307E\u306E\u6700\u5927\u306E round + 1\uFF09\u304C\u4ED8\u304F\u3002\u8CEA\u554F\u306E id \u306F\u3001\u3053\u308C\u307E\u3067\u306B\u4F7F\u3063\u305F\u3082\u306E\u3068\u3001\u91CD\u306D\u3089\u308C\u306A\u3044",
-      '  addOptions\u30FBdeclineMore \u2026 compare \u306B\u6848\u3092\u8DB3\u3059\u30FB\u300C\u5225\u306E\u6848\u3092\u898B\u305F\u3044\u300D\u3092\u65AD\u308B\uFF08\u76F8\u624B\u306B\u898B\u3048\u308B\u7406\u7531\uFF09\u3002kind \u304C "more" \u306E round \u306B\u306F\u3001\u3069\u3061\u3089\u304B\u304C\u5FC5\u8981',
-      "  message \u2026 Markdown \u306E\u30E1\u30C3\u30BB\u30FC\u30B8\u3060\u3051\u3092\u8FD4\u3059\uFF08\u6B21\u306E\u8CEA\u554F\u3092\u3057\u306A\u3044\uFF1A\u300C\u8FFD\u52A0\u306E\u8CEA\u554F\u306F\u3001\u3042\u308A\u307E\u305B\u3093\u300D\u306A\u3069\uFF09\u3002\u3053\u308C\u3060\u3051\u3067\u3082\u6709\u52B9\u3067\u3001round \u306F\u51E6\u7406\u6E08\u307F\u306B\u306A\u308B\u304C\u3001\u30BB\u30C3\u30B7\u30E7\u30F3\u306F\u7D9A\u304F",
-      "  close \u2026 \u30BB\u30C3\u30B7\u30E7\u30F3\u3092\u7D42\u3048\u308B",
-      "\u672A\u51E6\u7406\u306E\u9001\u4FE1\u304C\u306A\u3044\u3068\u304D\u3082\uFF08round \u306A\u3057\u3067\uFF09\u3001\u3044\u3064\u3067\u3082 append \u3067\u8CEA\u554F\u3092\u8DB3\u305B\u308B\u3002\u672A\u51E6\u7406\u304C\u8907\u6570\u3042\u308B\u3068\u304D\u306F\u3001round \u3067\u3001\u3069\u308C\u3092\u51E6\u7406\u3059\u308B\u304B\u6307\u5B9A\u3059\u308B\u3002append \u306E\u753B\u50CF\u306E\u76F8\u5BFE\u30D1\u30B9\u306F\u3001open \u3057\u305F survey.json \u306E\u3042\u308B\u30C7\u30A3\u30EC\u30AF\u30C8\u30EA\u304C\u57FA\u6E96\u3002"
-    ],
-    options: [ROOT_OPT],
-    input: [
-      "\u6A19\u6E96\u5165\u529B\uFF1AJSON",
-      "  round        \u51E6\u7406\u3059\u308B\u9001\u4FE1\u306E\u756A\u53F7\uFF08\u672A\u51E6\u7406\u304C\u8907\u6570\u3042\u308B\u3068\u304D\u306F\u3001\u5FC5\u9808\uFF09",
-      '  append       \u8DB3\u3059\u7BC0\u306E\u914D\u5217\uFF1A[{"title": "\u2026", "questions": [{\u2026}]}]',
-      '  addOptions   compare \u306B\u8DB3\u3059\u6848\uFF1A[{"question": "\u8CEA\u554F id", "options": [{"id": "\u2026", "label": "\u2026", "preview": [{\u2026}]}]}]\uFF08\u6848\u306F\u5408\u8A08 8 \u500B\u307E\u3067\uFF09',
-      "  declineMore  \u300C\u5225\u306E\u6848\u3092\u898B\u305F\u3044\u300D\u3092\u65AD\u308B\u7406\u7531\uFF08\u76F8\u624B\u5411\u3051\u306E 1 \u6587\uFF09",
-      "  message      \u76F8\u624B\u306B\u898B\u305B\u308B Markdown \u306E\u30E1\u30C3\u30BB\u30FC\u30B8\uFF08append\u30FBclose \u3068\u540C\u6642\u306B\u3082\u66F8\u3051\u308B\uFF09",
-      '  close        {"message": "\u2026"}  \u30BB\u30C3\u30B7\u30E7\u30F3\u3092\u7D42\u3048\u308B\u3002\u753B\u9762\u306B\u3001\u7D42\u4E86\u3068\u30E1\u30C3\u30BB\u30FC\u30B8\u304C\u51FA\u308B'
-    ],
-    output: [
-      '{"ok", "session", "round", "appended": {round, sections, questions, ids} | null, "addedOptions"?, "declined"?, "message"?: {id, round}, "closed", "notified", "warnings", "nextStep"}',
-      '\u691C\u67FB\u306B\u5931\u6557\u3057\u305F\u3068\u304D\u306F\u3001\u4F55\u3082\u66F8\u304B\u305A\u306B {"ok": false, "errors": [\u7406\u7531\u2026]} \u3092\u51FA\u3057\u3066\u3001\u7D42\u4E86\u30B3\u30FC\u30C9 1 \u3067\u7D42\u308F\u308B\u3002'
-    ],
-    examples: [
-      {
-        note: "\u6DF1\u6398\u308A\u306E\u8CEA\u554F\u3092\u8DB3\u3059",
-        cmd: [
-          "oshiete apply hearing <<'JSON'",
-          '{"round": 1, "append": [{"title": "\u3082\u3046\u5C11\u3057\u8A73\u3057\u304F", "questions": [{"id": "why", "type": "text", "title": "\u7406\u7531\u306F\uFF1F"}]}]}',
-          "JSON"
-        ]
-      },
-      {
-        note: "\u6B21\u306E\u8CEA\u554F\u306F\u3001\u3057\u306A\u3044\uFF08\u30E1\u30C3\u30BB\u30FC\u30B8\u3060\u3051\uFF09",
-        cmd: [
-          `echo '{"round": 2, "message": "\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3059\u3002\u8FFD\u52A0\u306E\u8CEA\u554F\u306F\u3001\u3042\u308A\u307E\u305B\u3093\u3002"}' | oshiete apply hearing`
-        ]
-      },
-      {
-        note: "\u7D42\u3048\u308B",
-        cmd: [`echo '{"round": 2, "close": {"message": "\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3057\u305F"}}' | oshiete apply hearing`]
-      }
-    ],
-    see: "poll\u30FBpull"
-  },
-  status: {
-    group: "ai",
-    synopsis: "status [session]",
-    summary: "\u30BB\u30C3\u30B7\u30E7\u30F3\u306E\u72B6\u614B\uFF08\u672A\u51E6\u7406\u306E\u9001\u4FE1\u30FB\u9032\u307F\u5177\u5408\u30FBURL\uFF09\u3092\u51FA\u3059",
-    usage: "status [session] [--root <dir>]",
-    detail: [
-      "session \u3092\u7701\u304F\u3068\u3001\u3053\u306E\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u306E\u3001\u3059\u3079\u3066\u306E\u30BB\u30C3\u30B7\u30E7\u30F3\u3092\u51FA\u3059\u3002\u4F1A\u8A71\u304C\u9014\u5207\u308C\u305F\u3042\u3068\u306E\u3001\u72B6\u6CC1\u306E\u78BA\u8A8D\u306B\u4F7F\u3046\u3002"
-    ],
-    options: [ROOT_OPT],
-    output: [
-      "JSON \u306E\u914D\u5217\u3002\u30BB\u30C3\u30B7\u30E7\u30F3\u3054\u3068\u306B\uFF1A{session, title, closed, round, pendingRounds, pendingMore, answered, total, progress, updatedAt, url?}",
-      FAIL
-    ],
-    examples: [{ note: "\u3059\u3079\u3066\u306E\u30BB\u30C3\u30B7\u30E7\u30F3", cmd: ["oshiete status"] }]
-  },
-  stop: {
-    group: "ai",
-    synopsis: "stop",
-    summary: "\u30B5\u30FC\u30D0\u30FC\u3092\u6B62\u3081\u308B",
-    usage: "stop [--root <dir>]",
-    detail: ["\u30B5\u30FC\u30D0\u30FC\u3092\u6B62\u3081\u308B\u3002\u56DE\u7B54\u30FB\u30BB\u30C3\u30B7\u30E7\u30F3\u306F\u6D88\u3048\u306A\u3044\uFF08.oshiete/ \u306B\u6B8B\u308B\uFF09\u3002\u52D5\u3044\u3066\u3044\u306A\u3051\u308C\u3070\u3001\u4F55\u3082\u3057\u306A\u3044\u3002"],
-    options: [ROOT_OPT],
-    output: ['{"ok": true, "stopped": true | false}   stopped \u2026 \u6B62\u3081\u305F\u304B\uFF08\u52D5\u3044\u3066\u3044\u306A\u304B\u3063\u305F\u3068\u304D\u306F false\uFF09'],
-    examples: [{ note: "\u30B5\u30FC\u30D0\u30FC\u3092\u6B62\u3081\u308B", cmd: ["oshiete stop"] }],
-    see: "open"
-  },
-  host: {
-    group: "host",
-    synopsis: "host <\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9>",
-    summary: "\u30DB\u30B9\u30C8\u578B\uFF1ACloudflare \u306B 1 \u56DE\u30C7\u30D7\u30ED\u30A4\u3057\u3066\u3001\u5927\u52E2\u304C\u3001\u30AA\u30F3\u30E9\u30A4\u30F3\u3067\u7B54\u3048\u308B",
-    usage: `host <${HOST_SUBS.join("|")}> \u2026`,
-    detail: [
-      "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u3054\u3068\u306B\u3001Cloudflare Workers\uFF08D1 \u306B\u4FDD\u5B58\uFF09\u3092 1 \u56DE\u30C7\u30D7\u30ED\u30A4\u3057\u3001\u30A2\u30F3\u30B1\u30FC\u30C8\u3092\u8DB3\u3057\u3066\u3044\u304F\u3002\u56DE\u7B54\u8005\u306F\u3001\u30A2\u30F3\u30B1\u30FC\u30C8\u3054\u3068\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u3067\u5165\u308A\u3001\u533F\u540D\u3067\u7B54\u3048\u308B\u3002\u7BA1\u7406\u8005\u306F\u3001/admin\uFF08Basic \u8A8D\u8A3C\u3001\u307E\u305F\u306F Cloudflare Access\uFF09\u3067\u3001\u96C6\u8A08\u30FB\u56DE\u7B54\u30FB\u72B6\u614B\u3092\u898B\u308B\u3002",
-      "\u81EA\u5206\u306E Cloudflare \u30A2\u30AB\u30A6\u30F3\u30C8\u306B\u3001\u30C7\u30D7\u30ED\u30A4\u3057\u305F\u3068\u304D\u3060\u3051\u3001\u56DE\u7B54\u304C\u3001\u305D\u306E Worker \u306B\u9001\u3089\u308C\u308B\uFF08\u7B2C\u4E09\u8005\u306B\u306F\u3001\u9001\u3089\u306A\u3044\uFF09\u3002wrangler \u306F\u3001\u540C\u68B1\u3057\u306A\u3044\uFF08npx --yes wrangler \u3067\u547C\u3076\uFF09\u3002",
-      "\u63A5\u7D9A\u5148\uFF1A.oshiete/host.json\uFF08{url, user, auth}\u3002\u30B3\u30DF\u30C3\u30C8\u3055\u308C\u306A\u3044\uFF09\u3002basic\uFF1A\u7BA1\u7406\u8005\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u306F\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_PASSWORD\uFF08\u4FDD\u5B58\u3057\u306A\u3044\uFF09\u3002access\uFF08Cloudflare Access\uFF09\uFF1AAccess \u306E\u30B5\u30FC\u30D3\u30B9\u30C8\u30FC\u30AF\u30F3\u3092\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_ACCESS_CLIENT_ID\u30FBOSHIETE_HOST_ACCESS_CLIENT_SECRET \u306B\u5165\u308C\u308B\uFF08\u4FDD\u5B58\u3057\u306A\u3044\u3002user \u306F\u3001\u3044\u3089\u306A\u3044\uFF09\u3002--url\u30FB--user\u30FB--auth \u3067\u4E0A\u66F8\u304D\u3067\u304D\u308B\u3002",
-      "",
-      "\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9\uFF08\u8A73\u3057\u304F\u306F oshiete host <\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9> --help\uFF09:",
-      ...HOST_SUBS.map((n) => `  ${HOST_DOCS[n].usage}  \u2014 ${HOST_DOCS[n].summary}`)
-    ],
-    options: [URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
-    output: ["\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9\u3054\u3068\u306E JSON 1 \u3064\u3002", FAIL],
-    examples: [
-      {
-        note: "\u4F5C\u308B \u2192 \u30C7\u30D7\u30ED\u30A4 \u2192 \u516C\u958B \u2192 \u56DE\u53CE",
-        cmd: [
-          "oshiete host init",
-          "oshiete host deploy --admins-file admins.txt",
-          "OSHIETE_HOST_PASSWORD=\u2026 oshiete host publish survey.json --share distribute",
-          "OSHIETE_HOST_PASSWORD=\u2026 oshiete host pull <id> --out answers/ && oshiete collect answers/"
-        ]
-      }
-    ],
-    see: "collect\u30FBcheck"
-  },
-  serve: {
-    group: "internal",
-    synopsis: "serve",
-    summary: "\u30B5\u30FC\u30D0\u30FC\u672C\u4F53\uFF08\u5185\u90E8\u7528\uFF09",
-    usage: "serve --root <dir>",
-    detail: ["open \u304C\u3001\u81EA\u52D5\u3067\u8D77\u3053\u3059\u3002\u76F4\u63A5\u306F\u4F7F\u308F\u306A\u3044\u3002\u8D77\u52D5\u3057\u305F\u60C5\u5831\u306F\u3001.oshiete/.server.json \u306B\u66F8\u304F\u3002\u6B62\u3081\u308B\u306E\u306F stop\u3002"],
-    options: [ROOT_OPT],
-    output: ["\u4F55\u3082\u51FA\u3055\u306A\u3044"],
-    examples: []
   }
+};
+
+// src/cli/help/docs.ts
+var DOCS = {
+  ...OFFLINE_DOCS,
+  ...AI_DOCS,
+  host: HOST_ROOT_DOC,
+  ...INTERNAL_DOCS
 };
 var COMMANDS = COMMAND_NAMES.map((name) => ({ name, ...DOCS[name] }));
 var LISTED = [...COMMANDS.filter((c) => c.name !== "host"), ...HOST_COMMANDS];
@@ -35208,6 +35324,8 @@ var GROUPS = [
   { id: "host", title: "\u30DB\u30B9\u30C8\u578B\uFF08Cloudflare \u306B\u30C7\u30D7\u30ED\u30A4\u3057\u3066\u3001\u5927\u52E2\u304C\u3001\u30AA\u30F3\u30E9\u30A4\u30F3\u3067\u7B54\u3048\u308B\uFF09" }
 ];
 var TAGLINE = "oshiete \u2014 AI \u304C\u805E\u304D\u305F\u3044\u3053\u3068\u3092\u3001\u9078\u629E\u5F0F\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306B\u3057\u3066\u3001\u7B54\u3048\u3092\u53D7\u3051\u53D6\u308B\u30C4\u30FC\u30EB";
+
+// src/cli/help/render.ts
 var painter = (color) => color ? { bold: (s) => `\x1B[1m${s}\x1B[22m`, cmd: (s) => `\x1B[36m${s}\x1B[39m` } : { bold: (s) => s, cmd: (s) => s };
 var width = (s) => [...s].reduce((w, ch) => w + ((ch.codePointAt(0) ?? 0) >= 4352 ? 2 : 1), 0);
 function table(rows, color, w = Math.max(...rows.map(([l]) => width(l)))) {
@@ -35305,6 +35423,8 @@ function commandHelp(c, color) {
   return `${lines.join("\n")}
 `;
 }
+
+// src/cli/help/index.ts
 var unknown3 = (name, style) => ({
   stderr: `\u672A\u77E5\u306E\u30B3\u30DE\u30F3\u30C9\u3067\u3059: ${name}
 
@@ -35376,8 +35496,8 @@ async function runCli(argv, ctx) {
 }
 
 // src/cli/main.ts
-var publicDir = () => process.env.OSHIETE_PUBLIC_DIR ? import_node_path27.default.resolve(process.env.OSHIETE_PUBLIC_DIR) : import_node_path27.default.join(__dirname, "public");
-var hostTemplateDir = () => process.env.OSHIETE_HOST_DIR ? import_node_path27.default.resolve(process.env.OSHIETE_HOST_DIR) : import_node_path27.default.join(__dirname, "host");
+var publicDir = () => process.env.OSHIETE_PUBLIC_DIR ? import_node_path25.default.resolve(process.env.OSHIETE_PUBLIC_DIR) : import_node_path25.default.join(__dirname, "public");
+var hostTemplateDir = () => process.env.OSHIETE_HOST_DIR ? import_node_path25.default.resolve(process.env.OSHIETE_HOST_DIR) : import_node_path25.default.join(__dirname, "host");
 function untilInterrupted() {
   const { promise: promise2, resolve } = Promise.withResolvers();
   process.once("SIGINT", () => resolve());

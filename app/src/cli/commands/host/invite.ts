@@ -1,31 +1,21 @@
 // `oshiete host invite <add|list|reissue|revoke|remove|expire|rename>`：招待モード（access: invite）の、招待者の管理。
 // **URL は、画面（標準出力・標準エラー・エラー文）に、出さない**。`--out <file>`（権限 600）にだけ書く。出力の JSON に、URL・token を含めない。
-import path from 'node:path';
 import { fail, ok, type Result } from '../../../shared';
 import type { Args } from '../../args';
 import { type CliContext, failure, type Output, sessionArg } from '../../context';
+import { describeFailures, type HostApiFailure } from './api-failure';
 import type { HttpHostClient } from './client';
 import { connect } from './connect';
 import { parseDeadline } from './deadline';
 import { collectNames, oneName } from './invite-names';
+import { matchByIdOrName } from './resolve-ref';
 import type { Invite, IssuedInvite } from './schemas';
-import { checkSecretOut, writeSecretFile } from './secret-file';
+import { resolveSecretOut, writeSecretFile } from './secret-file';
 import { INVITE_SUBS, type InviteSub, isInviteSub } from './subs';
 
 /** `名前<TAB>URL` を 1 行ずつ（名前に、タブ・改行は、入らない） */
 const urlLines = (issued: readonly IssuedInvite[]): string =>
   `${issued.map((i) => `${i.name}\t${i.url}`).join('\n')}\n`;
-
-/** `--out` を決める（なければ、失敗：URL を、画面に出さないので、出力先が、必須）。作る前に、書けることを確かめる */
-function outFile(args: Args, ctx: CliContext, usage: string): Result<string, string> {
-  if (!args.flags.out)
-    return fail(
-      `--out <file> が必要です（使い方: oshiete ${usage}）。招待の URL は、画面に出さず、このファイル（権限 600）にだけ書きます`,
-    );
-  const out = path.resolve(ctx.cwd, args.flags.out);
-  const checked = checkSecretOut(out, args.flags.force);
-  return checked.ok ? ok(out) : checked;
-}
 
 /** 名前（一意）か `inv_…` の id で、招待者を引く。見つからない・複数は、失敗 */
 async function resolveInvite(
@@ -36,13 +26,12 @@ async function resolveInvite(
   if (ref === undefined || ref.trim() === '')
     return fail('招待者を、名前か id（inv_…）で指定してください（host invite list <id> で、一覧を見られます）');
   const list = await client.listInvites(id);
-  if (!list.ok) return list;
+  if (!list.ok) return fail(...describeFailures(list.errors));
   const wanted = ref.trim();
-  const byId = list.value.filter((i) => i.id === wanted);
-  const hits = byId.length > 0 ? byId : list.value.filter((i) => i.name === wanted);
-  if (hits.length === 1 && hits[0]) return ok(hits[0]);
+  const hit = matchByIdOrName(list.value, wanted);
+  if (hit.kind === 'one') return ok(hit.item);
   return fail(
-    hits.length === 0
+    hit.kind === 'none'
       ? `招待者が見つかりません: ${JSON.stringify(wanted)}（host invite list ${id} で、名前を確かめてください）`
       : `同じ名前の招待者が、複数います: ${JSON.stringify(wanted)}。id（inv_…）で指定してください`,
   );
@@ -70,14 +59,14 @@ async function add(args: Args, ctx: CliContext): Promise<Output> {
   if (!names.ok) errors.push(...names.errors);
   const expires = args.flags.expires === undefined ? undefined : parseDeadline(args.flags.expires, '--expires');
   if (expires && !expires.ok) errors.push(...expires.errors);
-  const out = outFile(args, ctx, usage);
+  const out = resolveSecretOut(args, ctx.cwd, usage, '招待の URL');
   if (!out.ok) errors.push(...out.errors);
   if (errors.length > 0 || !names.ok || !out.ok) return failure(errors);
   const conn = connect(args, ctx);
   if (!conn.ok) return failure(conn.errors);
 
   const made = await conn.value.client.addInvites(id.value, names.value, expires?.ok ? expires.value : undefined);
-  if (!made.ok) return failure(made.errors);
+  if (!made.ok) return failure(describeFailures(made.errors));
   const written = writeSecretFile(out.value, urlLines(made.value));
   if (!written.ok) return lostUrl(id.value, names.value, written.errors);
   return {
@@ -97,7 +86,7 @@ async function list(args: Args, ctx: CliContext): Promise<Output> {
   const conn = connect(args, ctx);
   if (!conn.ok) return failure(conn.errors);
   const got = await conn.value.client.listInvites(id.value);
-  if (!got.ok) return failure(got.errors);
+  if (!got.ok) return failure(describeFailures(got.errors));
   const counts: Record<string, number> = {};
   for (const i of got.value) counts[i.status] = (counts[i.status] ?? 0) + 1;
   return { ok: true, id: id.value, total: got.value.length, counts, invites: got.value };
@@ -107,7 +96,7 @@ async function reissue(args: Args, ctx: CliContext): Promise<Output> {
   const usage = 'host invite reissue <id> <名前|inv_…> --out <file> [--force]';
   const id = sessionArg(args.pos[0], usage);
   if (!id.ok) return failure(id.errors);
-  const out = outFile(args, ctx, usage); // 再発行すると、古い URL が、すぐ無効になる：書けることを、先に確かめる
+  const out = resolveSecretOut(args, ctx.cwd, usage, '招待の URL'); // 再発行すると、古い URL が、すぐ無効になる：書けることを、先に確かめる
   if (!out.ok) return failure(out.errors);
   const conn = connect(args, ctx);
   if (!conn.ok) return failure(conn.errors);
@@ -115,7 +104,7 @@ async function reissue(args: Args, ctx: CliContext): Promise<Output> {
   const target = await resolveInvite(client, id.value, args.pos[1]);
   if (!target.ok) return failure(target.errors);
   const issued = await client.reissueInvite(id.value, target.value.id);
-  if (!issued.ok) return failure(issued.errors);
+  if (!issued.ok) return failure(describeFailures(issued.errors));
   const written = writeSecretFile(out.value, urlLines([issued.value]));
   if (!written.ok) return lostUrl(id.value, [target.value.name], written.errors);
   return {
@@ -133,7 +122,7 @@ async function change(
   ctx: CliContext,
   usage: string,
   action: string,
-  run: (client: HttpHostClient, id: string, target: Invite) => Promise<Result<unknown, string>>,
+  run: (client: HttpHostClient, id: string, target: Invite) => Promise<Result<unknown, HostApiFailure>>,
   extra: Readonly<Record<string, unknown>> = {},
 ): Promise<Output> {
   const id = sessionArg(args.pos[0], usage);
@@ -144,7 +133,7 @@ async function change(
   const target = await resolveInvite(client, id.value, args.pos[1]);
   if (!target.ok) return failure(target.errors);
   const done = await run(client, id.value, target.value);
-  if (!done.ok) return failure(done.errors);
+  if (!done.ok) return failure(describeFailures(done.errors));
   return { ok: true, id: id.value, action, ...who(target.value), ...extra };
 }
 

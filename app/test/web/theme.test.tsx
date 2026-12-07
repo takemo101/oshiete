@@ -3,7 +3,8 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { browserTheme, resetBrowserTheme, THEME_STORAGE_KEY } from '../../src/shared';
+import { browserTheme, resetBrowserTheme } from '../../src/appearance/browser';
+import { THEME_STORAGE_KEY } from '../../src/shared';
 import { Md } from '../../src/web/markdown/Md';
 import { createHarness, installBrowserFakes, renderApp, SAMPLE, surveyOf } from './support';
 

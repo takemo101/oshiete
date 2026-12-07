@@ -2,7 +2,16 @@
 // 画面は、`survey.sections[i].questions[j]…` と、内部をたどらず、この props だけを受ける（docs/design-principles.md の 3）。
 
 import type { ComponentType } from 'react';
-import type { Answer, AnswerValue, Question, QuestionId, QuestionOf, QuestionType, Result } from '../../../shared';
+import type {
+  Answer,
+  AnswerNotes,
+  AnswerValue,
+  Question,
+  QuestionId,
+  QuestionOf,
+  QuestionType,
+  Result,
+} from '../../../shared';
 import type { ApiFailure } from '../session/api';
 
 export interface AnswerActions {
@@ -10,7 +19,7 @@ export interface AnswerActions {
   setValue(value: AnswerValue | undefined): void;
   setOther(text: string): void;
   /** notes・pins・comment など、ほかの部分を直す */
-  patch(patch: Partial<Answer>): void;
+  patch(patch: AnswerNotes): void;
 }
 
 /** AI モードのときだけ non-null */

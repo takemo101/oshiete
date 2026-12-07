@@ -1,5 +1,7 @@
 // 画面に出す名前（状態・モード・回答の状態）。
-import type { InviteStatus, KeyScope, Share, SurveySummary } from './api';
+import type { InviteStatus } from './api/invites';
+import type { KeyScope } from './api/keys';
+import type { Share, SurveySummary } from './api/survey';
 import type { IconName } from './icons';
 
 export type Tone = 'ok' | 'warn' | 'danger' | 'neutral';

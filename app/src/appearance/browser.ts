@@ -1,6 +1,7 @@
-// ブラウザの外観：`localStorage`・`<html>`・`matchMedia` につなぐ。画面と管理画面が、同じ 1 つを使う（バンドルごとに 1 つ）。
+// ブラウザの外観：`localStorage`・`<html>`・`matchMedia` につなぐ（shared/theme の純粋な controller に、ブラウザの部品を渡す）。
+// 画面（web）と管理画面（host-admin）が、同じ 1 つを使う（バンドルごとに 1 つ）。shared は、DOM に触らないので、ここに置く。
 // DOM は、関数を呼んだときにだけ触る（読み込んだだけでは、何もしない。Worker に入っても無害）。
-import { createThemeController, type ThemeController, type ThemeEnv, type ThemeStorage } from './controller';
+import { createThemeController, type ThemeController, type ThemeEnv, type ThemeStorage } from '../shared/theme';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 

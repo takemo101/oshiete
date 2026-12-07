@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  type Answer,
+  type AnswerNotes,
   asSurveyHash,
   emptySheet,
   PINS_MAX,
@@ -46,7 +46,7 @@ const OTHER = (() => {
 })();
 
 /** 回答を、画面の外から直す（画面が追いつくまで、待つ） */
-function give(store: AppStore, patch: Partial<Answer>): void {
+function give(store: AppStore, patch: AnswerNotes): void {
   act(() => store.getState().patchAnswer(DESIGN, patch));
 }
 

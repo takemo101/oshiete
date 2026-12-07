@@ -1,7 +1,8 @@
 // ヘッダの「外観」ボタン：絵は 1 つ。押すたびに、システム（自動）→ ライト → ダーク → システム と巡る。
 // 絵は、いまの選び（システム＝モニター・ライト＝太陽・ダーク＝月）。システムのときは、いま描いている外観も、名前に言う。
 import type { ReactNode } from 'react';
-import { browserTheme, nextTheme, THEME_SAVE_FAULT_MESSAGE, type Theme, themeButtonLabel } from '../../../shared';
+import { browserTheme } from '../../../appearance/browser';
+import { nextTheme, THEME_SAVE_FAULT_MESSAGE, type Theme, themeButtonLabel } from '../../../shared';
 import { useAppearance, useThemeSetting } from '../../appearance';
 import { useAppStore } from '../../store/context';
 import { MonitorIcon, MoonIcon, SunIcon } from './icons';

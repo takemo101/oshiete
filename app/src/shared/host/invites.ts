@@ -50,8 +50,9 @@ export interface AdminInvite {
   readonly revokedAt: string | null;
 }
 
-const markOf = (marks: readonly ResponseMark[], id: InviteId): ResponseMark | undefined =>
-  marks.find((m) => m.pid === pidOfInvite(id));
+/** 回答の印を、`pid`（招待者の回答は、招待者の ID）で引けるようにする（招待者ごとに、全部を走査しない） */
+const marksByPid = (marks: readonly ResponseMark[]): ReadonlyMap<string, ResponseMark> =>
+  new Map(marks.map((m) => [m.pid, m]));
 
 export function adminInviteOf(
   invite: StoredInvite,
@@ -82,7 +83,8 @@ export async function listInvitesAdmin(
   if (!found.ok) return found;
   const [invites, marks] = await Promise.all([core.repo.listInvites(id), core.repo.listResponseMarks(id)]);
   const now = core.clock.now();
-  const rows = invites.map((i) => adminInviteOf(i, markOf(marks, i.id), found.value, now));
+  const byPid = marksByPid(marks);
+  const rows = invites.map((i) => adminInviteOf(i, byPid.get(pidOfInvite(i.id)), found.value, now));
   return ok({ invites: rows, tally: tallyInvites(rows.map((r) => r.status)) });
 }
 
@@ -93,7 +95,8 @@ export async function inviteTallyOf(core: HostCore, survey: StoredSurvey): Promi
     core.repo.listResponseMarks(survey.id),
   ]);
   const now = core.clock.now();
-  return tallyInvites(invites.map((i) => inviteStatus(i, markOf(marks, i.id), survey, now)));
+  const byPid = marksByPid(marks);
+  return tallyInvites(invites.map((i) => inviteStatus(i, byPid.get(pidOfInvite(i.id)), survey, now)));
 }
 
 /* ---------- 管理者：追加・再発行 ---------- */

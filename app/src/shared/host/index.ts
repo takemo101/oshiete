@@ -41,7 +41,7 @@ export {
   passCookieName,
 } from './cookie';
 export { sha256Hex } from './encoding';
-export { describeHostError, type HostError } from './errors';
+export { describeHostError, firstError, type HostError } from './errors';
 export {
   ACCESSES,
   type Access,
@@ -187,6 +187,7 @@ export {
   type RoomStreamOptions,
 } from './room';
 export { type InMemoryRoomOptions, InMemoryRoomPort, type RoomPersistence } from './room-memory';
+export { notifyRoomChanged, type RoomNotifier, removeSurveyAndNotify } from './room-notify';
 export type { Held, PersistedRoom, RoomMeta, RoomPatch } from './room-state';
 export { surveyOf } from './stored-survey';
 export { type TableRow, tableCsv } from './table';

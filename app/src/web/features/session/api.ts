@@ -142,7 +142,8 @@ export interface SessionApi {
   connect(events: LiveEvents): { close(): void };
 }
 
-const questionId = z.pipe(
+/** 質問 ID（境界で検査する。サーバーの応答の質問 id は、ここで読む） */
+export const questionId = z.pipe(
   z.string(),
   z.transform((raw, ctx) => {
     const parsed = parseQuestionId(raw);

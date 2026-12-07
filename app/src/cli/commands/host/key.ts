@@ -1,14 +1,15 @@
 // `oshiete host key <add|list|delete>`：MCP（`/mcp`）の API キーの管理。
 // **秘密（`osk_…`）は、画面（標準出力・標準エラー・エラー文）に、出さない**。add は、`--out <file>`（権限 600）にだけ書く（1 行：キーだけ）。
 // 出力の JSON に、秘密を含めない。`destroy` のバックアップには、含めない（鍵は、移さない）。
-import path from 'node:path';
 import { fail, ok, type Result } from '../../../shared';
 import type { Args } from '../../args';
 import { type CliContext, failure, type Output } from '../../context';
+import { describeFailures } from './api-failure';
 import { connect } from './connect';
 import { parseDeadline } from './deadline';
 import { nameProblem } from './invite-names';
-import { checkSecretOut, writeSecretFile } from './secret-file';
+import { matchByIdOrName } from './resolve-ref';
+import { resolveSecretOut, writeSecretFile } from './secret-file';
 import { isKeySub, KEY_SUBS, type KeySub } from './subs';
 
 const SCOPES = ['full', 'read'] as const;
@@ -48,17 +49,9 @@ async function add(args: Args, ctx: CliContext): Promise<Output> {
   if (!scope) errors.push('--scope に、full（全部できる。既定）か read（読み取りだけ）を指定してください');
   const expiresAt = expiresOf(args, ctx);
   if (!expiresAt.ok) errors.push(...expiresAt.errors);
-  let out = '';
-  if (!args.flags.out)
-    errors.push(
-      `--out <file> が必要です（使い方: oshiete ${ADD_USAGE}）。キーの秘密は、画面に出さず、このファイル（権限 600）にだけ書きます`,
-    );
-  else {
-    out = path.resolve(ctx.cwd, args.flags.out);
-    const checked = checkSecretOut(out, args.flags.force);
-    if (!checked.ok) errors.push(...checked.errors);
-  }
-  if (errors.length > 0 || !scope || !expiresAt.ok) return failure(errors);
+  const out = resolveSecretOut(args, ctx.cwd, ADD_USAGE, 'キーの秘密');
+  if (!out.ok) errors.push(...out.errors);
+  if (errors.length > 0 || !scope || !expiresAt.ok || !out.ok) return failure(errors);
   const conn = connect(args, ctx);
   if (!conn.ok) return failure(conn.errors);
 
@@ -67,9 +60,9 @@ async function add(args: Args, ctx: CliContext): Promise<Output> {
     scope,
     ...(expiresAt.value === undefined ? {} : { expiresAt: expiresAt.value }),
   });
-  if (!made.ok) return failure(made.errors);
+  if (!made.ok) return failure(describeFailures(made.errors));
   const { key, secret } = made.value;
-  const written = writeSecretFile(out, `${secret}\n`);
+  const written = writeSecretFile(out.value, `${secret}\n`);
   if (!written.ok)
     return failure(
       [
@@ -85,7 +78,7 @@ async function add(args: Args, ctx: CliContext): Promise<Output> {
     prefix: key.prefix,
     scope: key.scope,
     ...(key.expiresAt === null ? { unlimited: true } : { expiresAt: key.expiresAt }),
-    out,
+    out: out.value,
     note: 'キーの秘密は、--out のファイルにだけ書きました（権限 600）。MCP のクライアントに、Authorization: Bearer <キー> で渡します。二度と表示できません',
   };
 }
@@ -94,7 +87,7 @@ async function list(args: Args, ctx: CliContext): Promise<Output> {
   const conn = connect(args, ctx);
   if (!conn.ok) return failure(conn.errors);
   const got = await conn.value.client.listKeys();
-  if (!got.ok) return failure(got.errors);
+  if (!got.ok) return failure(describeFailures(got.errors));
   return { ok: true, total: got.value.length, keys: got.value };
 }
 
@@ -107,23 +100,21 @@ async function remove(args: Args, ctx: CliContext): Promise<Output> {
   if (!conn.ok) return failure(conn.errors);
   const { client } = conn.value;
   const got = await client.listKeys();
-  if (!got.ok) return failure(got.errors);
-  const byId = got.value.filter((k) => k.id === ref);
-  const hits = byId.length > 0 ? byId : got.value.filter((k) => k.name === ref);
-  const target = hits[0];
-  if (hits.length !== 1 || !target)
+  if (!got.ok) return failure(describeFailures(got.errors));
+  const hit = matchByIdOrName(got.value, ref);
+  if (hit.kind !== 'one')
     return failure([
-      hits.length === 0
+      hit.kind === 'none'
         ? `API キーが見つかりません: ${JSON.stringify(ref)}（host key list で確かめてください）`
         : `同じ名前のキーが、複数あります: ${JSON.stringify(ref)}。id（key_…）で指定してください`,
     ]);
-  const done = await client.deleteKey(target.id);
-  if (!done.ok) return failure(done.errors);
+  const done = await client.deleteKey(hit.item.id);
+  if (!done.ok) return failure(describeFailures(done.errors));
   return {
     ok: true,
-    id: target.id,
-    name: target.name,
-    prefix: target.prefix,
+    id: hit.item.id,
+    name: hit.item.name,
+    prefix: hit.item.prefix,
     note: 'キーを消しました。このキーで、MCP には、すぐ入れなくなります',
   };
 }

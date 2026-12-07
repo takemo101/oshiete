@@ -22,3 +22,13 @@ export function failurePanel(failure: Failure, retry: () => void): HTMLElement {
     on(el('button', { type: 'button', class: 'btn outline sm' }, 'もう一度読み込む'), 'click', retry),
   );
 }
+
+/** 失敗の表示：サーバーの理由と、該当の名前（あれば、1 行ずつ） */
+export function failureWithNames(failure: Failure): HTMLElement {
+  return failureBanner(
+    failure,
+    failure.names === undefined
+      ? undefined
+      : el('ul', { class: 'name-list' }, ...failure.names.map((n) => el('li', {}, n))),
+  );
+}

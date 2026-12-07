@@ -3,12 +3,12 @@
 
 import type { z } from 'zod';
 import { type AnswersDoc, fail, ok, parseAnswersDoc, type Result } from '../../../shared';
-import { ACCESS_CLIENT_ID_ENV, ACCESS_CLIENT_SECRET_ENV, type AuthMode } from './auth';
+import { type HostApiFailure, issuesOf, type RequestLabel, readErrorBody } from './api-failure';
+import type { AuthMode } from './auth';
 import type { FetchLike } from './env';
 import {
   type CreatedKey,
   CreatedKeySchema,
-  ErrorBodySchema,
   type Invite,
   InviteListSchema,
   type IssuedInvite,
@@ -68,92 +68,14 @@ function authHeaders(c: HostCredentials): Record<string, string> {
     : { 'cf-access-client-id': c.clientId, 'cf-access-client-secret': c.clientSecret };
 }
 
-type Api<T> = Promise<Result<T, string>>;
+type Api<T> = Promise<Result<T, HostApiFailure>>;
 
-interface ApiRequest {
+interface ApiRequest extends RequestLabel {
   readonly method: 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE';
   readonly path: string;
   readonly query?: Readonly<Record<string, string>>;
   readonly body?: unknown;
-  /** 何についての呼び出しか（エラー文に出す） */
-  readonly what: string;
-  /** 409 のときの説明（呼び出しごとに、原因が違う） */
-  readonly conflict?: string;
 }
-
-const MAX_DETAIL = 200;
-
-interface ErrorDetail {
-  /** サーバーのエラーの種類（`duplicate-name` など） */
-  readonly code: string;
-  /** 人が読む 1 行（読めなければ、空） */
-  readonly text: string;
-}
-
-/** サーバーのエラー本文から、種類と、人が読む 1 行を取り出す。名前の一覧（`names`）は、出してよい（招待者の名前。URL・token は、本文に無い） */
-function detailOf(text: string): ErrorDetail {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    return { code: '', text: '' }; // JSON でない本文（HTML など）は、出さない
-  }
-  const body = ErrorBodySchema.safeParse(raw);
-  if (!body.success) return { code: '', text: '' };
-  const { message, errors, error, names, kind } = body.data;
-  const lines = message ? [message] : errors?.length ? errors : error ? [error] : [];
-  const listed = names?.length ? `（名前: ${names.join('、')}）` : '';
-  return { code: kind ?? error ?? '', text: `${lines.join(' / ')}${listed}`.slice(0, MAX_DETAIL) };
-}
-
-/** 招待まわりの、サーバーのエラーの種類（`error`）ごとの説明 */
-const INVITE_ERRORS: Readonly<Record<string, string>> = {
-  'not-invite-survey':
-    'このアンケートは、招待モードではありません（host publish --access invite で公開したものだけ、招待者を使えます）',
-  'invite-not-found': '招待者が見つかりません（host invite list <id> で確かめてください）',
-  'key-limit':
-    'API キーが、上限（1 つのホストに 50 個）に達しています。使わないキーを、host key delete で消してください',
-  'key-not-found': 'API キーが見つかりません（host key list で確かめてください）',
-};
-
-const ACCESS_TOKEN_HINT = `サービストークンの ID・Secret（環境変数 ${ACCESS_CLIENT_ID_ENV}・${ACCESS_CLIENT_SECRET_ENV}）と、Access のアプリケーションの Service Auth ポリシーを確かめてください`;
-
-/** access のときの、認証まわりの失敗（Access の手前で断られる場合と、Worker が断る場合がある） */
-function describeAccessStatus(status: number): string | undefined {
-  if (status === 401) return `Access の認証に失敗しました（401）。${ACCESS_TOKEN_HINT}`;
-  if (status === 403)
-    return `Access か Worker に、管理者として認められませんでした（403）。${ACCESS_TOKEN_HINT}。Worker のシークレット OSHIETE_ADMINS に token:<クライアント ID> が入っているかも、確かめてください（host deploy --auth access で設定します）`;
-  if (status >= 300 && status < 400)
-    return `Access のログイン画面へ、リダイレクトされました（${status}）。サービストークンが、Access に認められていません。${ACCESS_TOKEN_HINT}。アプリケーションが、/admin* と /api/admin/* を含んでいるかも、確かめてください`;
-  return undefined;
-}
-
-function describeStatus(status: number, text: string, req: ApiRequest, auth: AuthMode): string {
-  const { code, text: detail } = detailOf(text);
-  const tail = detail ? `（サーバーの返事: ${detail}）` : '';
-  const access = auth === 'access' ? describeAccessStatus(status) : undefined;
-  if (access) return access;
-  const known = INVITE_ERRORS[code];
-  if (known) return `${known}${tail}`;
-  if (code === 'duplicate-name') return `招待者の名前が、重複しています。1 人も作っていません${tail}`;
-  if (code === 'invalid-name') return `招待者の名前が、使えません。1 人も作っていません${tail}`;
-  if (status === 401)
-    return '管理者の認証に失敗しました。ユーザー名（--user・.oshiete/host.json）と、環境変数 OSHIETE_HOST_PASSWORD を確かめてください';
-  if (status === 404)
-    return `${req.what}が見つかりません。URL が oshiete のホストか、アンケートの id が合っているかを確かめてください${tail}`;
-  if (status === 409) return `${req.conflict ?? `${req.what}は、いまの状態では受け付けられません`}${tail}`;
-  if (status === 429) return 'リクエストが多すぎます。しばらく待ってから、もう一度試してください';
-  if (status >= 500) return `サーバーのエラーです（${status}）。しばらくしてから、もう一度試してください${tail}`;
-  if (status >= 300 && status < 400)
-    return `リダイレクトされました（${status}）。URL が正しいか確かめてください（https:// の最終的な URL を指定します）`;
-  return `${req.what}が受け付けられませんでした（${status}）${tail}`;
-}
-
-const issuesOf = (e: z.ZodError): string =>
-  e.issues
-    .slice(0, 3)
-    .map((i) => `${i.path.join('.') || '(全体)'}: ${i.message}`)
-    .join('、');
 
 export class HttpHostClient {
   readonly #base: string;
@@ -187,11 +109,18 @@ export class HttpHostClient {
         redirect: 'manual',
       });
     } catch (e) {
-      // ネットワークの失敗：理由（接続できない・名前が引けない）を、そのまま添える
-      return fail(`ホストに接続できません（${this.#base}）: ${e instanceof Error ? e.message : String(e)}`);
+      return fail({ kind: 'network', base: this.#base, reason: e instanceof Error ? e.message : String(e) });
     }
+    // 本文を読めない失敗は、ここでは分類せず、例外のまま（runCli の入口が、メッセージを出す）
     const text = await res.text();
-    return res.status >= 200 && res.status < 300 ? ok(text) : fail(describeStatus(res.status, text, req, this.#mode));
+    if (res.status >= 200 && res.status < 300) return ok(text);
+    return fail({
+      kind: 'http',
+      status: res.status,
+      auth: this.#mode,
+      ...readErrorBody(text),
+      label: { what: req.what, conflict: req.conflict },
+    });
   }
 
   async #json<S extends z.ZodType>(req: ApiRequest, schema: S): Api<z.infer<S>> {
@@ -201,14 +130,16 @@ export class HttpHostClient {
     try {
       raw = JSON.parse(sent.value);
     } catch {
-      return fail(`${req.what}: サーバーの返事が JSON ではありません。URL が oshiete のホストか、確かめてください`);
+      return fail({ kind: 'malformed-response', what: req.what, problem: { type: 'not-json' } });
     }
     const parsed = schema.safeParse(raw);
     return parsed.success
       ? ok(parsed.data)
-      : fail(
-          `${req.what}: サーバーの返事を読めません（${issuesOf(parsed.error)}）。oshiete のバージョンが、ホストと合っているか確かめてください`,
-        );
+      : fail({
+          kind: 'malformed-response',
+          what: req.what,
+          problem: { type: 'schema', issues: issuesOf(parsed.error) },
+        });
   }
 
   listSurveys(): Api<readonly SurveySummary[]> {
@@ -239,7 +170,12 @@ export class HttpHostClient {
     const responses: HostResponse[] = [];
     for (const r of got.value.responses) {
       const doc = parseAnswersDoc(r.doc);
-      if (!doc.ok) return fail(`回答 ${r.rid} を読めません: ${doc.errors.join('、')}`);
+      if (!doc.ok)
+        return fail({
+          kind: 'malformed-response',
+          what: `アンケート ${id}`,
+          problem: { type: 'answers', rid: r.rid, errors: doc.errors },
+        });
       responses.push({
         rid: r.rid,
         status: r.status,

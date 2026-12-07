@@ -1,10 +1,11 @@
 // 作った直後に、1 回だけ出す API キー（秘密）：モーダル（parts/secret-modal.ts）の中身。招待の URL の 1 回表示と、同じ流儀：
 // 秘密は、この関数の変数（`secret`）にだけ持ち、閉じたら捨てる。DOM には、見せている間だけ置く（属性・data-*・ハッシュ・保存先には、置かない）。
-import type { ApiKey } from '../api';
+import type { ApiKey } from '../api/keys';
 import type { AdminContext } from '../context';
 import { el, on } from '../element';
 import { icon } from '../icons';
 import { connectionExamples } from './connection-examples';
+import { secretField } from './secret-field';
 import type { SecretSpec } from './secret-modal';
 
 export interface IssuedKeyInput {
@@ -18,20 +19,16 @@ export function issuedKeySecret(spec: IssuedKeyInput, ctx: AdminContext): Secret
     confirmText:
       '閉じると、この API キーは、二度と表示されません。コピーか保存は、お済みですか？ 忘れたときは、キーを作り直します。',
     build: (handle) => {
-      let secret: string | undefined = spec.secret;
-      const status = el('p', { class: 'copy-status', role: 'status' });
-      const input = el('input', {
-        type: 'text',
-        readonly: true,
-        class: 'input copy-input',
-        'aria-label': 'API キー（この 1 回だけ表示）',
-        autocomplete: 'off',
-      });
-      input.value = spec.secret;
-      handle.onDispose(() => {
-        secret = undefined;
-        input.value = '';
-      });
+      const field = secretField(
+        {
+          secret: spec.secret,
+          ariaLabel: 'API キー（この 1 回だけ表示）',
+          copyLabel: 'キーをコピー',
+          copiedText: 'キーをコピーしました',
+        },
+        ctx,
+        handle,
+      );
       return [
         el(
           'p',
@@ -55,34 +52,21 @@ export function issuedKeySecret(spec: IssuedKeyInput, ctx: AdminContext): Secret
           el(
             'div',
             { class: 'copy-line' },
-            input,
-            on(
-              el('button', { type: 'button', class: 'btn outline' }, icon('copy', 16), 'キーをコピー'),
-              'click',
-              () => {
-                const value = secret;
-                if (value === undefined) return;
-                input.select();
-                void ctx.copyText(value).then((copied) => {
-                  if (copied) handle.markDone();
-                  status.textContent = copied
-                    ? 'キーをコピーしました'
-                    : 'コピーできませんでした。欄を選んで、手でコピーしてください';
-                });
-              },
-            ),
+            field.input,
+            field.copyButton,
             on(
               el('button', { type: 'button', class: 'btn outline' }, icon('download', 16), 'ファイルとして保存'),
               'click',
               () => {
-                if (secret === undefined) return;
-                ctx.saveText(`${spec.key.prefix}-api-key.txt`, `${secret}\n`);
+                const value = field.current();
+                if (value === undefined) return;
+                ctx.saveText(`${spec.key.prefix}-api-key.txt`, `${value}\n`);
                 handle.markDone();
-                status.textContent = '保存しました。安全な場所で扱ってください';
+                field.status.textContent = '保存しました。安全な場所で扱ってください';
               },
             ),
           ),
-          status,
+          field.status,
         ),
         el('h4', {}, '接続の設定（このキーの例）'),
         el(
