@@ -50,7 +50,7 @@ const alertText = (message: string): HTMLElement =>
 export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
   const fileInput = el('input', { type: 'file', accept: '.json,application/json', class: 'sr-only' });
   const dropTitle = el('span', { class: 'drop-title' }, 'アンケートの JSON を選ぶ');
-  const dropHint = el('span', { class: 'drop-hint' }, 'survey.json（画像を埋め込み済みのもの）');
+  const dropHint = el('span', { class: 'drop-hint' }, 'survey.json');
   const dropzone = el(
     'label',
     { class: 'dropzone' },
@@ -93,7 +93,7 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
       {
         no: 1,
         title: 'アンケートを選ぶ',
-        lead: '画像を使うときは、「oshiete host publish」で公開してください（画像を埋め込みます）。この画面は、画像を埋め込み済みの JSON を、そのまま送ります。',
+        lead: '画像つきの定義は、CLI の oshiete host publish で公開してください。',
       },
       dropzone,
       fileNote,
