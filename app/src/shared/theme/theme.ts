@@ -12,13 +12,31 @@ export const THEMES: readonly Theme[] = ['system', 'light', 'dark'];
 export const THEME_STORAGE_KEY = 'oshiete-theme';
 export const THEME_ATTRIBUTE = 'data-theme';
 
-/** 3 択のラベル（アンケート画面の「⋯」メニュー・管理画面のメニュー） */
+/** ボタンを押すと、この順に巡る（system → light → dark → system） */
+export const THEME_ORDER: readonly Theme[] = THEMES;
+
+/** 設定の呼び名 */
 export const THEME_LABELS: Readonly<Record<Theme, string>> = {
-  system: '自動（OS に合わせる）',
+  system: 'システム（自動）',
   light: 'ライト',
   dark: 'ダーク',
 };
-export const THEME_MENU_LABEL = '外観';
+const THEME_NAME = '外観';
+
+/** 次の設定（system → light → dark → system） */
+export function nextTheme(theme: Theme): Theme {
+  const next = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
+  return next ?? 'system';
+}
+
+/**
+ * 外観のボタンの `title`・`aria-label`：「外観：システム（自動）。いまはライト。押すと、ライトにします」。
+ * システム（自動）のときだけ「いまは…」を足す（絵がモニターだけで、ライトかダークか、分からないため）。
+ */
+export function themeButtonLabel(theme: Theme, appearance: Appearance): string {
+  const now = theme === 'system' ? `いまは${THEME_LABELS[appearance]}。` : '';
+  return `${THEME_NAME}：${THEME_LABELS[theme]}。${now}押すと、${THEME_LABELS[nextTheme(theme)]}にします`;
+}
 
 /** 保存された値・不明な値 → 設定。light・dark 以外は、system（保存の中身は、境界の外から来る） */
 export function parseTheme(raw: unknown): Theme {

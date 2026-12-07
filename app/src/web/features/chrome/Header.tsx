@@ -7,6 +7,7 @@ import { MessageBell } from '../session/MessageBell';
 import { SendToAiButton } from '../session/SendToAiButton';
 import { ListIcon } from './icons';
 import { Menu } from './Menu';
+import { ThemeButton } from './ThemeButton';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -100,6 +101,7 @@ export function Header({ outlineExpanded, onToggleOutline }: HeaderProps) {
           ) : null}
           {ai ? <MessageBell /> : null}
           {ai && canEdit ? <SendToAiButton /> : null}
+          <ThemeButton />
           <Menu />
         </div>
       </div>

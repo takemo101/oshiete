@@ -12,13 +12,15 @@ export {
 export {
   type Appearance,
   effectiveAppearance,
+  nextTheme,
   parseTheme,
   THEME_ATTRIBUTE,
   THEME_LABELS,
-  THEME_MENU_LABEL,
+  THEME_ORDER,
   THEME_SAVE_FAULT_MESSAGE,
   THEME_STORAGE_KEY,
   THEMES,
   type Theme,
   themeAttribute,
+  themeButtonLabel,
 } from './theme';

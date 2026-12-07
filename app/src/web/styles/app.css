@@ -251,9 +251,6 @@
   .menu-item { display: block; width: 100%; min-height: 44px; padding: 0 var(--sp-3); text-align: left; background: none; border: 0; border-radius: var(--r-s); font-size: var(--fs-ui); }
   .menu-item:hover { background: var(--hover); }
   .menu-item.danger { color: var(--danger-ink); }
-  .menu-label { padding: var(--sp-2) var(--sp-3) 0; color: var(--ink-soft); font-size: var(--fs-meta); }
-  .menu-radio { display: flex; align-items: center; gap: var(--sp-2); }
-  .menu-check { flex: none; width: 1.25em; color: var(--accent-ink); font-weight: 700; text-align: center; }
   .banner { padding: var(--sp-2) var(--sp-4); font-size: 14px; line-height: 1.6; text-align: center; border-bottom: 1px solid var(--line); }
   .banner.warn { background: var(--warn-soft); color: var(--ink); }
 

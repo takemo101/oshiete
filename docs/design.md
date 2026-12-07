@@ -128,7 +128,9 @@ BLOCK_LABEL: Record<PreviewBlock['type'], string>
 
 ## 外観（ライト・ダーク・自動）
 
-画面（アンケート）と管理画面で共通。純粋な部分は `shared/theme/`（`Theme`＝`system｜light｜dark`・`parseTheme`・`effectiveAppearance`・`createThemeController`）。
+画面（アンケート）と管理画面で共通。純粋な部分は `shared/theme/`（`Theme`＝`system｜light｜dark`・`parseTheme`・`THEME_ORDER`・`nextTheme`・`themeButtonLabel`・`effectiveAppearance`・`createThemeController`）。
+
+- 切り替え：ヘッダーの**絵 1 つのボタン**（`data-theme-mode`）。押すたびに system → light → dark → system と巡る。絵は、いまの選び（モニター・太陽・月）。`title`・`aria-label` は `themeButtonLabel`（「外観：システム（自動）。いまはライト。押すと、ライトにします」）。
 
 - 保存：`localStorage` のキー **`oshiete-theme`**（値は `light`｜`dark`。`system` は、キーを消す。不正な値は `system`）。保存できなくても、その場の切り替えは効く（失敗は `Result`）。
 - 反映：**`<html data-theme="light|dark">`**（`system` は属性なし）。暗い色の変数は、`@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) {…} }` と `:root[data-theme="dark"] {…}` の同じ中身 2 つ。

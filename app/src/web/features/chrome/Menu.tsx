@@ -1,14 +1,5 @@
 // ヘッダの「メニュー」：書き出し・読み込み・回答の確認・最初からやり直す。外側のクリック・Esc で閉じる。
 import { useEffect, useRef, useState } from 'react';
-import {
-  browserTheme,
-  THEME_LABELS,
-  THEME_MENU_LABEL,
-  THEME_SAVE_FAULT_MESSAGE,
-  THEMES,
-  type Theme,
-} from '../../../shared';
-import { useThemeSetting } from '../../appearance';
 import { definitionFileName, definitionText } from '../../definition';
 import { useApp, useAppStore } from '../../store/context';
 import { editable, isAi, isCollaborative } from '../../store/derive';
@@ -24,7 +15,6 @@ export function Menu() {
   const canEdit = useApp(editable);
   const collaborative = useApp(isCollaborative); // 共同回答は、1 つの回答を、みんなで持つ：読み込み・やり直しは、出さない
   const pickFile = usePickAnswersFile();
-  const theme = useThemeSetting();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -69,12 +59,6 @@ export function Menu() {
       {label}
     </button>
   );
-  const chooseTheme = (next: Theme) => {
-    trigger.current?.focus();
-    setOpen(false);
-    const saved = browserTheme().set(next); // 保存できなくても、この画面では切り替わっている
-    if (!saved.ok) store.getState().notify(THEME_SAVE_FAULT_MESSAGE);
-  };
   return (
     <div className="menu-wrap" ref={wrap}>
       <button
@@ -100,28 +84,6 @@ export function Menu() {
           const { survey } = store.getState();
           downloadText(definitionFileName(survey), definitionText(survey), 'application/json;charset=utf-8');
         })}
-        <hr />
-        {/* biome-ignore lint/a11y/useSemanticElements: role="menu" の中の、項目の組（fieldset は、menu の子にできない） */}
-        <div role="group" aria-label={THEME_MENU_LABEL}>
-          <div className="menu-label" aria-hidden="true">
-            {THEME_MENU_LABEL}
-          </div>
-          {THEMES.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="menuitemradio"
-              aria-checked={theme === t}
-              className="menu-item menu-radio"
-              onClick={() => chooseTheme(t)}
-            >
-              <span className="menu-check" aria-hidden="true">
-                {theme === t ? '✓' : ''}
-              </span>
-              {THEME_LABELS[t]}
-            </button>
-          ))}
-        </div>
         {canEdit && !collaborative ? (
           <>
             <hr />

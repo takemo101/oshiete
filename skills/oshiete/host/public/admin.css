@@ -534,6 +534,11 @@ h2:focus {
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
+/* 外観のボタン：押す場所は 44px 以上 */
+.theme-btn {
+  width: 44px;
+  height: 44px;
+}
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -709,14 +714,6 @@ h2:focus {
 }
 .menu-item.danger {
   color: var(--danger-ink);
-}
-.menu-item[role="menuitemradio"] .menu-check {
-  margin-left: auto;
-  color: var(--accent-ink);
-  visibility: hidden;
-}
-.menu-item[role="menuitemradio"][aria-checked="true"] .menu-check {
-  visibility: visible;
 }
 
 /* ---------- 空・読み込み・失敗・知らせ ---------- */

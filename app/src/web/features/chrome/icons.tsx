@@ -37,6 +37,24 @@ export const BellIcon = () => (
   </Icon>
 );
 
+/** 外観：システム（自動）＝モニター・ライト＝太陽・ダーク＝月 */
+export const MonitorIcon = () => (
+  <Icon>
+    <path d="M4 5h16v11H4zM9 20h6M12 16v4" />
+  </Icon>
+);
+export const SunIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" />
+  </Icon>
+);
+export const MoonIcon = () => (
+  <Icon>
+    <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z" />
+  </Icon>
+);
+
 /** メニュー（点が 3 つ） */
 export const MoreIcon = () => (
   <Icon>
