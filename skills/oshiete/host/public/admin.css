@@ -52,7 +52,7 @@
      --admin-max：列の最大幅（左右の余白を含む）。--admin-gutter：列の左右の余白。--admin-measure：読み物（文章）の最大の長さ。
      ブレークポイントは、この 2 つだけ（@media には変数を使えないので、数値を、ここに集める）：
        compact（スマホ）＜ 640px ≦ regular（タブレット）＜ 960px ≦ wide（PC）
-     compact＝余白 16px・1 列・タイルは 2 列・操作は幅いっぱい／regular＝余白 24px・タイルは 4 列・カードの操作は、本文の下／wide＝カードの操作は、本文の右・設定と公開は、左に見出し・右に操作の 2 列 */
+     compact＝余白 16px・1 列・タイルは 2 列・操作は幅いっぱい／regular＝余白 24px・タイルは 4 列・カードの操作は、本文の下／wide＝カードの操作は、本文の右（設定と公開のカードは、全幅で、見出しが上・操作が下） */
   --admin-max: 960px;
   --admin-gutter: 16px;
   --admin-measure: 44em;
@@ -1455,7 +1455,7 @@ h2:focus {
 }
 .setting-lead {
   color: var(--ink-soft);
-  font-size: var(--fs-meta);
+  font-size: 14px;
   line-height: 1.7;
   max-width: var(--admin-measure);
 }
@@ -1634,9 +1634,6 @@ h2:focus {
 @media (min-width: 960px) {
   .survey-card-row {
     grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .setting {
-    grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
   }
 }
 

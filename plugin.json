@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "oshiete",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "顧客・利用者に聞きたいことを、選択式のアンケート（単体 HTML／AI と対話する画面）にして渡し、回答（Markdown）を読んで考えるスキル",
   "author": { "name": "takemo101" },
   "license": "MIT",
