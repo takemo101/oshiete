@@ -57,10 +57,10 @@ oshiete は、顧客・利用者に聞きたいことを選択式のアンケー
 
 ## GitButler と PR
 
-**GitButler で進める**：基本のブランチは `main`、target は `origin/main`（**リモートは、まだ無い**。作成・最初の push は、利用者の依頼があるときだけ。[開発手順](docs/development.md#gitgithubgitbutler)）。作業ツリー（HEAD）は、**適用中のブランチが 0 個なら `main`・1 個ならそのブランチ・2 個以上を並行して適用したときだけ、GitButler が管理する `gitbutler/workspace`**（GitButler 0.23 以降。`but setup` は不要）。
+**GitButler で進める**：基本のブランチは `main`、target は `origin/main`（リモートは GitHub の `takemo101/oshiete`。流れと落とし穴は [開発手順](docs/development.md#gitgithubgitbutler)）。作業ツリー（HEAD）は、**適用中のブランチが 0 個なら `main`・1 個ならそのブランチ・2 個以上を並行して適用したときだけ、GitButler が管理する `gitbutler/workspace`**（GitButler 0.23 以降。`but setup` は不要）。
 
 - Git の書込みは `but`（raw Git の `add`・`commit`・`checkout`・`merge`・`rebase`・`push` は使わない。読取りは可）。変更は専用 branch に `but commit -b <branch> -m <message> <ids…>`。`main` へ直接 commit しない。同期は `but pull`。
-- PR は、依頼があるときだけ（`but pr new`）。admin・force・保護の迂回・`but land` による PR 回避をしない。
+- PR は、依頼があるときだけ（`but pr new <branch> -F <file>`）。merge は `gh pr merge <N> --merge`（**`--delete-branch` は付けない**：ローカルの ref も消えて、GitButler の積み上げが壊れる。リモートの branch は `gh api -X DELETE repos/takemo101/oshiete/git/refs/heads/<branch>` で消す）。admin・force・保護の迂回・`but merge`・`but land` による PR 回避をしない。**エージェントのセッションでも、`commit` ヘルパー・raw の `git commit`/`git push` は使わず、`but` だけで書き込む**（2026-12-07 の判断）。
 - **PR を `main` に merge したら、毎回、すぐに `but pull` で target（`origin/main`）を取り込む**。そのあと `but status` で、base が merge 後の `main` になったこと・統合された branch がローカルから消えたことを確かめる。同期が済むまで、次の作業・PR を始めない。`gitbutler/workspace` は GitButler が作る・消す ref なので、**手で動かさない**。
 - 利用者の依頼があるとき以外、`but teardown`・target の変更をしない。
 - コミットは、利用者に見える一つの変更（実装・文書）。メッセージは、何を・なぜ変えたかを、1 行目に短く（`feat:`・`fix:`・`docs:`・`chore:`）。無関係な変更を混ぜない。
