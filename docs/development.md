@@ -111,7 +111,7 @@ but pull && but status                      # すぐ同期：merge 後の main �
   - **raw の `git commit`**：`gitbutler/workspace` 上でやると、以後 `but` が失敗する（`but teardown` で、その commit は取り消され、変更は残る）。`main` 上でやると、`but` が `main` を 1 つの branch として扱い、次の branch がその上に積まれる。`main` に commit しない。
   - GitHub のネイティブの PR スタック（`but branch new -A`＋`but pr new`）は、`gh pr merge` が通らない（非同期 merge API が必要で、下位の PR も一緒に merge される）。**利用者が頼むまで、積んだ PR は作らない。**
   - 空の branch は、commit するまで「(merged upstream)」と出る。
-- **エージェントのセッション**：コミットは、セッションの `commit` ヘルパー（eval の `commit.draft()`・`d.commit(...)`）で作る。HEAD が `gitbutler/workspace` のときは、先に `but teardown --checkout-to main` する。ヘルパーで作る場合の branch は、`git switch -c <branch>`（作るだけ）→ `commit` → `git push -u origin <branch>` → `gh pr create` → `gh pr merge <N> --merge`、でよい（`but` を通さない代わりに、`main` へ直接 commit しない規則は同じ）。
+- **エージェントのセッションも、`but` で統一する**（2026-12-07 の判断）：セッションの `commit` ヘルパーや、raw の `git commit`・`git push` は使わない（`gitbutler/workspace` 上で raw の `git commit` をすると、`but` が壊れる）。流れは上の `but branch new` → `but commit -b` → `but pr new` → `gh pr merge --merge` → `but pull`。変更した複数のファイルは、`but status --json` の `uncommittedChanges[].cliId` を、まとめて `but commit` に渡す。
 - push・公開・リリース・認証は、利用者の依頼があるときだけ。**秘密・個人の情報（トークン・API キー・個人のパス・顧客の回答・サーバーの合言葉）をコミットしない**（コミットの前に確かめる）。`.oshiete/` は、`.oshiete/.gitignore` と、ルートの `.gitignore` で除かれる。
 - PR の説明に、変更の内容・確認した範囲・**確認していない範囲**を書く（[verification.md](verification.md) と整合）。PR の target・head・差分を確かめてから merge する。
 - コミットの作者は、リポジトリの設定（`user.name`・`user.email`）のまま。
