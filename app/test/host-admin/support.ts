@@ -48,6 +48,19 @@ export const route =
   (call) =>
     call.method === method && call.path === path ? (typeof reply === 'function' ? reply(call) : reply) : undefined;
 
+/** jsdom に無い <dialog> の showModal・close を、最小で補う（背景の不活性・フォーカスの閉じ込めは、実ブラウザの仕事） */
+function installDialog(): void {
+  const dialog = HTMLDialogElement.prototype;
+  dialog.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  dialog.close = function close(this: HTMLDialogElement) {
+    if (!this.hasAttribute('open')) return;
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+}
+
 export interface Mounted {
   readonly app: AdminApp;
   readonly root: HTMLElement;
@@ -58,6 +71,7 @@ export interface Mounted {
 
 /** 画面を立ち上げる（最初のハッシュを決めて、描き終わるまで待つ） */
 export async function mount(fetch: typeof globalThis.fetch, hash = '#/', copyOk = true): Promise<Mounted> {
+  installDialog();
   document.body.replaceChildren();
   window.history.replaceState(null, '', hash);
   const root = document.createElement('div');

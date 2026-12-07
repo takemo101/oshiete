@@ -115,7 +115,7 @@ describe('招待者を追加（URL は、1 回だけ）', () => {
     await pasteNames(root, user, '田中 次郎\n\n  伊藤 恵  \n');
     expect(form.getByText('2 人を追加します')).toBeInTheDocument();
     await user.click(form.getByRole('button', { name: '招待者を追加（2 人）' }));
-    const panel = within(await within(root).findByRole('region', { name: /2 人の招待 URL/ }));
+    const panel = within(await within(root).findByRole('dialog', { name: /2 人の招待 URL/ }));
     expect(post(calls, '/invites')?.body).toEqual({ names: ['田中 次郎', '伊藤 恵'] });
     expect(post(calls, '/invites')?.headers['X-Requested-With']).toBe('oshiete');
     expect(panel.getByLabelText('田中 次郎 の URL')).toHaveValue(URL_A);
@@ -137,7 +137,7 @@ describe('招待者を追加（URL は、1 回だけ）', () => {
     await pasteNames(root, user, '田中 次郎');
     await user.type(within(root).getByLabelText(/この招待の期限/), '2027-01-31T18:00');
     await user.click(within(root).getByRole('button', { name: '招待者を追加（1 人）' }));
-    await within(root).findByRole('region', { name: /招待 URL/ });
+    await within(root).findByRole('dialog', { name: /招待 URL/ });
     expect(post(calls, '/invites')?.body).toEqual({
       names: ['田中 次郎'],
       expiresAt: new Date('2027-01-31T18:00').toISOString(),
@@ -150,7 +150,7 @@ describe('招待者を追加（URL は、1 回だけ）', () => {
     const { root } = await mount(fetch, '#/s/voice/invites');
     await pasteNames(root, user, '田中 次郎\n伊藤 恵');
     await user.click(within(root).getByRole('button', { name: '招待者を追加（2 人）' }));
-    const panel = within(await within(root).findByRole('region', { name: /招待 URL/ }));
+    const panel = within(await within(root).findByRole('dialog', { name: /招待 URL/ }));
     expect(document.body.textContent).not.toContain('SECRET_TOKEN'); // 文字としては出さず、入力欄の値だけ
     await user.click(panel.getByRole('button', { name: '閉じる' }));
     expect(panel.getByRole('group', { name: '閉じる前の確認' })).toHaveTextContent('二度と表示されません');
@@ -158,7 +158,7 @@ describe('招待者を追加（URL は、1 回だけ）', () => {
     expect(panel.getByLabelText('田中 次郎 の URL')).toHaveValue(URL_A);
     await user.click(panel.getByRole('button', { name: '閉じる' }));
     await user.click(panel.getByRole('button', { name: '閉じる（二度と表示されません）' }));
-    expect(within(root).queryByRole('region', { name: /招待 URL/ })).toBeNull();
+    expect(within(root).queryByRole('dialog', { name: /招待 URL/ })).toBeNull();
     expectNoSecrets();
   });
 
@@ -168,14 +168,14 @@ describe('招待者を追加（URL は、1 回だけ）', () => {
     const { root, app } = await mount(fetch, '#/s/voice/invites');
     await pasteNames(root, user, '田中 次郎');
     await user.click(within(root).getByRole('button', { name: '招待者を追加（1 人）' }));
-    await within(root).findByRole('region', { name: /招待 URL/ });
+    await within(root).findByRole('dialog', { name: /招待 URL/ });
     window.location.hash = '#/';
     await new Promise((r) => setTimeout(r, 0));
     await app.ready();
     window.location.hash = '#/s/voice/invites';
     await new Promise((r) => setTimeout(r, 0));
     await app.ready();
-    expect(within(root).queryByRole('region', { name: /招待 URL/ })).toBeNull();
+    expect(within(root).queryByRole('dialog', { name: /招待 URL/ })).toBeNull();
     expectNoSecrets();
   });
 
@@ -222,7 +222,7 @@ describe('招待者を追加（URL は、1 回だけ）', () => {
     const alert = await within(root).findByRole('alert');
     expect(alert).toHaveTextContent('名前が重なっています');
     expect(within(alert).getByText('田中 次郎')).toBeInTheDocument();
-    expect(within(root).queryByRole('region', { name: /招待 URL/ })).toBeNull();
+    expect(within(root).queryByRole('dialog', { name: /招待 URL/ })).toBeNull();
     expect(within(root).getByRole('textbox', { name: /招待する人の名前/ })).toHaveValue('田中 次郎\n伊藤 恵');
   });
 
@@ -264,7 +264,7 @@ describe('行の操作', () => {
     );
     const { root } = await mount(fetch, '#/s/voice/invites');
     await user.click(rowOf(root, 'inv_a').getByRole('button', { name: '山田 太郎 の URL を再発行' }));
-    const panel = within(await within(root).findByRole('region', { name: /山田 太郎」の URL を作り直しました/ }));
+    const panel = within(await within(root).findByRole('dialog', { name: /山田 太郎」の URL を作り直しました/ }));
     expect(panel.getByLabelText('山田 太郎 の URL')).toHaveValue(URL_A);
     expect(panel.getByRole('note')).toHaveTextContent('二度と表示されません');
     expect(post(calls, '/reissue')?.headers['X-Requested-With']).toBe('oshiete');
