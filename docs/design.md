@@ -122,9 +122,18 @@ BLOCK_LABEL: Record<PreviewBlock['type'], string>
 - **上限**（超えたら、描かずに、理由を見せる）：XML 500KB・セル 2000 個・座標 ±100000・親子の入れ子 25 段・圧縮の展開後 2MB（圧縮爆弾は、途中で止める）。循環した親子・DOCTYPE・ENTITY は、エラー。存在しない親は、最上位として描き、注記を出す。
 - **対応する図形**：四角・角丸・楕円・菱形・円柱・定義済み処理・平行四辺形・六角形・書類・三角・テキスト・アクター・スイムレーン・表（行・セル）・生命線・フレーム（`umlFrame`）・フローチャートの図形（`mxgraph.flowchart.*`）。**それ以外の `shape` は、四角で描き**、図の下に「未対応の図形（…）は、四角で描きました」と出す。
 - **安全**（図の XML は、非信頼のデータ）：SVG は、`createElementNS`・`setAttribute`・`textContent` だけで組み立てる（`innerHTML`・`style` 属性・`foreignObject`・`href`・`<image>`・`<script>` を作らない）。色は、`#rgb`・`#rrggbb`・`#rrggbbaa`・色名・`none`・`light-dark(a,b)` だけ（`rgb()`・`url()`・`var()`・任意の文字列は、無視して、注記）。`html=1` のラベルは、`DOMParser` で読み、**文字だけ**を取る（リンク・画像・属性は出さない）。画像・リンクのスタイルは、無視する。矢印は多角形で描く（`id`・`url(#…)` を使わない：拡大表示の複製〔`cloneSvgForZoom`〕で壊れない）。
-- **外観**：標準の色（`fillColor` なしの地・線・文字・線の上のラベルの地）は、CSS のトークン `--dx-ink`・`--dx-fill`・`--dx-paper`（`app.css` が、`--ink`・`--surface` に結ぶ。リテラルを添える）。指定された色は、そのまま。指定の地の上の、色の指定がない文字は、黒か白。純粋な黒の線・文字／白の地は、標準の色にする。`light-dark()` は、描くときの外観の側：OS の外観が変わると、描き直す。
+- **外観**：標準の色（`fillColor` なしの地・線・文字・線の上のラベルの地）は、CSS のトークン `--dx-ink`・`--dx-fill`・`--dx-paper`（`app.css` が、`--ink`・`--surface` に結ぶ。リテラルを添える）。指定された色は、そのまま。指定の地の上の、色の指定がない文字は、黒か白。純粋な黒の線・文字／白の地は、標準の色にする。`light-dark()` は、描くときの外観の側：実効の外観（下の「外観」）が変わると、描き直す。
 - **失敗**：`DrawioError`（想定内）→ `renderDrawio` が `Result` にして、`DrawioView` が、理由（「図を描画できませんでした（draw.io）：…」）と元の XML（3000 字まで）を、文字で見せる。想定外の例外（読み込みの失敗・バグ）は、「描画中にエラーが起きました」と出して、コンソールに残す。
 - **拡大表示**：Mermaid と同じ `DiagramFrame`（右上の「拡大表示」ボタン・図を押す）。
+
+## 外観（ライト・ダーク・自動）
+
+画面（アンケート）と管理画面で共通。純粋な部分は `shared/theme/`（`Theme`＝`system｜light｜dark`・`parseTheme`・`effectiveAppearance`・`createThemeController`）。
+
+- 保存：`localStorage` のキー **`oshiete-theme`**（値は `light`｜`dark`。`system` は、キーを消す。不正な値は `system`）。保存できなくても、その場の切り替えは効く（失敗は `Result`）。
+- 反映：**`<html data-theme="light|dark">`**（`system` は属性なし）。暗い色の変数は、`@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) {…} }` と `:root[data-theme="dark"] {…}` の同じ中身 2 つ。
+- 起動：バンドルの先頭で反映（`startBrowserTheme`）。簡素なページ（パスワード・見つかりません）と管理画面は、同じオリジンの `GET /theme.js`（認証なし・固定の短い JS。CSP `script-src 'self'`）。
+- mermaid・draw.io は、`matchMedia` を直接見ず、`browserTheme().appearance()`（実効の外観）と、その変更の通知（`subscribe`）だけを見る。
 
 ## 単体 HTML（build）
 
@@ -352,7 +361,7 @@ D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`res
 | `GET /api/admin/surveys/:id/html` | 管理者 | オフライン用の単体 HTML（`oshiete build` と同じ。`intent` などは含まない）。`text/html`・`attachment; filename="<id>.html"`・`no-store`。使う定義にだけ、`mermaid.min.js`（静的アセット）を同梱する。`hidden` でも出せる |
 | `DELETE /api/admin/surveys/:id/responses/:rid` | 管理者 | その回答を消す |
 | `GET /api/admin/whoami` | 管理者 | `{auth:"basic"\|"access", user}`（`user`＝ユーザー名／メールアドレス／`token:<クライアント ID>`） |
-| `GET /vendor/mermaid.min.js`・`GET /assets/*` | 公開（中身は秘密でない） | 静的アセット |
+| `GET /vendor/mermaid.min.js`・`GET /assets/*`・`GET /theme.js` | 公開（中身は秘密でない） | 静的アセット・外観の反映スクリプト |
 
 ### 公開の状態（管理者が、いつでも切り替えられる）
 | 状態 | `status` | 回答者から見て |
@@ -390,6 +399,18 @@ D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`res
 | `oshiete host pull <id> [--out <dir>] [--csv <file>]` | 回答を `<out>/<rid>.md`（回答ファイル）で書き出す（**そのまま `oshiete collect <out>` に渡せる**）。`--csv` で、全員分の表も書く。出力は JSON（人数・ファイル） |
 | `oshiete host export <id> [--html] [-o <file>] [--force]` | 公開済みの定義（`intent` つき）、または `--html`＝オフライン用の単体 HTML を、手元へ書き出す（上の「定義の書き出し」） |
 | `oshiete host close <id> [--message …]` / `host hide <id>` / `host open <id> [--deadline <ISO>\|none]` / `host password <id> [--password … \| --no-password]` | 参照のみにする（公開停止）／閲覧禁止にする／公開に戻す／パスワードを変える |
+| `oshiete host destroy [--dir …] (--backup <dir> \| --no-backup) --confirm <Worker 名> [--keep-data] [--dry-run]` | デプロイした Worker と D1 を消す（**取り返しがつかない**。下の「ホスト型を消す」）。`--dry-run` は、予定のコマンドだけを出す（通信しない） |
+
+### ホスト型を消す（`host destroy`）
+
+取り返しがつかない操作なので、**入口で、次を満たさないと、何も実行しない**（通信・wrangler の前に検査する）：
+
+- **確認**：`--confirm` が、`wrangler.jsonc` の `name` と一致する（`--dry-run` は省ける）。
+- **バックアップの指定が必須**：`--backup <dir>` か `--no-backup` のどちらか（`--dry-run` でも。両方は不可）。`--backup` は、全アンケートを `<dir>/<id>/`（`<rid>.md`・`definition.survey.json`・`table.csv`）に書き出してから消す。**1 つでも失敗したら、何も消さない。**
+- **順**：`wrangler delete <name> --force` → `wrangler d1 delete <D1 名> -y`（`--keep-data` で D1 は残す）。
+- **冪等（再実行で、続きから消せる）**：途中で失敗したら、そこで止まり、出力の `done`・`remaining` に、済んだ手順と残りを出す。再実行では、「すでに無い」（wrangler のエラー文の `does not exist`・`not found`・`Couldn't find`・コード 10007・7404 に当たる）を、済みとして飛ばし、`warnings` に出す。**エラー文に頼る判断**なので、wrangler の版で、文言が変わりうる（当たらなければ、失敗として止まる）。
+- **成功後**：`.oshiete/host.json` から `url`・`adminsSet`・`sessionSecretSet` を消す（`user`・`auth` は残す）。手元のファイル（`oshiete-host/`・管理者の一覧・バックアップ）は、**消さない**。D1 を消した場合、`wrangler.jsonc` の `database_id` に、消した D1 の id が残る（再デプロイの前に、空 `""` に戻す。`next` に出る）。
+- **手で確かめる**（このコマンドは、扱わない）：Access のアプリケーション・サービストークン、Durable Objects・シークレット・カスタムドメインの残り。
 
 ### 既存のデプロイを更新する（`ROOM`＝Durable Objects）
 

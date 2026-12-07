@@ -23,12 +23,16 @@ export interface Flags {
   readonly password?: string;
   readonly deadline?: string;
   readonly message?: string;
+  readonly backup?: string;
+  readonly confirm?: string;
   readonly noOpen: boolean;
   readonly html: boolean;
   readonly reset: boolean;
   readonly force: boolean;
   readonly dryRun: boolean;
   readonly noPassword: boolean;
+  readonly noBackup: boolean;
+  readonly keepData: boolean;
   readonly help: boolean;
   readonly version: boolean;
 }
@@ -58,8 +62,20 @@ type ValueFlag =
   | 'share'
   | 'password'
   | 'deadline'
-  | 'message';
-type BooleanFlag = 'noOpen' | 'html' | 'reset' | 'force' | 'dryRun' | 'noPassword' | 'help' | 'version';
+  | 'message'
+  | 'backup'
+  | 'confirm';
+type BooleanFlag =
+  | 'noOpen'
+  | 'html'
+  | 'reset'
+  | 'force'
+  | 'dryRun'
+  | 'noPassword'
+  | 'noBackup'
+  | 'keepData'
+  | 'help'
+  | 'version';
 
 /** 値を取らないオプション（`--名前`） */
 const BOOLEAN_FLAGS: Readonly<Record<string, BooleanFlag>> = {
@@ -69,6 +85,8 @@ const BOOLEAN_FLAGS: Readonly<Record<string, BooleanFlag>> = {
   force: 'force',
   'dry-run': 'dryRun',
   'no-password': 'noPassword',
+  'no-backup': 'noBackup',
+  'keep-data': 'keepData',
   help: 'help',
   version: 'version',
 };
@@ -94,6 +112,8 @@ const VALUE_FLAGS: Readonly<Record<string, ValueFlag>> = {
   password: 'password',
   deadline: 'deadline',
   message: 'message',
+  backup: 'backup',
+  confirm: 'confirm',
 };
 /** 短い形：`-h` ＝ `--help`、`-v` ＝ `--version`、`-o 値` ＝ `--out 値` */
 const SHORT_FLAGS: Readonly<Record<string, string>> = { '-h': 'help', '-v': 'version', '-o': 'out' };
@@ -107,6 +127,8 @@ export function parseArgs(argv: readonly string[]): Result<Args, string> {
     force: false,
     dryRun: false,
     noPassword: false,
+    noBackup: false,
+    keepData: false,
     help: false,
     version: false,
   };

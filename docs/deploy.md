@@ -86,6 +86,8 @@ oshiete --help
 
 出力は、どのコマンドも **JSON 1 つ**です。失敗したときは、`{"ok": false, "errors": [理由…]}` と、終了コード 1 で終わります。
 
+プロジェクトのルートの `justfile`（`just` が要ります）に、よく使う操作が入っています。`just` だけで、一覧が出ます。ホスト型の操作（`host-deploy`・`host-publish`・`host-pull`・`host-destroy` など）は、ルートの `admins.txt`（1 行目：`ユーザー名:パスワード`。Git の対象外）の、パスワードを読みます。管理者のパスワードを、コマンドの引数・シェルの履歴に残さないためです。この文書は、`just` なしの形で書きます。
+
 ## 1. 先に手元で試す
 
 Cloudflare を使わずに、同じアプリを、手元の Node で動かせます。まず、これで、流れをつかみます。
@@ -463,7 +465,7 @@ oshiete の新しい版に上げたときの手順です。共同回答より前
 
 ## 7. 片づける
 
-**未確認：** この章の削除は、どれも、実行していません。コマンドの存在は、`wrangler --help`（4.171.1）で確かめました。実行する前に、`--dry-run` などで、対象を確かめてください。
+**未確認：** `oshiete host destroy` の動き（バックアップ・確認・途中で失敗したときの再実行）は、偽の wrangler を使う自動テストで確かめました。**実際の Cloudflare では、実行していません。** 7-2 の `--dry-run` の出力の例は、一時ディレクトリで実際に動かして取りました。
 
 ### 7-1. アンケートを 1 つ消す
 
@@ -473,26 +475,87 @@ oshiete の新しい版に上げたときの手順です。共同回答より前
 
 **回答も、すべて消えます。元に戻せません。** CLI には、削除のコマンドは、ありません。回答者を入れないだけなら、`oshiete host close <id>`（参照のみ）か、`oshiete host hide <id>`（閲覧禁止）です。回答は、残ります。
 
-### 7-2. ホスト型を、全部やめる
+### 7-2. ホスト型を、全部やめる（`host destroy`）
 
-1. すべてのアンケートの回答を、`pull` で取っておきます。
-2. Worker を消します。`oshiete-host/` で、次を実行します。`--dry-run` が使えます。
+Worker と D1 を消します。**取り返しがつきません。** 次を満たさないと、何も実行しません。
+
+- **`--confirm <Worker 名>`**：`wrangler.jsonc` の `name` と一致しないと、何もしません（`--dry-run` では、省けます）。
+- **`--backup <dir>` か `--no-backup`**：どちらかが必須です（`--dry-run` でも）。
+- `--backup <dir>` は、全アンケートを、`<dir>/<id>/`（`<rid>.md`・`definition.survey.json`・`table.csv`）に書き出してから、消します。**1 つでも失敗したら、何も消しません。**
+
+**手順**
+
+1. **消す対象を確かめます**（何も実行せず、接続もしません）。
 
    ```bash
-   npx wrangler delete --dry-run          # 消す対象を確かめる（何も、消さない）
-   npx wrangler delete                    # Worker を消す
+   oshiete host destroy --backup backup/ --dry-run
    ```
 
-   Worker の名前は、`wrangler.jsonc` の `name` です。`npx wrangler delete <名前>` でも、指定できます。
-3. D1 を消します。名前は、`wrangler.jsonc` の `database_name`（`<Worker 名>-db`）です。
+   出力（一時ディレクトリで、実際に動かして取ったもの。Worker の名前は `dd`）：
+
+   ```json
+   {
+     "ok": true,
+     "dryRun": true,
+     "worker": "dd",
+     "d1": "dd-db",
+     "cwd": "/…/oshiete-host",
+     "backup": { "dir": "/…/backup", "surveys": [] },
+     "commands": ["npx --yes wrangler delete dd --force", "npx --yes wrangler d1 delete dd-db -y"],
+     "done": [],
+     "remaining": ["Worker「dd」を消す", "D1「dd-db」を消す"],
+     "warnings": ["--dry-run なので、バックアップは取っていません（実行では、全アンケートを /…/backup/<id>/ に書き出してから消します）"],
+     "next": []
+   }
+   ```
+
+2. **本番です。** 管理者の認証は、ほかの `host` コマンドと同じです（環境変数 `OSHIETE_HOST_PASSWORD`。Access なら、サービストークンの環境変数）。Worker の名前は、自分で打ちます。
 
    ```bash
-   npx wrangler d1 delete <名前>          # 確認が出ます。-y で、確認を省けます
+   export OSHIETE_HOST_PASSWORD=…
+   oshiete host destroy --backup backup/ --confirm <Worker 名>
    ```
 
-4. Durable Objects の状態と、Worker のシークレットが、Worker と一緒に消えるかは、確かめていません。Cloudflare のダッシュボードで、残っていないか確かめてください。
-5. Access を使っていたなら、ダッシュボードで、アプリケーションとサービストークンも、消します（あなたが作ったものです）。
-6. 手元の `oshiete-host/`・`.oshiete/host.json`・`admins.txt` を、消します。
+   `just` なら、`just host-destroy <Worker 名>` です（`backups/` に書き出してから消します）。
+
+   順に、次が起きます。
+
+   | 順 | 何が起きるか |
+   |---|---|
+   | 1 | バックアップ：全アンケートを、`backup/<id>/` に書き出します。失敗したら、**ここで止まります**（Worker も D1 も、そのままです） |
+   | 2 | `wrangler delete <名前> --force`：Worker を消します |
+   | 3 | `wrangler d1 delete <D1 名> -y`：D1 を消します。**回答も、消えます**。`--keep-data` を付けると、D1 は残します |
+   | 4 | `.oshiete/host.json` から、`url`・`adminsSet`・`sessionSecretSet` を消します（`user`・`auth` は、残します） |
+
+   成功したときの出力の形（コードから書いた形です。**実際の Cloudflare での出力ではありません**）：
+
+   ```json
+   {
+     "ok": true,
+     "dryRun": false,
+     "worker": "<Worker 名>",
+     "d1": "<D1 名>",
+     "backup": { "dir": "/…/backup", "surveys": [{ "id": "<id>", "respondents": 3 }] },
+     "done": ["Worker「<Worker 名>」を消す", "D1「<D1 名>」を消す"],
+     "remaining": [],
+     "warnings": [],
+     "next": ["…（手で行うこと）"]
+   }
+   ```
+
+3. **`next` に出る後片づけを、手で行います。**
+   - Access を使っていたなら、Zero Trust のダッシュボードで、アプリケーションとサービストークンを消します（このコマンドは、消しません）。
+   - Durable Objects・シークレット・カスタムドメインが、Cloudflare に残っていないかを、ダッシュボードで確かめます（確かめていません）。
+   - 手元の `oshiete-host/`・`admins.txt`・バックアップは、**消されません**。いらなければ、手で消します。
+   - D1 を消したあと、もう一度デプロイするときは、`oshiete-host/wrangler.jsonc` の `"database_id"` を、空 `""` に戻します（消した D1 の id が、残っているためです）。
+
+**途中で失敗したとき：** `errors` に、止まった手順と wrangler の出力の末尾が出ます。`done` に、済んだ手順が、`remaining` に、残りが出ます。原因を直して、**同じコマンドを、もう一度実行します**（済んだ手順は、飛ばされます）。「すでに無い」ものは、wrangler のエラー文（`does not exist`・`not found`・`Couldn't find`・コード 10007・7404）で見分けて、済みとして飛ばし、`warnings` に出します。文言に頼った判断なので、`warnings` が出たら、ダッシュボードで確かめます。
+
+**`--no-backup` は、回答が要らないと確かめたときだけ使います。** Worker がすでに壊れていて、バックアップを取れないときも、回答を失ってよいと決めたうえで、使います。
+
+**`--keep-data`：** Worker だけ消し、D1（回答）を残します。いらなくなったら、`npx wrangler d1 delete <D1 名>` です。
+
+**`host destroy` が使えないとき**（手で消す場合）：`oshiete-host/` で、`npx wrangler delete <Worker 名> --force` と、`npx wrangler d1 delete <D1 名> -y` を実行します。名前は、`wrangler.jsonc` の `name` と `database_name`（`<Worker 名>-db`）です。**先に、`oshiete host pull` で、回答を取っておきます。** 実行していません（未確認）。
 
 ## 8. うまくいかないとき
 
@@ -513,6 +576,11 @@ oshiete の新しい版に上げたときの手順です。共同回答より前
 | `listen EADDRINUSE: …`（`host dev`） | ポートが使われています。`--port` で、別の番号を選びます |
 | `export` が、既存のファイルで断る | 元の定義を失わないために、上書きしません。別の `-o` か、`--force` です |
 | Access の `401`・`403`・`3xx`・管理者の経路の `503` | [host.md の「うまくいかないとき」](../skills/oshiete/references/host.md#6-うまくいかないとき)に、Access の項目があります（サービストークン・管理者の一覧・AUD・チーム名） |
+| `--confirm が、wrangler.jsonc の name と一致しません。…`（`host destroy`） | 何も実行していません。消す Worker の名前を、確かめて、打ち直します |
+| `バックアップの指定が必要です。…`（`host destroy`） | `--backup <dir>` か `--no-backup` を付けます（`--dry-run` でも、必要です） |
+| `バックアップに失敗したので、何も消していません。…`（`host destroy`） | 接続・認証（`OSHIETE_HOST_PASSWORD`・`--url`）か、Worker が動いていないことが、原因です。直して、やり直します。回答を失ってよいときだけ、`--no-backup` です |
+| `wrangler の「…」に失敗しました。…`（`host destroy`） | `done`・`remaining` を見ます。原因を直して、同じコマンドを、もう一度実行します（[7 章](#7-片づける)） |
+| 消したあとの再デプロイで、D1 が見つからない | `wrangler.jsonc` の `"database_id"` に、消した D1 の id が残っています。空 `""` に戻して、`oshiete host deploy` です |
 
 ## 9. 安全のチェックリスト
 
@@ -526,6 +594,9 @@ oshiete の新しい版に上げたときの手順です。共同回答より前
 - [ ] 定義に、秘密・社内の事情を書いていない（定義の中身は、回答者が見られます）。
 - [ ] 回答者に、不要な個人情報（パスワード・マイナンバーなど）を、聞いていない。
 - [ ] 回答は、あなたの Cloudflare アカウントの Worker にだけ、送られます。管理画面・CLI で取り出した回答の扱い（保存先・共有）は、あなたの責任です。
+- [ ] `host destroy` の前に、`--dry-run` で、対象を確かめた。バックアップ（`--backup`）を取った。`--no-backup` は、回答が要らないと確かめたときだけ使った。
+- [ ] バックアップ（`backup/` の回答ファイル・CSV）には、回答者のデータが入る。リポジトリに入れず、組織のルールに従って、保管し、不要になったら廃棄する。
+- [ ] Access を使っていたなら、`host destroy` のあとに、アプリケーションとサービストークンを消した（`host destroy` は、消さない）。
 
 **回答者は、匿名です。** サーバーは、ランダムな ID（`pid`）で区別し、IP アドレスを回答と結びつけて保存しません。ただし、**共同回答では、回答者が入力した表示名（任意）が、回答と一緒に保存され、管理者に見えます。** 自由記述に、個人を特定できる情報が書かれることは、あります。回答の取り扱いは、あなたの組織のルールと、法令に従ってください。
 
@@ -538,15 +609,15 @@ oshiete の新しい版に上げたときの手順です。共同回答より前
 - 自動テスト（Vitest・Playwright）。実際の HTTP と SSE を含みます。
 - `wrangler dev --local`（ローカルの D1・静的アセット）。共同回答は、本物の Durable Objects でも確かめました。
 - Node の `oshiete host dev` ＋ 実際の Chrome（回答者 2 人・管理画面）。
-- 偽の wrangler で、`deploy` のコマンドの順序・シークレットを標準入力で渡すこと・`--dry-run` の伏せ字。
-- この文書の出力の例のうち、`init`・`deploy --dry-run`・`host dev`・`publish`・`status`・`pull`・`export`・`close` と、ポート使用中・管理者の認証の失敗の出力は、手元（Node）で取りました。
+- 偽の wrangler で、`deploy` のコマンドの順序・シークレットを標準入力で渡すこと・`--dry-run` の伏せ字。`host destroy` の確認・バックアップ・途中で失敗したときの再実行・`host.json` の更新（自動テスト）。
+- この文書の出力の例のうち、`init`・`deploy --dry-run`・`host dev`・`publish`・`status`・`pull`・`export`・`close`・`destroy --dry-run` と、ポート使用中・管理者の認証の失敗の出力は、手元（Node）で取りました。
 
 **確認していないこと**
 
 - **実際の Cloudflare へのデプロイ**：`wrangler d1 create` の出力の読み取り・Worker のない状態での非対話の `secret put`・デプロイ後の URL の読み取り・本番でのパスワードの照合（PBKDF2 100,000 回）の CPU 時間。
 - Durable Objects の上限・課金（大勢が同時に入るとき）。Workers・D1 の無料枠・料金。
 - Cloudflare Access（Zero Trust）・本物の公開鍵の取得・ダッシュボードの手順の文言。
-- 実際の Cloudflare での更新（[6 章](#6-更新する)）・Worker と D1 の削除（[7 章](#7-片づける)）。
+- 実際の Cloudflare での更新（[6 章](#6-更新する)）と `host destroy`（実際の `wrangler delete`・`d1 delete`。「すでに無い」を wrangler のエラー文で見分ける判断。Durable Objects・シークレット・カスタムドメインが、一緒に消えるか）。
 - ホスト型の HTML の書き出しで、`ASSETS` から `mermaid.min.js` を取る経路（実際の Workers）。
 - Safari・Firefox・Windows・実機のタッチ。
 

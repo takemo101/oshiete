@@ -356,6 +356,7 @@ OSHIETE_HOST_PASSWORD=secret node skills/oshiete/oshiete.js host publish skills/
 - **実際の Cloudflare へのデプロイは、確かめていません**（ローカルの Worker と Node では、確かめました。[検証の記録](docs/verification.md)）。最初のデプロイで、うまくいかないことがあるかもしれません。
 - **共同回答**（`--share collaborate`）の限りは、上の「共同回答で公開する」にあります（部屋のリセットは、できません。複数の部屋・文字単位の同時編集・ロック・履歴は、ありません。共同回答より前の版でデプロイした人は、`host deploy` が `wrangler.jsonc` に `ROOM` の設定を足します：「以前のデプロイを更新する」）。
 - **管理者のログインの Cloudflare Access**：実際の Cloudflare では、確かめていません（上の節）。
+- **`oshiete host destroy`**（Worker と D1 を消す）：実際の Cloudflare では、確かめていません（偽の wrangler を使う自動テストで確かめました）。手順は [docs/deploy.md](docs/deploy.md#7-片づける) です。
 - 契約は [docs/design.md](docs/design.md#ホスト型cloudflare-workers)、AI への手順は [references/host.md](skills/oshiete/references/host.md) です。
 
 ## エージェントなしで試す
@@ -400,6 +401,7 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 | `host publish <survey.json> --share distribute\|collaborate` | アンケートを、ホストに公開（更新）する。URL とパスワードが出る。`distribute`＝配布、`collaborate`＝共同回答 |
 | `host status` / `host pull <id>` | 一覧と人数／回答を、回答ファイル（と CSV）にして取り出す |
 | `host export <id> [--html] [-o file] [--force]` | 公開済みの定義（`intent` つき）、または `--html`＝オフライン用の単体 HTML を、手元へ取り出す |
+| `host destroy (--backup <dir> \| --no-backup) --confirm <Worker 名> [--keep-data] [--dry-run]` | デプロイした Worker と D1 を消す（**取り返しがつきません**）。バックアップの指定が必須で、`--confirm` が `wrangler.jsonc` の `name` と一致しないと、何もしません。手元のファイルは、消しません。手順は [docs/deploy.md](docs/deploy.md#7-片づける) |
 | `host close` / `host hide` / `host open` / `host password` | 参照のみにする／閲覧禁止にする／公開に戻す／回答者のパスワードを変える |
 
 詳しくは `oshiete --help`・`oshiete <コマンド> --help` と、`skills/oshiete/SKILL.md`・`references/`。

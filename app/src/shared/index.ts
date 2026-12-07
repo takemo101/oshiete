@@ -7,3 +7,4 @@ export * from './page';
 export * from './result';
 export * from './session';
 export * from './survey';
+export * from './theme';

@@ -11,20 +11,32 @@ export interface MenuItem {
   /** `href` を、ダウンロードとして開くときの保存名 */
   readonly download?: string;
   readonly run?: () => void;
+  /** 選択式（`role="menuitemradio"`）のとき、いま選ばれているか（開くたびに、読み直す） */
+  readonly checked?: () => boolean;
 }
 
-export function menuButton(label: string, items: readonly MenuItem[]): HTMLElement {
+export function menuButton(label: string, items: readonly MenuItem[], triggerIcon: IconName = 'more'): HTMLElement {
   const list = el('ul', { class: 'menu-list', role: 'menu', 'aria-label': label, hidden: true });
   const button = el(
     'button',
     { type: 'button', class: 'icon-btn', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': label },
-    icon('more', 18),
+    icon(triggerIcon, 18),
   );
   const root = el('div', { class: 'menu' }, button, list);
 
   const nodes: HTMLElement[] = items.map((item) => {
-    const content = [icon(item.icon, 16), el('span', {}, item.label)];
+    const selectable = item.checked !== undefined;
+    const check = selectable ? icon('check', 16) : null;
+    check?.classList.add('menu-check');
+    const content = [icon(item.icon, 16), el('span', {}, item.label), check];
     const cls = item.danger === true ? 'menu-item danger' : 'menu-item';
+    if (selectable) {
+      return el(
+        'button',
+        { type: 'button', class: cls, role: 'menuitemradio', 'aria-checked': 'false', tabindex: '-1' },
+        ...content,
+      );
+    }
     return item.href !== undefined
       ? el('a', { class: cls, role: 'menuitem', href: item.href, download: item.download, tabindex: '-1' }, ...content)
       : el('button', { type: 'button', class: cls, role: 'menuitem', tabindex: '-1' }, ...content);
@@ -48,7 +60,15 @@ export function menuButton(label: string, items: readonly MenuItem[]): HTMLEleme
     document.removeEventListener('click', onDocumentClick);
     if (focusButton) button.focus();
   }
+  /** 選択式の項目の、いまの選びを映す */
+  const sync = (): void => {
+    nodes.forEach((node, i) => {
+      const checked = items[i]?.checked;
+      if (checked !== undefined) node.setAttribute('aria-checked', String(checked()));
+    });
+  };
   function open(): void {
+    sync();
     list.hidden = false;
     button.setAttribute('aria-expanded', 'true');
     document.addEventListener('click', onDocumentClick);

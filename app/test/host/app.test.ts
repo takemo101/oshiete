@@ -175,7 +175,7 @@ describe('回答者のパスワードとクッキー', () => {
     expect(put.status).toBe(200);
   });
 
-  it('入力画面（フォーム）：スクリプトなしで入れる。違えば 401 の画面。題は HTML エスケープする', async () => {
+  it('入力画面（フォーム）：スクリプトなしで入れる（外観の /theme.js だけ）。違えば 401 の画面。題は HTML エスケープする', async () => {
     const h = makeHarness();
     const title = '<img src=x onerror=alert(1)>&"\'';
     await publish(h, { ...survey(), title }, { share: 'distribute', password: 'pw' });
@@ -186,7 +186,9 @@ describe('回答者のパスワードとクッキー', () => {
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;&amp;&quot;&#39;');
     expect(html).toContain('action="/s/ops/unlock"');
     expect(gate.headers.get('content-security-policy')).toContain("default-src 'none'");
-    expect(html).not.toContain('<script');
+    // スクリプトは、同じオリジンの外観の反映（/theme.js）だけ。インラインは、CSP でも禁止
+    expect(html.match(/<script[^>]*>/g)).toEqual(['<script src="/theme.js">']);
+    expect(gate.headers.get('content-security-policy')).toContain("script-src 'self';");
     expect(html).not.toContain('SECRET');
 
     const bad = await h.call('/s/ops/unlock', { form: { password: 'no' } });
@@ -198,6 +200,20 @@ describe('回答者のパスワードとクッキー', () => {
     const jar = new Jar().take(good);
     const page = await h.call('/s/ops', { cookie: jar.header() });
     expect(await page.text()).toContain('FAKE-ENGINE');
+  });
+});
+
+describe('/theme.js（外観の反映）', () => {
+  it('認証なしで取れる。保存された外観を、<html data-theme> に反映するだけの、短い JS', async () => {
+    const h = makeHarness();
+    const res = await h.call('/theme.js');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/javascript');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    const js = await res.text();
+    expect(js).toContain('oshiete-theme');
+    expect(js).toContain('data-theme');
+    expect(js.length).toBeLessThan(400);
   });
 });
 

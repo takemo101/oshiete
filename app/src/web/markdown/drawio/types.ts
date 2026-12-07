@@ -1,8 +1,9 @@
 // draw.io の図の中間モデル（XML を読んだ結果。SVG は、ここには無い）。座標は、図全体の絶対座標。
+import type { Appearance } from '../../../shared';
 import type { Style } from './style';
 
-/** 外観（OS の配色）。`light-dark(a,b)` の色と、標準の色の選択に使う */
-export type Theme = 'light' | 'dark';
+/** 描く外観（shared の `Appearance`）。`light-dark(a,b)` の色と、標準の色の選択に使う */
+export type Theme = Appearance;
 
 export interface Pt {
   readonly x: number;

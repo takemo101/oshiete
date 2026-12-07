@@ -3,7 +3,8 @@
 // - AI モード：`window.mermaid` が無ければ、サーバーの `/vendor/mermaid.min.js` を、必要になったときに読む。
 // ライブラリが無い・図の記述が誤り、は、想定内の失敗（Result）。呼び出し側が、元の記述を見せる。
 import { useEffect, useState } from 'react';
-import { fail, ok, type Result } from '../../shared';
+import { type Appearance, browserTheme, fail, ok, type Result } from '../../shared';
+import { useAppearance } from '../appearance';
 
 interface MermaidLib {
   initialize(config: Record<string, unknown>): void;
@@ -23,7 +24,8 @@ const isMermaidLib = (x: unknown): x is MermaidLib =>
 
 let vendorUrl: string | null = null;
 let loading: Promise<MermaidLib | null> | null = null;
-let initialized = false;
+/** `initialize` した、ライブラリと外観（外観が変わったら、初期化し直す） */
+let initializedFor: { readonly lib: MermaidLib; readonly appearance: Appearance } | null = null;
 let sequence = 0;
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -55,15 +57,15 @@ async function draw(source: string): Promise<DiagramResult> {
   if (!lib) return fail('unavailable');
   const id = `mmd${++sequence}`;
   try {
-    if (!initialized) {
-      const dark = globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches === true;
+    const appearance = browserTheme().appearance();
+    if (initializedFor?.lib !== lib || initializedFor.appearance !== appearance) {
       lib.initialize({
         startOnLoad: false,
         securityLevel: 'strict',
-        theme: dark ? 'dark' : 'default',
+        theme: appearance === 'dark' ? 'dark' : 'default',
         fontFamily: 'inherit',
       });
-      initialized = true;
+      initializedFor = { lib, appearance };
     }
     const { svg } = await lib.render(id, source);
     return ok(svg);
@@ -88,9 +90,11 @@ export type Drawing =
   | { readonly status: 'done'; readonly svg: string }
   | { readonly status: 'failed' };
 
-/** 図を描いて、描画の状態を返す（`source` が変われば、描き直す） */
+/** 図を描いて、描画の状態を返す（`source`・外観が変われば、描き直す） */
 export function useDiagram(source: string): Drawing {
   const [drawing, setDrawing] = useState<Drawing>({ status: 'pending' });
+  const appearance = useAppearance();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 外観が変わったら描き直す（`draw` が、いまの外観を読む）
   useEffect(() => {
     let current = true;
     setDrawing({ status: 'pending' });
@@ -100,6 +104,6 @@ export function useDiagram(source: string): Drawing {
     return () => {
       current = false;
     };
-  }, [source]);
+  }, [source, appearance]);
   return drawing;
 }

@@ -2,7 +2,7 @@
 // 描いた SVG は、外観とソースをキーに覚える（再表示のたびに、組み直さない）。失敗も覚える。
 import { useEffect, useReducer } from 'react';
 import { fail, type Result } from '../../../shared';
-import { useTheme } from './scheme';
+import { useAppearance } from '../../appearance';
 import type { DrawioSvg } from './svg';
 import type { Theme } from './types';
 
@@ -30,7 +30,7 @@ async function draw(source: string, theme: Theme): Promise<Result<DrawioSvg, str
 
 /** 図を描いて、描画の状態を返す（`source`・外観が変われば、描き直す） */
 export function useDrawio(source: string): DrawioDrawing {
-  const theme = useTheme();
+  const theme = useAppearance();
   const key = keyOf(theme, source);
   const [, settled] = useReducer((n: number) => n + 1, 0);
   const hit = cache.get(key);

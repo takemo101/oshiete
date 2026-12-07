@@ -65,6 +65,16 @@ const CONN_AUTH_OPT: Opt = {
   flag: '--auth <basic|access>',
   text: '管理者の認証の方式（既定: .oshiete/host.json の auth、なければ basic）。access のときは、環境変数 OSHIETE_HOST_ACCESS_CLIENT_ID・OSHIETE_HOST_ACCESS_CLIENT_SECRET（Access のサービストークン。保存しない）',
 };
+const BACKUP_OPT: Opt = {
+  flag: '--backup <dir>',
+  text: '消す前に、全アンケートを <dir>/<id>/ に書き出す（<rid>.md・definition.survey.json・table.csv）。1 つでも失敗したら、何も消さない。--no-backup のどちらかが必須',
+};
+const NO_BACKUP_OPT: Opt = { flag: '--no-backup', text: 'バックアップを取らずに消す（回答は、戻せない）' };
+const CONFIRM_OPT: Opt = {
+  flag: '--confirm <Worker 名>',
+  text: 'wrangler.jsonc の name と、同じ名前（打ち間違いで消さないための確認）。--dry-run のときは、省ける',
+};
+const KEEP_DATA_OPT: Opt = { flag: '--keep-data', text: 'D1（回答のデータベース）は、消さない（Worker だけ消す）' };
 const DRY_RUN_OPT: Opt = { flag: '--dry-run', text: '実行するコマンドだけを出す（秘密は、伏せる。何も実行しない）' };
 const PORT_OPT: Opt = { flag: '--port <N>', text: '待ち受けるポート（既定: 8787）' };
 const URL_OPT: Opt = {
@@ -360,6 +370,40 @@ const HOST_DOCS: Record<HostSub, Omit<CommandDoc, 'name' | 'group'>> = {
     options: [PASSWORD_OPT, NO_PASSWORD_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "noPassword", "password"?, "note"}', FAIL],
     examples: [{ note: '作り直す', cmd: ['oshiete host password hearing'] }],
+  },
+  destroy: {
+    synopsis: 'host destroy',
+    summary: 'デプロイしたホスト（Worker と D1）を消す（取り返しがつかない）',
+    usage:
+      'host destroy [--dir oshiete-host] (--backup <dir> | --no-backup) --confirm <Worker 名> [--keep-data] [--dry-run]',
+    detail: [
+      '取り返しがつかないので、次を満たさないと、何も実行しない：--confirm が wrangler.jsonc の name と一致する（--dry-run は、省ける）。--backup <dir> か --no-backup の、どちらかを付ける。',
+      '--backup <dir>：デプロイ済みのホストから、全アンケートを <dir>/<id>/ に書き出してから消す（<rid>.md は host pull と同じ。definition.survey.json は host export の定義。table.csv）。1 つでも失敗したら、何も消さない。接続は、ほかの host コマンドと同じ（host.json・環境変数。basic か access）。',
+      '消す順：npx --yes wrangler delete <name> --force → npx --yes wrangler d1 delete <D1 名> -y（--keep-data のときは、D1 は残す）。途中で失敗したら、そこで止まり、done・remaining に、済んだものと残りを出す。同じコマンドで、続きから消せる（すでに無いものは、済みとして飛ばす。wrangler のエラー文に頼る判断なので、warnings に出す）。',
+      '成功すると、.oshiete/host.json の url（と、設定済みの目印）を消す。手元のファイル（oshiete-host/・管理者の一覧・バックアップ）は、消さない。Access・Durable Objects・シークレット・カスタムドメインの後片づけは、next に出す（手で行う）。',
+    ],
+    options: [
+      DIR_OPT,
+      BACKUP_OPT,
+      NO_BACKUP_OPT,
+      CONFIRM_OPT,
+      KEEP_DATA_OPT,
+      DRY_RUN_OPT,
+      URL_OPT,
+      USER_OPT,
+      CONN_AUTH_OPT,
+      ROOT_OPT,
+    ],
+    output: [
+      '{"ok", "dryRun", "worker", "d1" | null, "backup": {dir, surveys: [{id, respondents}]} | null, "done": [], "remaining": [], "warnings": [], "next": [手で行うこと…]}   --dry-run は、"commands": [予定のコマンド] も付く（何も実行・接続しない）',
+      FAIL,
+    ],
+    examples: [
+      { note: '予定を見る', cmd: ['oshiete host destroy --backup backup/ --dry-run'] },
+      { note: 'バックアップを取って、消す', cmd: ['oshiete host destroy --backup backup/ --confirm my-proj'] },
+      { note: 'Worker だけ消す（D1 は残す）', cmd: ['oshiete host destroy --no-backup --keep-data --confirm my-proj'] },
+    ],
+    see: 'host pull・host export',
   },
 };
 

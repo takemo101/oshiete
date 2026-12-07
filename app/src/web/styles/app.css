@@ -2,7 +2,7 @@
    - 地は温かい白（紙）・文字は墨・アクセントは藍 1 色。状態（回答済み・途中・必須の未回答）は、アクセントとは別の、彩度を抑えた色。
    - 色・文字・余白・角丸・動きは、下のトークン（CSS 変数）の名前だけで参照する。選択の状態は、色だけでなく、形（チェック・線）でも伝える。
    - 動きは `transform` と `opacity` だけ（150〜200ms）。`prefers-reduced-motion` では、フェードだけ。
-   - 外部のフォント・画像は使わない（OS のフォントだけ）。外観は prefers-color-scheme に従う。 */
+   - 外部のフォント・画像は使わない（OS のフォントだけ）。外観は、既定で prefers-color-scheme（OS）に従い、<html data-theme> で、ライト・ダークを選べる。 */
 @import "tailwindcss";
 
 :root {
@@ -82,8 +82,16 @@
 @media (min-width: 768px) {
   :root { --gutter: 24px; }
 }
+/* 外観：OS に従う（既定）か、<html data-theme> で選ぶ。暗い色は 2 通りに適用する：OS が暗く、ライトを選んでいないとき／ダークを選んだとき。
+   2 つのブロックは、完全に同じ中身にする（test/web/theme-css.test.ts が確かめる） */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --paper: oklch(19% 0.02 265);
     --surface: oklch(23% 0.02 265);
     --sunken: oklch(16.5% 0.02 265);
@@ -111,6 +119,34 @@
     --scrim: oklch(8% 0.02 265 / 0.62);
     --shadow-pop: 0 8px 24px oklch(5% 0.02 265 / 0.55), 0 1px 3px oklch(5% 0.02 265 / 0.4);
   }
+}
+:root[data-theme="dark"] {
+  --paper: oklch(19% 0.02 265);
+  --surface: oklch(23% 0.02 265);
+  --sunken: oklch(16.5% 0.02 265);
+  --hover: oklch(21% 0.02 265);
+  --line: oklch(31% 0.02 265);
+  --line-strong: oklch(56% 0.02 265);
+  --ink: oklch(93% 0.01 265);
+  --ink-soft: oklch(72% 0.015 265);
+  --accent: oklch(74% 0.12 268);
+  --on-accent: oklch(20% 0.03 268); /* 明るいアクセントの上の文字は、濃い色 */
+  --accent-ink: color-mix(in oklab, var(--accent) 78%, white);
+  --accent-strong: color-mix(in oklab, var(--accent) 86%, white);
+  --accent-soft: color-mix(in oklab, var(--accent) 16%, var(--surface));
+  --accent-wash: color-mix(in oklab, var(--accent) 24%, var(--surface));
+  --ok: oklch(72% 0.11 165);
+  --ok-ink: oklch(78% 0.11 165);
+  --ok-soft: color-mix(in oklab, var(--ok) 14%, var(--surface));
+  --warn: oklch(78% 0.13 75);
+  --warn-ink: oklch(80% 0.12 75);
+  --warn-soft: color-mix(in oklab, var(--warn) 14%, var(--surface));
+  --danger: oklch(70% 0.15 25);
+  --danger-ink: oklch(76% 0.13 25);
+  --danger-soft: color-mix(in oklab, var(--danger) 14%, var(--surface));
+  --on-solid: oklch(20% 0.02 265);
+  --scrim: oklch(8% 0.02 265 / 0.62);
+  --shadow-pop: 0 8px 24px oklch(5% 0.02 265 / 0.55), 0 1px 3px oklch(5% 0.02 265 / 0.4);
 }
 
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
@@ -215,6 +251,9 @@
   .menu-item { display: block; width: 100%; min-height: 44px; padding: 0 var(--sp-3); text-align: left; background: none; border: 0; border-radius: var(--r-s); font-size: var(--fs-ui); }
   .menu-item:hover { background: var(--hover); }
   .menu-item.danger { color: var(--danger-ink); }
+  .menu-label { padding: var(--sp-2) var(--sp-3) 0; color: var(--ink-soft); font-size: var(--fs-meta); }
+  .menu-radio { display: flex; align-items: center; gap: var(--sp-2); }
+  .menu-check { flex: none; width: 1.25em; color: var(--accent-ink); font-weight: 700; text-align: center; }
   .banner { padding: var(--sp-2) var(--sp-4); font-size: 14px; line-height: 1.6; text-align: center; border-bottom: 1px solid var(--line); }
   .banner.warn { background: var(--warn-soft); color: var(--ink); }
 
@@ -669,7 +708,8 @@
   .md-mermaid svg, .md-drawio svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
   .md-drawio-note { margin-top: var(--sp-2); color: var(--ink-soft); font-size: var(--fs-meta); text-align: left; } /* 未対応の図形を四角で描いた・無視した指定の注記 */
   /* mermaid の dark テーマの、線の上の文字（#ccc ＋ #585858 の地）は 4.4:1。4.5:1 以上にする */
-  @media (prefers-color-scheme: dark) { .md-mermaid svg .edgeLabel, .md-mermaid svg .edgeLabel p, .md-mermaid svg .edgeLabel span { color: var(--ink) !important; } }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .md-mermaid svg .edgeLabel, :root:not([data-theme="light"]) .md-mermaid svg .edgeLabel p, :root:not([data-theme="light"]) .md-mermaid svg .edgeLabel span { color: var(--ink) !important; } }
+  :root[data-theme="dark"] .md-mermaid svg .edgeLabel, :root[data-theme="dark"] .md-mermaid svg .edgeLabel p, :root[data-theme="dark"] .md-mermaid svg .edgeLabel span { color: var(--ink) !important; }
   .md-mermaid[data-state="failed"], .md-drawio[data-state="failed"] { text-align: left; }
   .md-mermaid .md-code, .md-drawio .md-code { margin: 0 0 6px; }
   .md-drawio-reason { margin-bottom: var(--sp-2); color: var(--danger-ink); font-size: var(--fs-meta); }

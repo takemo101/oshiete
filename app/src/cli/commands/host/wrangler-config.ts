@@ -53,6 +53,30 @@ export function readWranglerConfig(text: string, file: string): Result<WranglerI
   return ok({ name: parsed.data.name, databaseName: db?.database_name ?? '', databaseId: db?.database_id ?? '' });
 }
 
+const DestroySchema = z.object({
+  name: z.string().min(1),
+  d1_databases: z.array(z.object({ database_name: z.string().min(1) })).optional(),
+});
+
+export interface DestroyTargets {
+  readonly name: string;
+  readonly databaseName: string;
+}
+
+/** 消す対象：Worker の名前と、D1 の名前（`d1_databases[0].database_name`、なければ `<name>-db`）。D1 の id は、いらない */
+export function readDestroyTargets(text: string, file: string): Result<DestroyTargets, string> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stripJsonc(text));
+  } catch (e) {
+    return fail(`${file} を読めません: ${e instanceof Error ? e.message : e}`);
+  }
+  const parsed = DestroySchema.safeParse(raw);
+  if (!parsed.success) return fail(`${file} に、name（Worker の名前）が必要です`);
+  const { name, d1_databases } = parsed.data;
+  return ok({ name, databaseName: d1_databases?.[0]?.database_name ?? `${name}-db` });
+}
+
 const DATABASE_ID = /("database_id"\s*:\s*)"[^"]*"/;
 
 /** `"database_id": "…"` を書き換える。なければ、失敗（書式が想定と違う） */

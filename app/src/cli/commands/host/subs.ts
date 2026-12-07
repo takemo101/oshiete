@@ -12,6 +12,7 @@ export const HOST_SUBS = [
   'hide',
   'open',
   'password',
+  'destroy',
 ] as const;
 export type HostSub = (typeof HOST_SUBS)[number];
 
