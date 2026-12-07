@@ -232,7 +232,7 @@ oshiete host publish survey.json --share distribute  # 回答用の URL と、�
 1. `init` → `deploy`：D1・シークレット・Worker を作ります（中身は `npx --yes wrangler`。`--dry-run` で、実行するコマンドだけ見られます）。デプロイした URL は `.oshiete/host.json` に残ります。
 2. `publish`：定義を検査して、Worker に送ります。同じ `id` なら更新です（回答は残ります）。`--deadline`（締め切り）・`--password`・`--no-password` も使えます。
 3. **回答者に、URL とパスワードを伝えます。** パスワードは、`publish` の出力に 1 回だけ出ます。
-4. 管理者が、`<デプロイした URL>/admin`（Basic 認証）で、集計・回答・CSV を見ます。公開の状態も、ここで変えられます。
+4. 管理者が、`<デプロイした URL>/admin`（Basic 認証。Cloudflare Access にもできます：[下の節](#管理者のログインを-cloudflare-access-にする)）で、集計・回答・CSV を見ます。公開の状態も、ここで変えられます。
 5. `oshiete host pull <id> --out answers/ --csv all.csv` で回答ファイルにして、`oshiete collect answers/` で、AI が読みます。
 
 配布のときの回答者の画面は、AI モードと同じです（「AI に送る」やベルは、出ません）。回答は自動保存され、「完了」で提出します。締め切りまでは、直して、出し直せます。共同回答の画面は、次の節です。
@@ -284,19 +284,58 @@ oshiete host publish survey.json --share collaborate   # 配布と同じく、UR
 | 参照のみ（公開停止・期限切れ） | パスワードで入れる。アンケートと自分の回答を、読むだけ（書き出しはできる） | `host close <id> --message …`。締め切りを過ぎても、この状態になる |
 | 閲覧禁止 | 入れない（存在しないアンケートと同じ `404`）。回答は残り、管理者は見られる | `host hide <id>` |
 
+### 管理者のログインを Cloudflare Access にする
+
+管理者のログインは、既定では Basic 認証（ユーザー名とパスワード）です。**Cloudflare Access（Zero Trust）にもできます**（任意）。
+
+- Access にするのは、**管理者の画面と API（`/admin*`・`/api/admin/*`）だけ**です。回答者は、どちらの方式でも、アンケートごとのパスワードで入ります（回答者の `/s/…` は、Access の外です）。
+- Worker が、Access の JWT を、Cloudflare の公開鍵で、毎回検証します。Access を通らずに Worker の URL を直接開いても、有効な JWT がなければ、入れません。
+- 管理者の一覧（`admins.txt`）は、1 行に 1 つ：人は**メールアドレス**、CLI は `token:<Client ID>`（Access のサービストークン）です。`ユーザー名:パスワード` の行は、断られます。
+
+**手順**（AUD は、アプリケーションを作ったあとにわかります。アプリケーションの作成には、デプロイした URL が要るので、**2 回に分けます**）：
+
+```bash
+# 1 回目：AUD なし。管理者の経路は、AUD を渡すまで 503 です（警告が出ます）
+oshiete host deploy --auth access --access-team myteam --admins-file admins.txt
+
+# あなたが、Cloudflare のダッシュボードで、Access のアプリケーションとサービストークンを作る（下）
+
+# 2 回目：AUD を渡す（CLI も使うなら、admins.txt に token:<Client ID> の行を足す）
+oshiete host deploy --auth access --access-aud <AUD> --admins-file admins.txt
+
+export OSHIETE_HOST_ACCESS_CLIENT_ID=…        # サービストークンの Client ID（保存されない）
+export OSHIETE_HOST_ACCESS_CLIENT_SECRET=…    # サービストークンの Client Secret（保存されない）
+oshiete host status
+```
+
+`--access-team` は、Zero Trust のチーム名です（`myteam.cloudflareaccess.com` の `myteam`）。`wrangler.jsonc` の `vars` に、`OSHIETE_AUTH`・`OSHIETE_ACCESS_TEAM`・`OSHIETE_ACCESS_AUD` が書かれます（秘密ではありません。コメントとほかの変数は、残ります）。2 回目は、チーム名を省けます。選んだ方式は、`.oshiete/host.json` の `auth` に残ります。
+
+**ダッシュボードでの作業**（あなたが行います。1 回目の `deploy` の出力の `next` にも出ます。**名前は、記憶によるもので、画面で変わっていることがあります**）：
+
+1. Zero Trust → Access controls → Applications → Add an application → Self-hosted。
+2. Destinations（公開ホスト名とパス）に、`<ホスト>/admin*` と `<ホスト>/api/admin/*` の **2 つだけ**を入れます。**ホスト全体は入れません**（回答者の `/s/…` が、Access の中に入ってしまいます）。
+3. Policies：人（メールアドレス）用の Allow と、CLI 用の、Action が Service Auth のポリシーを作ります。
+4. Service Tokens で、CLI 用のトークンを作ります（Client Secret は、作ったときだけ表示されます）。Service Auth ポリシーの Include に、このトークンを選びます。
+5. アプリケーションの Overview の **Application Audience (AUD) Tag** を、`--access-aud` に渡します。
+
+- 管理画面のヘッダーに、ログイン中の名前（メールアドレス）と「Access」の印が出ます。
+- 認証の方式を切り替える（Basic ⇄ Access）ときは、管理者の一覧の形が変わるので、`--admins-file` で渡し直します。Basic に戻すなら、`--auth basic` です。
+- 問題が出たとき：未ログインや不正な JWT は `401`。Access は通ったのに、管理者の一覧にいない人は `403`。設定が足りない（AUD がまだない・チーム名・管理者の一覧が空）、または Cloudflare から公開鍵を取れないときは、管理者の経路が `503` です（本文に理由が 1 行出ます）。
+- 限り：検証は `RS256` だけです。公開鍵は、Worker の中で 1 時間キャッシュされます。**実際の Cloudflare Access（Zero Trust）・本物の公開鍵の取得・`wrangler dev`・上のダッシュボードの手順の文言は、確かめていません**（確かめたのは、手元で署名した JWT を使う自動テストと、手元の Node［`oshiete host dev`］・実際の Chrome です）。`OSHIETE_ACCESS_JWKS_FILE` は、`host dev` の試し・デモ用で、Worker は使いません。
+
 ### ホスト型の安全
 
-- 管理者は **Basic 認証**です。回答者は、**アンケートごとのパスワード**で入ります（誤りが続くと、止まります）。
+- 管理者は **Basic 認証**（既定）、または **Cloudflare Access** です（上の節）。回答者は、**アンケートごとのパスワード**で入ります（誤りが続くと、止まります）。
 - 回答者は**匿名**です。サーバーは、ランダムな ID だけで区別し、IP アドレスを回答と結びつけて保存しません。
 - 共同回答では、回答者が入力した**表示名**（任意）が、回答と一緒に保存され、管理者に見えます。IP アドレスは、結びつけません。
 - 書き込みは、**同じオリジン**から（独自のヘッダーと `Origin` を検査）だけ受けます。
 - 回答は、**あなたの Cloudflare アカウントの Worker にだけ**送られます。第三者には、送りません。
-- パスワードは、コマンドの引数にも、出力にも、`host.json` にも、残りません。管理者のパスワードは、環境変数 `OSHIETE_HOST_PASSWORD` だけです。
+- パスワードは、コマンドの引数にも、出力にも、`host.json` にも、残りません。管理者のパスワードは、環境変数 `OSHIETE_HOST_PASSWORD` だけです（Access のときの、サービストークンも、環境変数 `OSHIETE_HOST_ACCESS_CLIENT_ID`・`OSHIETE_HOST_ACCESS_CLIENT_SECRET` だけです）。
 - `intent`（なぜ聞くか）など、AI 専用の項目は、回答者に渡りません。定義の中身は、回答者が見られます。秘密は書かないでください。
 
 ### ホスト型で必要なもの
 
-- Cloudflare のアカウント（自分のもの）。
+- Cloudflare のアカウント（自分のもの）。管理者のログインを Access にするときは、Cloudflare の Zero Trust も使います。
 - `npx wrangler login`（または環境変数 `CLOUDFLARE_API_TOKEN`）。**ログインは、あなたが自分でします**。`wrangler` は、同梱していません（`npx --yes wrangler` で呼びます）。
 - 共同回答は、Cloudflare の Durable Objects を使います。その上限と課金は、確かめていません。
 
@@ -314,6 +353,7 @@ OSHIETE_HOST_PASSWORD=secret node skills/oshiete/oshiete.js host publish skills/
 
 - **実際の Cloudflare へのデプロイは、確かめていません**（ローカルの Worker と Node では、確かめました。[検証の記録](docs/verification.md)）。最初のデプロイで、うまくいかないことがあるかもしれません。
 - **共同回答**（`--share collaborate`）の限りは、上の「共同回答で公開する」にあります（部屋のリセットは、できません。複数の部屋・文字単位の同時編集・ロック・履歴は、ありません。共同回答より前の版でデプロイした人は、`host deploy` が `wrangler.jsonc` に `ROOM` の設定を足します：「以前のデプロイを更新する」）。
+- **管理者のログインの Cloudflare Access**：実際の Cloudflare では、確かめていません（上の節）。
 - 契約は [docs/design.md](docs/design.md#ホスト型cloudflare-workers)、AI への手順は [references/host.md](skills/oshiete/references/host.md) です。
 
 ## エージェントなしで試す
@@ -354,7 +394,7 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 | `apply <session>` | 標準入力の JSON で、次の質問・案・メッセージを返す（または、終える） |
 | `status [session]` | セッションの状態（未処理の送信・進み具合・URL） |
 | `stop` | サーバーを止める |
-| `host init` / `host deploy` / `host dev` | ホスト型：`oshiete-host/` を作る／Cloudflare にデプロイする／手元で試す |
+| `host init` / `host deploy` / `host dev` | ホスト型：`oshiete-host/` を作る／Cloudflare にデプロイする（`--auth access --access-team … --access-aud …` で、管理者のログインを Cloudflare Access に）／手元で試す |
 | `host publish <survey.json> --share distribute\|collaborate` | アンケートを、ホストに公開（更新）する。URL とパスワードが出る。`distribute`＝配布、`collaborate`＝共同回答 |
 | `host status` / `host pull <id>` | 一覧と人数／回答を、回答ファイル（と CSV）にして取り出す |
 | `host export <id> [--html] [-o file] [--force]` | 公開済みの定義（`intent` つき）、または `--html`＝オフライン用の単体 HTML を、手元へ取り出す |
@@ -377,7 +417,7 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 
 - Safari・Firefox・Windows・Linux での実機確認（Chrome・macOS で確認。`file://` の保存の挙動は、ブラウザで違うことがあります。[判断の記録](docs/decisions.md)）。実際のタッチ操作（ピンのドラッグ・拡大のピンチ・サイドバーの取っ手）も、未確認です。
 - メールの添付を、そのまま開いたときの保存の挙動の確認（HTML を保存してから開くよう、案内します）。
-- ホスト型：実際の Cloudflare へのデプロイ（`wrangler d1 create` の出力の読み取り・`secret put`・本番でのパスワードの照合の CPU 時間）。共同回答では、さらに、実際の Cloudflare の Durable Objects（デプロイ・上限・課金）と、共同回答より前のデプロイを更新する手順の実機での確認、Safari・Firefox・実機のタッチ。Windows。管理画面からの共同回答のリセット、複数の部屋、文字単位の同時編集（作っていません）。
+- ホスト型：実際の Cloudflare へのデプロイ（`wrangler d1 create` の出力の読み取り・`secret put`・本番でのパスワードの照合の CPU 時間）。実際の Cloudflare Access（Zero Trust）で、管理者のログインを通すこと。共同回答では、さらに、実際の Cloudflare の Durable Objects（デプロイ・上限・課金）と、共同回答より前のデプロイを更新する手順の実機での確認、Safari・Firefox・実機のタッチ。Windows。管理画面からの共同回答のリセット、複数の部屋、文字単位の同時編集（作っていません）。
 - **実際のエージェントでの `/oshiete` の通しの確認**（Claude Code・omp・pi・grok・agy・codex・opencode のどれでも、していません。入れる操作だけ、確かめました）。`oshiete watch` を、実際のエージェントの Monitor で使うことや、`poll` のバックグラウンドでの再開も、確かめていません。
 - opencode が `~/.claude/skills/` や専用の場所からスキルを読むこと。同じ名前のスキルが複数あるときの扱い。版を上げたときの更新。
 - ブラウザでダウンロードした CSV を、Excel で開く確認。`beforeunload` の確認ダイアログの実表示。`prefers-reduced-motion` の実際の挙動。

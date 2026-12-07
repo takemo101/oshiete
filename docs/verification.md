@@ -261,3 +261,16 @@
 | CLI | `host export`（定義・`--html`）→ `export <html>` → `check` | 通った。既存ファイルへは `--force` なしで断る |
 
 確認していない範囲：実際の Cloudflare Workers で、`ASSETS` から `mermaid.min.js` を取る経路（Node のファイル配信でだけ確認）。
+
+### 2026-12-07：管理者の認証 `OSHIETE_AUTH=access`・管理画面の幅の体系（0.4.0）
+
+| 対象 | 操作 | 観測 |
+|---|---|---|
+| 自動 | `pnpm typecheck`・`pnpm lint`・`pnpm test`・`pnpm test:e2e` | エラーなし。vitest 69 ファイル・991 件、e2e 89 件 |
+| Access の検証（Worker） | WebCrypto で作った RSA 鍵で、本物の署名の JWT を作って検証 | 有効な人・サービストークンを受け入れる。`alg:none`・HS256・別の鍵・書き換え・`iss`／`aud` 違い・期限切れ・未開始・未知の `kid`・偽のヘッダーを断る（実装の `alg`・`iss` の検査を外すと、対応するテストが落ちる）。名簿にない人は 403。設定の誤りは 503。JWKS の取り直しは、1 分に 1 回まで |
+| 範囲 | 回答者の経路 | Access の影響を受けない（パスワードのまま）。Basic の動きは変わらない |
+| ブラウザ | `host dev`（access）＋ 署名した JWT を Cookie に入れた実 Chrome | `/admin` のヘッダーにメールと「Access」の印。一覧・集計が読める。認証なしは 401 |
+| CLI | 偽の fetch・偽の wrangler（149 件） | `deploy`（両方式。`vars` の冪等・秘密は標準入力・`--dry-run`）・管理者の一覧の形の検査・サービストークンのヘッダー（Basic は送らない）・`host.json` の後方互換 |
+| 管理画面の幅 | 幅 360・390・600・768・1024・1280・1536px の全 6 画面（42 通り）で、ヘッダーと本文の左右の端を計測 | 不一致 0。幅の変数（`--admin-max` など）とブレークポイント（640・960）を 1 つの体系にした。公開の画面で、右端が揃うことを実 Chrome で確認 |
+
+確認していない範囲：**実際の Cloudflare Access（Zero Trust）**・実際の JWKS・ダッシュボードの手順の文言。`wrangler dev`。実機のタッチ。

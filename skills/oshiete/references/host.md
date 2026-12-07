@@ -1,6 +1,6 @@
 # ホスト型（Cloudflare に 1 回デプロイして、大勢がオンラインで答える）
 
-**多人数・外部の回答者・集計が要る**ときに使う。ユーザー自身の Cloudflare アカウントに、Worker（D1 に保存）を 1 回デプロイし、アンケートを足していく。回答者は、アンケートごとのパスワードで入る。管理者は `<URL>/admin`（Basic 認証）で、集計・回答・状態を見る。**AI の往復（`apply`）はない**（静的なアンケート）。同席で質問を足したいなら、AI モード（`live.md`）。
+**多人数・外部の回答者・集計が要る**ときに使う。ユーザー自身の Cloudflare アカウントに、Worker（D1 に保存）を 1 回デプロイし、アンケートを足していく。回答者は、アンケートごとのパスワードで入る。管理者は `<URL>/admin`（Basic 認証。希望すれば Cloudflare Access：§5）で、集計・回答・状態を見る。**AI の往復（`apply`）はない**（静的なアンケート）。同席で質問を足したいなら、AI モード（`live.md`）。
 
 配り方（`--share`）は、アンケートごとに 2 つ。**公開のときに決めて、あとから変えられない**（変えるなら、新しい `id` で作り直す）。
 
@@ -17,6 +17,7 @@
 
 - Cloudflare のアカウントがあるか。
 - 管理者のユーザー名とパスワード（`admins.txt`：1 行に 1 人、`ユーザー名:パスワード`）。**パスワードは、ユーザーが決める**。ファイルは、リポジトリに入れない。
+- 管理者のログインを、Basic（既定）にするか、**Cloudflare Access** にするか（§5）。Access にするなら、Cloudflare の Zero Trust（Access）を使えるか・チーム名（`myteam.cloudflareaccess.com` の `myteam`）・管理者のメールアドレス。Access のアプリケーションは、**ユーザーが**ダッシュボードで作る。
 - 回答者に伝える手段（URL とパスワードは、ユーザーが渡す）。
 
 ## 1. 作る・デプロイする
@@ -60,7 +61,7 @@ OSHIETE_ADMINS=admin:secret oshiete host dev --port 8787    # {"ok":true,"url":"
 
 ## 2. 公開する
 
-管理者のパスワードは、**環境変数だけ**で渡す（引数・ファイル・会話に書かない）。ユーザーに、自分の端末で、`export` してもらう（そのシェルから、あなたがコマンドを実行する。値は、聞き出さない）：
+管理者のパスワード（basic のとき。Access は §5 の環境変数）は、**環境変数だけ**で渡す（引数・ファイル・会話に書かない）。ユーザーに、自分の端末で、`export` してもらう（そのシェルから、あなたがコマンドを実行する。値は、聞き出さない）：
 
 ```bash
 export OSHIETE_HOST_PASSWORD=…                     # 保存されない
@@ -119,12 +120,58 @@ oshiete host export <id> --html -o hearing.html         # オフライン用の�
 - 管理画面（`<URL>/admin`）からも、同じものを取り出せる：「設定」タブの「書き出し」、または一覧の「…」メニューの「定義（JSON）をダウンロード」「HTML（オフライン用）をダウンロード」。
 - 実際の Cloudflare で、HTML（`mermaid.min.js` を静的アセットから取る経路）は、未確認。
 
-## 5. うまくいかないとき
+## 5. 管理者のログインを Cloudflare Access にする
+
+Basic の代わりに、管理者のログインを Cloudflare Access にできる（任意）。**Access は、管理者の経路（`/admin*`・`/api/admin/*`）だけ**。回答者は、どちらの方式でも、アンケートごとのパスワードのまま（回答者の `/s/…` は、Access の外）。Worker が、Access の JWT を、毎回、Cloudflare の公開鍵で検証する。
+
+**役割**：あなた（AI）は、`oshiete host deploy` などの CLI を実行し、出力の `warnings`・`next` をユーザーに伝える。**Cloudflare のダッシュボードでの作業（Access のアプリケーション・ポリシー・サービストークンの作成）は、ユーザーが行う**（あなたは、代わりにしない。API トークンも作らない・聞き出さない）。
+
+**AUD は、デプロイのあとでないとわからない**（Access のアプリケーションを作るのに、デプロイした URL が要る）ので、**2 回に分ける**。
+
+1. ユーザーに、チーム名と、管理者のメールアドレスを聞く。`admins.txt` を作る（1 行に 1 つ：メールアドレス。`ユーザー名:パスワード` の行は、断られる）。リポジトリに入れない。
+2. 1 回目（AUD なし）：
+
+   ```bash
+   oshiete host deploy --auth access --access-team myteam --admins-file admins.txt --dry-run   # 確かめる
+   oshiete host deploy --auth access --access-team myteam --admins-file admins.txt
+   ```
+
+   `wrangler.jsonc` の `vars` に `OSHIETE_AUTH`・`OSHIETE_ACCESS_TEAM` が書かれる（秘密ではない。冪等。コメントとほかの変数は、残る）。AUD がないので、`warnings` に出て、**管理者の経路は `503` のまま**。出力の `url` と `next`（Access のアプリケーションの作り方）を、ユーザーに伝える。
+3. **ユーザーが**、Cloudflare のダッシュボードで作る（`next` にも出る。**ダッシュボードの名前は、記憶による記述で、変わっていることがある**。実際の Access で通したことは、ない）：
+   - Zero Trust → Access controls → Applications → Add an application → Self-hosted。
+   - Destinations（公開ホスト名とパス）に、`<ホスト>/admin*` と `<ホスト>/api/admin/*` の **2 つだけ**。**ホスト全体は入れない**（回答者の `/s/…` が、Access の中に入ってしまう）。
+   - Policies：人（メールアドレス）用の Allow と、CLI 用の Action が Service Auth のポリシー。
+   - Service Tokens で、CLI 用のトークンを作る（Client ID・Client Secret。**Secret は、作ったときだけ表示される**）。Service Auth ポリシーの Include に、このトークンを選ぶ。
+   - アプリケーションの Overview の **Application Audience (AUD) Tag**（16 進の 32〜64 文字）を、あなたに伝えてもらう（AUD は、秘密ではない：`vars` に書かれる）。
+4. 2 回目（AUD を渡す）：`admins.txt` に、CLI 用の `token:<Client ID>` の行を足す（人は、メールアドレス）。
+
+   ```bash
+   oshiete host deploy --auth access --access-aud <AUD> --admins-file admins.txt
+   ```
+
+   チーム名は、`vars` にあるので、省ける。管理者の一覧を変えないなら、`--admins-file` は省ける。方式は、`.oshiete/host.json` の `auth` に残り、あとの `publish`・`status`・`pull` などは、それを使う。
+5. CLI のために、**ユーザーが、自分の端末で** `export` する（あなたは、値を聞き出さない・表示しない）：
+
+   ```bash
+   export OSHIETE_HOST_ACCESS_CLIENT_ID=…        # Service Token の Client ID（保存されない）
+   export OSHIETE_HOST_ACCESS_CLIENT_SECRET=…    # Service Token の Client Secret（保存されない）
+   oshiete host status                           # 確かめる。OSHIETE_HOST_PASSWORD はいらない
+   ```
+
+6. 人は、`<URL>/admin` をブラウザで開く → Access のログイン → 管理画面のヘッダーに、メールアドレスと「Access」の印が出る。
+
+- 管理者の一覧は、`OSHIETE_ADMINS`（Worker のシークレット）：人は**メールアドレス**、CLI は **`token:<Client ID>`**（大文字小文字は区別しない）。ここにいない人は、Access を通っても `403`。
+- **認証の方式を切り替える（basic ⇄ access）ときは、管理者の一覧の形が変わるので、`--admins-file`（か環境変数 `OSHIETE_ADMINS`）で、渡し直す**。basic に戻すなら、`oshiete host deploy --auth basic --admins-file admins.txt`（1 行に `ユーザー名:パスワード`）。
+- 限り：検証は `RS256` だけ。Access の公開鍵は、Worker の中で 1 時間キャッシュされる（鍵が見つからないときだけ、1 分に 1 回まで取り直す）。書き込みの `Origin`・`X-Requested-With` の検査は、Access でも変わらない。
+- 手元で動きを試すとき（Cloudflare 不要）：`OSHIETE_AUTH=access`・`OSHIETE_ACCESS_TEAM`・`OSHIETE_ACCESS_AUD`・`OSHIETE_ADMINS`・`OSHIETE_ACCESS_JWKS_FILE`（手元で作った公開鍵の JWKS ファイル）を付けて `oshiete host dev`。**`OSHIETE_ACCESS_JWKS_FILE` は、`host dev` の試し・デモ用で、Worker は使わない。**
+- **未確認**：実際の Cloudflare Access（Zero Trust）・本物の公開鍵の取得・`wrangler dev`・上のダッシュボードの手順の文言。確かめたのは、手元で署名した JWT を使う自動テストと `host dev` だけ。
+
+## 6. うまくいかないとき
 
 | 出たもの | 原因と対処 |
 |---|---|
-| `管理者の認証に失敗しました`（401） | ユーザー名（`--user`・`.oshiete/host.json`）か、`OSHIETE_HOST_PASSWORD` が違う。ユーザーに、環境変数を確かめてもらう（値は、聞き出さない） |
-| `リクエストが多すぎます`（429） | 認証に失敗しすぎた（IP ごとに、10 分で 20 回）。しばらく待つ。回答者の側は、パスワードを 10 分で 5 回まで |
+| `管理者の認証に失敗しました`（401。basic のとき） | ユーザー名（`--user`・`.oshiete/host.json`）か、`OSHIETE_HOST_PASSWORD` が違う。ユーザーに、環境変数を確かめてもらう（値は、聞き出さない） |
+| `リクエストが多すぎます`（429） | basic で、認証に失敗しすぎた（IP ごとに、10 分で 20 回。access には、この回数制限はない）。しばらく待つ。回答者の側は、パスワードを 10 分で 5 回まで |
 | `公開できません。…`（409） | 回答のある定義の変更、または `share` の変更。上書きしてよいか、ユーザーに確かめてから `--force`。`share` は、新しい `id` で作り直す |
 | `ホストの URL がありません` | `deploy` 前、または `host.json` がない。`--url <URL>` を付ける（`http://` は、手元の `127.0.0.1`・`localhost` だけ） |
 | `管理者の一覧がありません` | `--admins-file` か、環境変数 `OSHIETE_ADMINS` を渡す |
@@ -132,11 +179,22 @@ oshiete host export <id> --html -o hearing.html         # オフライン用の�
 | 管理画面で、共同回答の「削除」が、失敗する | できない（作っていない。`response-not-found`）。やり直すなら、新しい `id` で公開し直す |
 | `export` が、既存のファイルで断る | 元の定義を失わないため、上書きしない。ユーザーに確かめて、別の `-o` か `--force` を使う |
 | `deploy` が、wrangler で止まる | `npx wrangler login` 済みか（または `CLOUDFLARE_API_TOKEN`）。出力の `errors` を、ユーザーに見せる。**実際の Cloudflare は、未確認** |
+| access：`Access の認証に失敗しました`（401） | サービストークンの ID・Secret（環境変数 `OSHIETE_HOST_ACCESS_CLIENT_ID`・`OSHIETE_HOST_ACCESS_CLIENT_SECRET`）が違う、または Access の Service Auth ポリシーが、そのトークンを許していない。ユーザーに、環境変数とポリシーを確かめてもらう（値は、聞き出さない）。ブラウザなら、ログインし直す |
+| access：`管理者として認められませんでした`（403） | Access は通ったが、`OSHIETE_ADMINS` に、その人（メールアドレス）か `token:<Client ID>` がいない。`admins.txt` を直して、`oshiete host deploy --auth access --admins-file admins.txt`。Access 側のポリシーが断っている場合もある |
+| access：`Access のログイン画面へ、リダイレクトされました`（3xx） | サービストークンが、Access に認められていない。ポリシー・Include のトークン・アプリケーションが `/admin*` と `/api/admin/*` を含むことを、ユーザーに確かめてもらう |
+| access：管理者の経路が `503`（`auth-unavailable`）。管理画面は「管理者の認証が、まだ使える状態ではありません」 | 設定が足りない・読めない：`OSHIETE_ACCESS_AUD`（1 回目の `deploy` は、省いている）・`OSHIETE_ACCESS_TEAM`・`OSHIETE_ADMINS`（使える行が 1 つもない）・`OSHIETE_AUTH` の値。本文に理由が 1 行出る。AUD を渡して、もう一度 `deploy`（§5）。または、Cloudflare から Access の公開鍵を取れない（しばらくして、やり直す） |
+| `--auth access には、--access-team <チーム名> が必要です` | チーム名（`myteam.cloudflareaccess.com` の `myteam` だけ。ドメインではない）を、`--access-team` で渡す。2 回目以降は、`vars` にあれば省ける |
+| `--access-aud は、…（16 進の 32〜64 文字）` | AUD の値が違う。アプリケーションの Overview の Application Audience (AUD) Tag を、ユーザーに確かめてもらう |
+| `認証の方式を … に切り替えるので、管理者の一覧を…渡し直してください` | 方式を変えると、一覧の形が変わる。`--admins-file` か環境変数 `OSHIETE_ADMINS` で渡し直す（access：メールアドレス・`token:<Client ID>`／basic：`ユーザー名:パスワード`） |
+| `Cloudflare Access のサービストークンを、環境変数 … に入れてください` | CLI の方式が access（`host.json` の `auth`、または `--auth access`）なのに、環境変数がない。ユーザーに、自分の端末で `export` してもらう |
 
-## 6. AI の守ること
+## 7. AI の守ること
 
 - **パスワードを、表示・保存しない**：管理者のパスワードは、環境変数だけ。回答者のパスワードは、ユーザーに 1 度伝えるだけ。`admins.txt`・`.oshiete/` を、コミットしない。
 - **`npx wrangler login` は、ユーザーが自分で実行する。** トークンを作らない・聞き出さない。
+- **Access のサービストークン（Client ID・Client Secret）を、表示・保存しない**：環境変数 `OSHIETE_HOST_ACCESS_CLIENT_ID`・`OSHIETE_HOST_ACCESS_CLIENT_SECRET` だけ。コマンドの引数・ファイル・`host.json`・会話・ログに書かない。値は、ユーザーから聞き出さない。
+- **Cloudflare のダッシュボードでの作業（Access のアプリケーション・ポリシー・サービストークンの作成）は、ユーザーが行う。** あなたは、代わりにしない・API トークンを作らない・聞き出さない。
+- **Access は、管理者の経路（`/admin*`・`/api/admin/*`）だけ。** 回答者の `/s/…` を Access の対象にしない（ホスト全体を保護しようとしているユーザーには、止めて、§5 を伝える）。
 - 公開・状態の変更（特に `hide`・`close`・`--force`・パスワードの作り直し）は、回答者に影響する。**ユーザーの依頼があるときだけ**する。
 - 回答は、Worker（ユーザーの Cloudflare）に送られる。**第三者のサービスには、送らない。**
 - **共同回答の回答者は、名前（表示用・任意）を入力する**。名前は、回答と一緒に保存され、管理者に見える。名前を、本人の確認に使わない。

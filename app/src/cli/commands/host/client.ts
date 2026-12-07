@@ -1,8 +1,9 @@
-// 管理者 API のクライアント（`fetch`）。Basic 認証・CSRF のヘッダーを付け、HTTP のエラーを、日本語の失敗（Result）にする。
-// パスワードは、`Authorization` ヘッダーにだけ使う（エラー文・ログに出さない）。
+// 管理者 API のクライアント（`fetch`）。認証（basic：Basic ヘッダー／access：Access のサービストークンのヘッダー）・CSRF のヘッダーを付け、HTTP のエラーを、日本語の失敗（Result）にする。
+// パスワード・サービストークンは、認証のヘッダーにだけ使う（エラー文・ログに出さない）。
 
 import type { z } from 'zod';
 import { type AnswersDoc, fail, ok, parseAnswersDoc, type Result } from '../../../shared';
+import { ACCESS_CLIENT_ID_ENV, ACCESS_CLIENT_SECRET_ENV, type AuthMode } from './auth';
 import type { FetchLike } from './env';
 import {
   ErrorBodySchema,
@@ -43,6 +44,17 @@ export interface PasswordBody {
   readonly noPassword?: boolean;
 }
 
+/** 管理者の証明（basic：ユーザー名とパスワード／access：Access のサービストークン） */
+export type HostCredentials =
+  | { readonly kind: 'basic'; readonly user: string; readonly password: string }
+  | { readonly kind: 'access'; readonly clientId: string; readonly clientSecret: string };
+
+function authHeaders(c: HostCredentials): Record<string, string> {
+  return c.kind === 'basic'
+    ? { authorization: `Basic ${Buffer.from(`${c.user}:${c.password}`, 'utf8').toString('base64')}` }
+    : { 'cf-access-client-id': c.clientId, 'cf-access-client-secret': c.clientSecret };
+}
+
 type Api<T> = Promise<Result<T, string>>;
 
 interface ApiRequest {
@@ -72,9 +84,23 @@ function detailOf(text: string): string {
   return lines.join(' / ').slice(0, MAX_DETAIL);
 }
 
-function describeStatus(status: number, text: string, req: ApiRequest): string {
+const ACCESS_TOKEN_HINT = `サービストークンの ID・Secret（環境変数 ${ACCESS_CLIENT_ID_ENV}・${ACCESS_CLIENT_SECRET_ENV}）と、Access のアプリケーションの Service Auth ポリシーを確かめてください`;
+
+/** access のときの、認証まわりの失敗（Access の手前で断られる場合と、Worker が断る場合がある） */
+function describeAccessStatus(status: number): string | undefined {
+  if (status === 401) return `Access の認証に失敗しました（401）。${ACCESS_TOKEN_HINT}`;
+  if (status === 403)
+    return `Access か Worker に、管理者として認められませんでした（403）。${ACCESS_TOKEN_HINT}。Worker のシークレット OSHIETE_ADMINS に token:<クライアント ID> が入っているかも、確かめてください（host deploy --auth access で設定します）`;
+  if (status >= 300 && status < 400)
+    return `Access のログイン画面へ、リダイレクトされました（${status}）。サービストークンが、Access に認められていません。${ACCESS_TOKEN_HINT}。アプリケーションが、/admin* と /api/admin/* を含んでいるかも、確かめてください`;
+  return undefined;
+}
+
+function describeStatus(status: number, text: string, req: ApiRequest, auth: AuthMode): string {
   const detail = detailOf(text);
   const tail = detail ? `（サーバーの返事: ${detail}）` : '';
+  const access = auth === 'access' ? describeAccessStatus(status) : undefined;
+  if (access) return access;
   if (status === 401)
     return '管理者の認証に失敗しました。ユーザー名（--user・.oshiete/host.json）と、環境変数 OSHIETE_HOST_PASSWORD を確かめてください';
   if (status === 404)
@@ -95,12 +121,14 @@ const issuesOf = (e: z.ZodError): string =>
 
 export class HttpHostClient {
   readonly #base: string;
-  readonly #authorization: string;
+  readonly #mode: AuthMode;
+  readonly #auth: Readonly<Record<string, string>>;
   readonly #fetch: FetchLike;
 
-  constructor(opts: { baseUrl: string; user: string; password: string; fetch: FetchLike }) {
+  constructor(opts: { baseUrl: string; credentials: HostCredentials; fetch: FetchLike }) {
     this.#base = opts.baseUrl;
-    this.#authorization = `Basic ${Buffer.from(`${opts.user}:${opts.password}`, 'utf8').toString('base64')}`;
+    this.#mode = opts.credentials.kind;
+    this.#auth = authHeaders(opts.credentials);
     this.#fetch = opts.fetch;
   }
 
@@ -112,10 +140,7 @@ export class HttpHostClient {
   /** 呼び出して、成功（2xx）の本文を返す。失敗は、日本語の失敗にする */
   async #send(req: ApiRequest): Api<string> {
     const query = req.query ? `?${new URLSearchParams(req.query).toString()}` : '';
-    const headers: Record<string, string> = {
-      authorization: this.#authorization,
-      'x-requested-with': 'oshiete',
-    };
+    const headers: Record<string, string> = { ...this.#auth, 'x-requested-with': 'oshiete' };
     if (req.body !== undefined) headers['content-type'] = 'application/json';
     let res: Response;
     try {
@@ -130,7 +155,7 @@ export class HttpHostClient {
       return fail(`ホストに接続できません（${this.#base}）: ${e instanceof Error ? e.message : String(e)}`);
     }
     const text = await res.text();
-    return res.status >= 200 && res.status < 300 ? ok(text) : fail(describeStatus(res.status, text, req));
+    return res.status >= 200 && res.status < 300 ? ok(text) : fail(describeStatus(res.status, text, req, this.#mode));
   }
 
   async #json<S extends z.ZodType>(req: ApiRequest, schema: S): Api<z.infer<S>> {

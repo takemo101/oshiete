@@ -11,6 +11,7 @@ import { failureBanner, firstFailure } from '../parts/failure-banner';
 import { passwordField } from '../parts/password-field';
 import { renderSecretNotice } from '../parts/secret-notice';
 import { segmented } from '../parts/segmented';
+import { settingCard } from '../parts/setting-card';
 import { hrefOf } from '../route';
 
 interface LoadedSurvey {
@@ -45,20 +46,6 @@ const readFile = (file: File): Promise<string> =>
 
 const alertText = (message: string): HTMLElement =>
   failureBanner({ kind: 'shape', status: undefined, messages: [message] });
-
-function step(number: number, title: string, ...children: readonly Node[]): HTMLElement {
-  return el(
-    'section',
-    { class: 'step' },
-    el(
-      'h3',
-      { class: 'step-title' },
-      el('span', { class: 'step-no num', 'aria-hidden': 'true' }, String(number)),
-      title,
-    ),
-    ...children,
-  );
-}
 
 export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
   const fileInput = el('input', { type: 'file', accept: '.json,application/json', class: 'sr-only' });
@@ -102,20 +89,18 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
   const form = el(
     'form',
     { class: 'publish', novalidate: true },
-    step(
-      1,
-      'アンケートを選ぶ',
+    settingCard(
+      {
+        no: 1,
+        title: 'アンケートを選ぶ',
+        lead: '画像を使うときは、「oshiete host publish」で公開してください（画像を埋め込みます）。この画面は、画像を埋め込み済みの JSON を、そのまま送ります。',
+      },
       dropzone,
-      el(
-        'p',
-        { class: 'hint' },
-        '画像を使うときは、「oshiete host publish」で公開してください（画像を埋め込みます）。この画面は、画像を埋め込み済みの JSON を、そのまま送ります。',
-      ),
       fileNote,
     ),
-    step(2, 'モードを決める', share.node),
-    step(3, 'パスワードを決める', password.node),
-    step(4, '締め切りを決める', deadline.node),
+    settingCard({ no: 2, title: 'モードを決める' }, share.node),
+    settingCard({ no: 3, title: 'パスワードを決める' }, password.node),
+    settingCard({ no: 4, title: '締め切りを決める' }, deadline.node),
     message,
     el('div', { class: 'publish-bar' }, ready, submit),
   );

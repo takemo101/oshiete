@@ -48,15 +48,21 @@
   --sp-7: 48px;
   --r: 10px;
   --r-s: 8px;
-  --gutter: 16px;
-  --measure: 960px;
+  /* 画面の幅の体系（ヘッダー・パンくず・タイトル・タブ・カード・フォーム・固定の操作列は、すべて、この 1 つの列の左右の端に揃う）
+     --admin-max：列の最大幅（左右の余白を含む）。--admin-gutter：列の左右の余白。--admin-measure：読み物（文章）の最大の長さ。
+     ブレークポイントは、この 2 つだけ（@media には変数を使えないので、数値を、ここに集める）：
+       compact（スマホ）＜ 640px ≦ regular（タブレット）＜ 960px ≦ wide（PC）
+     compact＝余白 16px・1 列・タイルは 2 列・操作は幅いっぱい／regular＝余白 24px・タイルは 4 列・カードの操作は、本文の下／wide＝カードの操作は、本文の右・設定と公開は、左に見出し・右に操作の 2 列 */
+  --admin-max: 960px;
+  --admin-gutter: 16px;
+  --admin-measure: 44em;
   --t: 160ms;
   --t-slow: 200ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   :root {
-    --gutter: 24px;
+    --admin-gutter: 24px;
   }
 }
 @media (prefers-color-scheme: dark) {
@@ -247,13 +253,15 @@ h2:focus {
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
-  max-width: var(--measure);
+  max-width: var(--admin-max);
   min-height: 52px;
   margin: 0 auto;
-  padding: 0 var(--gutter);
+  padding: 0 var(--admin-gutter);
 }
 .brand {
   display: inline-flex;
+  flex: none;
+  white-space: nowrap;
   gap: var(--sp-2);
   min-height: 44px;
   align-items: center;
@@ -276,6 +284,48 @@ h2:focus {
   align-items: center;
   gap: var(--sp-2);
 }
+.who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin-right: var(--sp-2);
+  color: var(--ink-soft);
+  font-size: var(--fs-meta);
+}
+.who-name {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who-badge {
+  padding: 1px var(--sp-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-s);
+  font-size: var(--fs-meta);
+  letter-spacing: 0.04em;
+}
+/* compact（スマホ）：ヘッダーは 1 行（ブランド・公開する）。ブランドが一覧へのリンクなので、「アンケート」のリンクは隠す。名前は、ボタンの下の行に出す（横に並べると、はみ出す） */
+@media (max-width: 639px) {
+  .nav {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0;
+  }
+  .nav > .nav-link {
+    display: none;
+  }
+  .who {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: flex-end;
+    margin: 0 0 var(--sp-1);
+  }
+  .who-name {
+    max-width: 24ch;
+  }
+}
 .nav-link {
   display: inline-flex;
   align-items: center;
@@ -296,9 +346,9 @@ h2:focus {
   font-weight: 600;
 }
 .wrap {
-  max-width: var(--measure);
+  max-width: var(--admin-max);
   margin: 0 auto;
-  padding: var(--sp-5) var(--gutter) var(--sp-7);
+  padding: var(--sp-5) var(--admin-gutter) var(--sp-7);
 }
 .main {
   display: block;
@@ -520,7 +570,7 @@ h2:focus {
 }
 .survey-card-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: var(--sp-4) var(--sp-5);
 }
@@ -1062,6 +1112,7 @@ h2:focus {
   border-left: 2px solid var(--accent-mid);
 }
 .quote-text {
+  max-width: var(--admin-measure);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1176,6 +1227,7 @@ h2:focus {
   margin: var(--sp-1) 0 0;
 }
 .qa-answer {
+  max-width: var(--admin-measure);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: var(--fs-body);
@@ -1184,6 +1236,7 @@ h2:focus {
   color: var(--ink-soft);
 }
 .qa-extra {
+  max-width: var(--admin-measure);
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);
@@ -1356,13 +1409,6 @@ h2:focus {
   gap: var(--sp-2);
   color: var(--ok-ink);
 }
-.settings-card {
-  gap: var(--sp-4);
-}
-.settings-card > .muted {
-  margin-top: calc(var(--sp-2) * -1);
-  font-size: var(--fs-ui);
-}
 .export-list {
   display: flex;
   flex-direction: column;
@@ -1377,6 +1423,10 @@ h2:focus {
   align-items: center;
   gap: var(--sp-2) var(--sp-4);
 }
+.export-row > .btn {
+  max-width: 100%;
+  white-space: normal;
+}
 .export-row > .muted {
   font-size: var(--fs-ui);
 }
@@ -1385,22 +1435,34 @@ h2:focus {
 .publish {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-5);
-  max-width: 720px;
+  gap: var(--sp-4);
 }
-.step {
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4) var(--sp-6);
+}
+.setting-head {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-5);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  gap: var(--sp-1);
+  min-width: 0;
 }
-.step-title {
+.setting-title {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
+}
+.setting-lead {
+  color: var(--ink-soft);
+  font-size: var(--fs-ui);
+  max-width: var(--admin-measure);
+}
+.setting-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
 }
 .step-no {
   display: inline-flex;
@@ -1479,15 +1541,19 @@ h2:focus {
 }
 
 /* ---------- 狭い画面（360px まで） ---------- */
-@media (max-width: 640px) {
+@media (max-width: 639px) {
+  .export-row > .btn {
+    padding: 0 var(--sp-3);
+    font-size: 14px;
+  }
+  .export-row > .btn .ic {
+    display: none;
+  }
   .wrap {
     padding-top: var(--sp-4);
   }
   .survey-card {
     padding: var(--sp-4);
-  }
-  .survey-card-row {
-    grid-template-columns: minmax(0, 1fr);
   }
   .survey-card-actions {
     flex-wrap: wrap;
@@ -1508,8 +1574,7 @@ h2:focus {
   .tile-value {
     font-size: 28px;
   }
-  .card,
-  .step {
+  .card {
     padding: var(--sp-4);
   }
   .question-head {
@@ -1562,6 +1627,15 @@ h2:focus {
   }
   .tab {
     padding: 0 var(--sp-3);
+  }
+}
+
+@media (min-width: 960px) {
+  .survey-card-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .setting {
+    grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
   }
 }
 

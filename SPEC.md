@@ -15,7 +15,7 @@
 - モードは 3 つで、**画面は同じ 1 つ**です。
   - **オフラインモード**：単体 HTML を 1 つ渡します。相手は答えて、回答ファイル（`.md`）を返します。
   - **AI モード**：AI が 127.0.0.1 のローカルサーバーを起こし、同席の相手に画面を見せます。「AI に送る」を受け、次の質問を足します。何周も回せます。
-  - **ホスト型**：自分の Cloudflare アカウントに Worker を 1 回デプロイし、複数人がオンラインで答えます。回答者はアンケートごとのパスワードで入ります。管理者は管理画面で、集計・回答・公開の状態を見ます。質問を足す AI の往復は、ありません。配り方（`share`）は、アンケートごとに 2 つです。
+  - **ホスト型**：自分の Cloudflare アカウントに Worker を 1 回デプロイし、複数人がオンラインで答えます。回答者はアンケートごとのパスワードで入ります。管理者は管理画面で、集計・回答・公開の状態を見ます（管理者のログインは、Basic 認証か Cloudflare Access から選びます）。質問を足す AI の往復は、ありません。配り方（`share`）は、アンケートごとに 2 つです。
     - **配布**（`distribute`）：回答者が、おのおの匿名で答えます（1 人に 1 つの回答）。管理者が集計します。
     - **共同回答**（`collaborate`）：集まった全員で、**1 つの回答を、同時に編集します**（部屋は、アンケートごとに 1 つ）。「いま n 人」「◯◯さんが編集中」が見えます。
     - **実際の Cloudflare は、未確認です**（§6）。
@@ -156,7 +156,7 @@
 | F50 | CLI `oshiete host publish`・`status`・`pull`・`close`・`hide`・`open`・`password`。`pull` の回答ファイルは、そのまま `collect` に渡せる | [CLI（ホスト型）](docs/design.md#cliホスト型)・[host.md](skills/oshiete/references/host.md) | 偽の管理者 API でのテスト 41 件と、`host dev` ＋ 実際の Chrome の通しで確認 |
 | F51 | `host init`（`oshiete-host/` を作る）・`host deploy`（`npx --yes wrangler` で、D1・スキーマ・シークレット・デプロイ。`--dry-run` つき）・`host dev`（Node で、手元で試す。保存は `.oshiete/host-dev/`） | [CLI（ホスト型）](docs/design.md#cliホスト型) | `init`・`dev`：確認済み。`deploy`：偽の wrangler でコマンドの順序を確認。**実際の Cloudflare へのデプロイは、未確認** |
 | F52 | デプロイの材料（`worker.js`・`schema.sql`・`wrangler.template.jsonc`・`public/`）を、ビルドして `skills/oshiete/host/` に同梱する。画面・管理画面・mermaid は、Workers の静的アセット。`worker.js` に `node:*` を入れない。古くなっていないことをテストが確かめる | [構成](docs/design.md#構成) | 確認済み（テスト）。`wrangler dev --local` で動作を確認 |
-| F53 | 安全の規則：管理者は Basic 認証（定数時間の照合・失敗が続けば `429`）／書き込みは、独自のヘッダーと `Origin` を検査（CSRF）／`intent` などは、どの応答にも出さない／パスワードは、引数・出力・設定ファイルに出ない（管理者のパスワードは環境変数だけ）／`wrangler` は同梱しない | [認証](docs/design.md#認証) | 実装済み・自動テストで確認（実装を 5 か所壊して、テストが落ちることも確認）／実際の Cloudflare は未確認 |
+| F53 | 安全の規則：管理者は Basic 認証（定数時間の照合・失敗が続けば `429`）、または Cloudflare Access（F64）／書き込みは、独自のヘッダーと `Origin` を検査（CSRF）／`intent` などは、どの応答にも出さない／パスワードは、引数・出力・設定ファイルに出ない（管理者のパスワード・Access のサービストークンは環境変数だけ）／`wrangler` は同梱しない | [認証](docs/design.md#認証) | 実装済み・自動テストで確認（実装を 5 か所壊して、テストが落ちることも確認）／実際の Cloudflare は未確認 |
 | F54 | 共同回答（`share:"collaborate"`）：全員で、**1 つの回答を、リアルタイムに編集する**（1 アンケートに、部屋は 1 つ。状態は Durable Object が持ち、SSE で配る） | [共同回答](docs/design.md#共同回答フェーズ-2-1-つの回答を全員で同時に編集する) | 実装済み・自動テストと、ローカルの Worker（本物の Durable Objects）・Node ＋ 実際の Chrome（2 つの窓）で確認／実際の Cloudflare・Safari・Firefox・実機のタッチは未確認 |
 | F55 | 共同回答：いま入っている人（「共同回答中・いま n 人」。押すと名前の一覧）と、**他の人が触っている質問**（「◯◯さんが編集中」）が見える。「編集中」は、質問のカードの中の入力欄にフォーカスがあるときだけで、30 秒で消える | 同上 | 同上 |
 | F56 | 共同回答：衝突は、**質問ごとの後勝ち**（ロックしない）。他の人の変更は、すぐ出る。**自分が入力中の質問は、上書きしない**（「◯◯さんが更新しました［反映する］」を出す） | 同上 | 同上 |
@@ -164,7 +164,9 @@
 | F58 | 共同回答：「完了」は、誰が押しても提出になり、全員に「◯◯さんが提出しました」が出る。締め切りまでは、提出後も編集できる | 同上 | 同上 |
 | F59 | 共同回答：切断中の入力は、ブラウザに残り、つながったら、順に送り直す（「再接続中」）。管理者が公開を止めると、すぐ全員が読み取り専用になる | 同上 | 同上 |
 | F60 | 共同回答の回答は、管理者からは**1 件の回答**（`rid:"room"`）として見える。管理画面・`host pull`・CSV・集計が、そのまま使える。書いた人の名前（`contributors`）も出る。**管理画面からの「部屋のリセット」は、できない**（§7） | [共同回答](docs/design.md#共同回答フェーズ-2-1-つの回答を全員で同時に編集する) | 同上 |
-| F63 | ホストに公開済みの定義を、手元へ取り出せる：`oshiete host export <id>`（`intent` つきの JSON）・`--html`（オフライン用の単体 HTML。`oshiete build` と同じ出力で、`built` 以外は同一）。管理画面（「設定」タブの「書き出し」・一覧の「…」メニュー）からも、JSON と HTML をダウンロードできる。管理 API は `GET …/definition`・`GET …/html`（Basic 認証。`hidden` でも出せる） | [定義の書き出し](docs/design.md#定義の書き出し画面exporthost-export管理-api)・[管理 API](docs/design.md#経路) | 実装済み・自動テストと、実際の Chrome（管理画面からのダウンロード・ダウンロードした HTML を `file://` で開いて回答を書き出す）で確認／実際の Cloudflare は未確認（`ASSETS` から `mermaid.min.js` を取る経路） |
+| F63 | ホストに公開済みの定義を、手元へ取り出せる：`oshiete host export <id>`（`intent` つきの JSON）・`--html`（オフライン用の単体 HTML。`oshiete build` と同じ出力で、`built` 以外は同一）。管理画面（「設定」タブの「書き出し」・一覧の「…」メニュー）からも、JSON と HTML をダウンロードできる。管理 API は `GET …/definition`・`GET …/html`（管理者の認証。`hidden` でも出せる） | [定義の書き出し](docs/design.md#定義の書き出し画面exporthost-export管理-api)・[管理 API](docs/design.md#経路) | 実装済み・自動テストと、実際の Chrome（管理画面からのダウンロード・ダウンロードした HTML を `file://` で開いて回答を書き出す）で確認／実際の Cloudflare は未確認（`ASSETS` から `mermaid.min.js` を取る経路） |
+| F64 | 管理者の認証の方式を選べる：`OSHIETE_AUTH=basic`（既定）か `access`（Cloudflare Access）。**Access は、管理者の経路（`/admin*`・`/api/admin/*`）だけ**。回答者は、どちらの方式でも、アンケートごとのパスワード（Access は使わない）。`access` では、Worker が Access の JWT（RS256・公開鍵 JWKS・`iss`・`aud`・`exp`）を必ず検証し、メールアドレスか `token:<クライアント ID>` が `OSHIETE_ADMINS` にある人だけを通す。JWT がない・不正は `401`、名簿にない人は `403`、設定の不備・公開鍵を取れないときは `503`（`kind:"auth-unavailable"`）。`GET /api/admin/whoami` で名前がわかり、管理画面のヘッダーに、名前と「Access」の印が出る | [管理者の認証の方式](docs/design.md#管理者の認証の方式basic-か-cloudflare-accessoshiete_auth) | 実装済み・自動テスト（WebCrypto で署名した本物の JWT。`alg:none`・HS256・別の `iss`・別の `aud`・期限切れ・不明な `kid`・改ざん・偽のヘッダーは、すべて拒否）と、`host dev` の実際の HTTP、実際の Chrome（手元で署名した JWT を Cookie に入れて、名前と「Access」の印を確認）で確認／**実際の Cloudflare Access（Zero Trust）・本物の JWKS の取得・`wrangler dev` は未確認** |
+| F65 | CLI の Access 対応：`host deploy --auth basic\|access [--access-team <名前>] [--access-aud <値>] [--admins-file …]` が、`wrangler.jsonc` の `vars` に `OSHIETE_AUTH`・`OSHIETE_ACCESS_TEAM`・`OSHIETE_ACCESS_AUD` を、冪等に書く（コメント・ほかの変数は残す。既定の basic は、何も書かない）。**AUD は、1 回目は省ける**（Access のアプリケーションは、デプロイした URL がないと作れず、AUD はそのあとにわかるため。省くと、管理者の経路は、AUD を渡すまで `503`）。方式を切り替えるときは、管理者の一覧を渡し直す。出力の `next` に、Access のアプリケーション（管理者の経路だけ）とサービストークンの作り方が出る。管理者の CLI は、サービストークンを環境変数 `OSHIETE_HOST_ACCESS_CLIENT_ID`・`OSHIETE_HOST_ACCESS_CLIENT_SECRET` で受ける（保存しない・出力しない）。`.oshiete/host.json` の `auth` で方式を覚える（古いファイルも動く）。`host dev` は、方式の環境変数を、そのまま通す | [CLI（ホスト型）](docs/design.md#cliホスト型)・[host.md](skills/oshiete/references/host.md#5-管理者のログインを-cloudflare-access-にする) | 実装済み・自動テスト（偽の wrangler・偽の管理者 API）で確認／**実際の Cloudflare へのデプロイ・実際の Access のサービストークンは未確認。`next` のダッシュボードの手順は、記憶による記述で、画面の表記が変わっていることがある** |
 
 ## 4. 非機能要件
 
@@ -202,6 +204,7 @@
 - 実機のタッチ操作（CDP で作った指の動きでは、ピンのドラッグ・ピンチ・取っ手のドラッグが動くことを確かめました）。
 - 実際のエージェントでの `/oshiete` の通しは、**オフラインモードだけ**、Claude Code・pi・omp・opencode で確かめました（`check` が通るアンケートを作成）。**AI モードの通し**（`poll` の終了で再開する・`watch`・「送りました」→ `pull`）は、どのエージェントでも未確認です。grok・agy・codex では、実行していません。
 - **実際の Cloudflare へのデプロイ**（ホスト型）：`wrangler d1 create` の出力の読み取り・非対話の `secret put`・デプロイ後の URL の読み取り・本番での PBKDF2（100,000 回）の CPU 時間。確かめたのは、`wrangler dev --local`（ローカルの D1・静的アセット）・Node の `oshiete host dev`・偽の wrangler です。ホスト型の Windows・Safari・Firefox・実機のタッチも、未確認です。
+- **Cloudflare Access による管理者の認証**（F64・F65）：実際の Cloudflare Access（Zero Trust）で、アプリケーションとサービストークンを作って通すこと・本物の JWKS（`https://<チーム>.cloudflareaccess.com/cdn-cgi/access/certs`）の取得・`wrangler dev` での確認・Worker 内の公開鍵のキャッシュの実際の動き。`host init`／`deploy` の `next` に出す、ダッシュボードの手順の文言（記憶によるもので、変わっていることがある）。確かめたのは、WebCrypto で署名した本物の JWT を使う自動テスト・`oshiete host dev` の実際の HTTP・実際の Chrome（手元で署名した JWT を Cookie に入れる）です。
 - **共同回答**（F54〜F60）：実際の Cloudflare の Durable Objects（デプロイ・SQLite バックエンドのマイグレーション・SSE の長い接続）。Durable Objects の上限と課金（大勢が同時に入るとき）。Safari・Firefox・実機のタッチ。確かめたのは、自動テスト（実際の HTTP と SSE を含む）・`wrangler dev --local` の本物の Durable Objects・Node の `oshiete host dev` ＋ 実際の Chrome の 2 つの窓です。
 - **定義の書き出し**（F63）：実際の Cloudflare の Workers で、静的アセット（`ASSETS`）から `mermaid.min.js` を取って、HTML（オフライン用）を組み立てる経路。確かめたのは、自動テストと、ローカルのホスト・実際の Chrome です。
 - **本物の draw.io アプリが書き出した XML**での draw.io の図（F42）。確かめたのは、実際の書き出しに似せて手で書いた XML 3 種類（業務フローのスイムレーン・シーケンス図・分岐のフローチャート）です。
@@ -216,6 +219,7 @@
 - **管理画面からの部屋のリセット**（共同回答の回答を、消してやり直す）：作っていません。管理画面の「削除」は、共同回答では、まだ効きません（`DELETE …/responses/room` は `response-not-found`）。やり直すときは、新しい `id` で、公開し直します。
 - **複数の部屋**（1 つのアンケートに、複数のグループ）・文字単位の同時編集（CRDT）・ロック・履歴の巻き戻し：作っていません。
 - **AWS Lambda でのホスト型**：作る予定は、ありません（保存先・同時編集・デプロイが重いため。[判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06)）。
+- **回答者の認証に Cloudflare Access を使うこと**：作っていません（回答者を Access にすると、匿名でなくなるため。回答者は、アンケートごとのパスワードのままです。[判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06)）。
 
 ## 8. 利用者の判断
 
@@ -248,3 +252,4 @@
 | 2026-12-06 | 公開の状態は 3 つ：**公開中・参照のみ（公開停止・期限切れ）・閲覧禁止** | 同上・[公開の状態](docs/design.md#公開の状態管理者がいつでも切り替えられる) |
 | 2026-12-06 | **作らない**もの：合議の 2 周目・提出時の Webhook 通知・「新着だけ取り込む」・事前入力・閲覧だけの役割 | 同上 |
 | 2026-12-06 | **共同回答の作り**：1 アンケートに、部屋は 1 つ。衝突は、**質問ごとの後勝ち**＋「編集中」の表示（ロックしない）。配信は、**WebSocket ではなく SSE**（Node と Workers で、同じ契約にするため）。状態は **Durable Objects**（SQLite）が持つ | [判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06) |
+| 2026-12-07 | 管理者の認証は、**Basic か Cloudflare Access から選べる**。**Access は管理者だけ**で、回答者には使わない（回答者は、アンケートごとのパスワードのまま。回答者を Access にすると、匿名でなくなるため） | [判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06) |

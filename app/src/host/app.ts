@@ -1,7 +1,7 @@
 // ホスト型（Cloudflare Workers）の HTTP（Hono）。薄く：検査 → ユースケース（shared/host）→ 応答。`node:*` を使わない（Workers でも Node でも動く）。
 // `app.request()` で、ポートを開かずに試せる。経路・認証の契約は docs/design.md「ホスト型」。
 //
-//   管理者（Basic）  GET /admin・/admin.js・/admin.css・/api/admin/*（定義・単体 HTML の書き出しも）
+//   管理者（Basic か Cloudflare Access）  GET /admin・/admin.js・/admin.css・/api/admin/*（定義・単体 HTML の書き出しも）
 //   回答者（パスワード→署名つきクッキー）  GET /s/:id・POST /s/:id/unlock・/api/s/:id/*
 //   公開  GET /・/vendor/mermaid.min.js・/assets/*
 //
@@ -11,8 +11,10 @@ import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { HTTPException } from 'hono/http-exception';
 import {
+  AccessKeysUnavailable,
   ADMIN_LIMIT,
   type Admin,
+  accessUserName,
   adminAggregate,
   adminDefinition,
   adminResponses,
@@ -27,6 +29,7 @@ import {
   type HostError,
   hideSurvey,
   invariant,
+  isAccessAdmin,
   isThrottled,
   listAdminSurveys,
   missingPlaceholder,
@@ -58,6 +61,7 @@ import {
   throttleKey,
   unlockSurvey,
   usesMermaid,
+  verifyAccessJwt,
 } from '../shared';
 import { HttpError, LIMITS, readJson, readText } from './body';
 import type { HostDeps } from './deps';
@@ -116,6 +120,8 @@ function statusOf(e: HostError): FailStatus {
 interface Vars {
   survey: StoredSurvey;
   pid: Pid;
+  /** 管理者の経路を通った人（Basic：ユーザー名、Access：メールアドレス・`token:<クライアント ID>`） */
+  adminUser: string;
 }
 type AppEnv = { Variables: Vars };
 
@@ -130,6 +136,8 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 const contentTypeOf = (file: string): string =>
   CONTENT_TYPES[file.split('.').pop() ?? ''] ?? 'application/octet-stream';
 
+/** Cloudflare Access が、ログイン後に付ける Cookie（JWT） */
+const ACCESS_COOKIE = 'CF_Authorization';
 const WWW_AUTHENTICATE = 'Basic realm="oshiete", charset="UTF-8"';
 const defaultClientIp = (req: Request): string => req.headers.get('cf-connecting-ip') ?? 'unknown';
 
@@ -170,23 +178,58 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
     c.res = res;
   });
 
-  /* ---------- 管理者：Basic 認証（失敗は 401。理由は出さない。失敗が続けば 429） ---------- */
-  const requireAdmin: MiddlewareHandler = async (c, next) => {
+  /* ---------- 管理者：Basic か Cloudflare Access（失敗は 401・Access で名簿にない人は 403。理由は出さない） ---------- */
+  const adminAuth = deps.adminAuth ?? { mode: 'basic' };
+  invariant(
+    adminAuth.mode !== 'access' || deps.accessKeys !== undefined,
+    'access には、accessKeys（公開鍵の入手先）が要ります',
+  );
+  const adminReply = (
+    c: Context,
+    status: 401 | 403 | 429 | 503,
+    message: string,
+    headers?: Record<string, string>,
+  ): Response =>
+    c.req.path.startsWith('/api/')
+      ? c.json({ ok: false, ...(status === 503 ? { kind: 'auth-unavailable' } : {}), error: message }, status, headers)
+      : c.text(`${message}\n`, status, headers);
+
+  const requireBasicAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
     const key = await throttleKey('admin', '-', ipOf(c));
-    const unauthorized = (): Response =>
-      c.req.path.startsWith('/api/')
-        ? c.json({ ok: false, error: '認証が必要です' }, 401, { 'www-authenticate': WWW_AUTHENTICATE })
-        : c.text('認証が必要です\n', 401, { 'www-authenticate': WWW_AUTHENTICATE });
     if (await isThrottled(deps.repo.attempts, key, nowMs(), ADMIN_LIMIT)) {
       return c.json({ ok: false, error: '試行が多すぎます。しばらくしてから、やり直してください' }, 429);
     }
     const user = await authenticateAdmin(await admins(), c.req.header('authorization'));
     if (user === undefined) {
       await deps.repo.attempts.record(key, nowMs());
-      return unauthorized();
+      return adminReply(c, 401, '認証が必要です', { 'www-authenticate': WWW_AUTHENTICATE });
     }
+    c.set('adminUser', user);
     await next();
   };
+
+  /** Access：JWT（ヘッダー、なければ Cookie）を、公開鍵で検証してから、名簿と照らす。検証の前に、ヘッダーを信用しない */
+  const requireAccessAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
+    if (adminAuth.mode === 'misconfigured') return adminReply(c, 503, `oshiete: ${adminAuth.reason}`);
+    invariant(adminAuth.mode === 'access' && deps.accessKeys !== undefined, '到達しない：Access の設定');
+    const token = c.req.header('cf-access-jwt-assertion') ?? getCookie(c, ACCESS_COOKIE);
+    if (token === undefined || token === '') return adminReply(c, 401, '認証が必要です');
+    let verified: Awaited<ReturnType<typeof verifyAccessJwt>>;
+    try {
+      verified = await verifyAccessJwt(token, adminAuth, deps.accessKeys, nowMs());
+    } catch (e) {
+      if (!(e instanceof AccessKeysUnavailable)) throw e;
+      console.error('oshiete host:', e);
+      return adminReply(c, 503, 'oshiete: Access の公開鍵を取得できません。しばらくしてから、やり直してください');
+    }
+    if (!verified.ok) return adminReply(c, 401, '認証が必要です');
+    if (!isAccessAdmin(adminAuth.admins, verified.value))
+      return adminReply(c, 403, 'この管理画面を使う権限がありません');
+    c.set('adminUser', accessUserName(verified.value));
+    await next();
+  };
+
+  const requireAdmin: MiddlewareHandler<AppEnv> = adminAuth.mode === 'basic' ? requireBasicAdmin : requireAccessAdmin;
   app.use('/admin', requireAdmin);
   app.use('/admin.js', requireAdmin);
   app.use('/admin.css', requireAdmin);
@@ -457,6 +500,9 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
   const stateJson = (c: Context, survey: StoredSurvey): Response =>
     c.json({ ok: true, ...publishState(survey, deps.clock.now()) });
 
+  app.get('/api/admin/whoami', (c) =>
+    c.json({ auth: adminAuth.mode === 'access' ? 'access' : 'basic', user: c.get('adminUser') }),
+  );
   app.get('/api/admin/surveys', async (c) => c.json(await listAdminSurveys(core)));
 
   app.put(

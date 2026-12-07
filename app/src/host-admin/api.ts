@@ -180,6 +180,24 @@ function parseCounts(v: unknown): RespondentCounts | undefined {
     : { total, submitted, partial };
 }
 
+// ---------- ログイン中の管理者 ----------
+
+export const AUTH_MODES = ['basic', 'access'] as const;
+export type AuthMode = (typeof AUTH_MODES)[number];
+
+export interface Whoami {
+  readonly auth: AuthMode;
+  /** ユーザー名・メールアドレス・`token:<クライアント ID>` */
+  readonly user: string;
+}
+
+export function parseWhoami(v: unknown): Whoami | undefined {
+  if (!isRecord(v)) return undefined;
+  const auth = oneOf(AUTH_MODES, v.auth);
+  const user = asString(v.user);
+  return auth === undefined || user === undefined ? undefined : { auth, user };
+}
+
 // ---------- 一覧・公開・パスワード ----------
 
 function parseSurveySummary(v: unknown): SurveySummary | undefined {

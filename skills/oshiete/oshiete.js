@@ -1267,4464 +1267,6 @@ var upgradeWebSocket = defineWebSocketHelper(async (c, events, options) => {
   return new Response();
 });
 
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/http-exception.js
-var HTTPException = class extends Error {
-  res;
-  status;
-  /**
-  * Creates an instance of `HTTPException`.
-  * @param status - HTTP status code for the exception. Defaults to 500.
-  * @param options - Additional options for the exception.
-  */
-  constructor(status3 = 500, options) {
-    super(options?.message, { cause: options?.cause });
-    this.res = options?.res;
-    this.status = status3;
-  }
-  /**
-  * Returns the response object associated with the exception.
-  * If a response object is not provided, a new response is created with the error message and status code.
-  * @returns The response object.
-  */
-  getResponse() {
-    if (this.res) return new Response(this.res.body, {
-      status: this.status,
-      headers: this.res.headers
-    });
-    return new Response(this.message, { status: this.status });
-  }
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/request/constants.js
-var GET_MATCH_RESULT = /* @__PURE__ */ Symbol();
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/buffer.js
-var bufferToFormData = (arrayBuffer, contentType2) => {
-  return new Response(arrayBuffer, { headers: { "Content-Type": contentType2.replace(/^[^;]+/, (mediaType) => mediaType.toLowerCase()) } }).formData();
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/body.js
-var MAX_NESTED_OBJECTS = 1e4;
-var isRawRequest = (request2) => "headers" in request2;
-var parseBody = async (request2, options = /* @__PURE__ */ Object.create(null)) => {
-  const { all = false, dot = false } = options;
-  const mediaType = (isRawRequest(request2) ? request2.headers : request2.raw.headers).get("Content-Type")?.split(";")[0].trim().toLowerCase();
-  if (mediaType === "multipart/form-data" || mediaType === "application/x-www-form-urlencoded") return parseFormData(request2, {
-    all,
-    dot
-  });
-  return {};
-};
-async function parseFormData(request2, options) {
-  if (!isRawRequest(request2) && request2.bodyCache.formData) return convertFormDataToBodyData(await request2.bodyCache.formData, options);
-  const headers = isRawRequest(request2) ? request2.headers : request2.raw.headers;
-  const arrayBuffer = await request2.arrayBuffer();
-  const formDataPromise = bufferToFormData(arrayBuffer, headers.get("Content-Type") || "");
-  if (!isRawRequest(request2)) request2.bodyCache.formData = formDataPromise;
-  const formData = await formDataPromise;
-  if (formData) return convertFormDataToBodyData(formData, options);
-  return {};
-}
-function convertFormDataToBodyData(formData, options) {
-  const form = /* @__PURE__ */ Object.create(null);
-  const nestingState = { count: 0 };
-  formData.forEach((value, key) => {
-    if (!(options.all || key.endsWith("[]"))) form[key] = value;
-    else handleParsingAllValues(form, key, value);
-  });
-  if (options.dot) Object.entries(form).forEach(([key, value]) => {
-    if (key.includes(".")) {
-      handleParsingNestedValues(form, key, value, nestingState);
-      delete form[key];
-    }
-  });
-  return form;
-}
-var handleParsingAllValues = (form, key, value) => {
-  if (form[key] !== void 0) {
-    if (Array.isArray(form[key])) form[key].push(value);
-    else form[key] = [form[key], value];
-  } else if (!key.endsWith("[]")) form[key] = value;
-  else form[key] = [value];
-};
-var handleParsingNestedValues = (form, key, value, state) => {
-  if (/(?:^|\.)(?:__proto__|constructor\.prototype)\./.test(key)) return;
-  let nestedForm = form;
-  const keys = key.split(".", 34);
-  if (keys.length > 33) throwNestingLimitExceeded();
-  keys.forEach((key2, index) => {
-    if (index === keys.length - 1) nestedForm[key2] = value;
-    else {
-      if (!nestedForm[key2] || typeof nestedForm[key2] !== "object" || Array.isArray(nestedForm[key2]) || nestedForm[key2] instanceof File) {
-        if (state.count++ >= MAX_NESTED_OBJECTS) throwNestingLimitExceeded();
-        nestedForm[key2] = /* @__PURE__ */ Object.create(null);
-      }
-      nestedForm = nestedForm[key2];
-    }
-  });
-};
-var throwNestingLimitExceeded = () => {
-  throw new Error("Nesting limit exceeded");
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/url.js
-var splitPath = (path23) => {
-  const paths = path23.split("/");
-  if (paths[0] === "") paths.shift();
-  return paths;
-};
-var splitRoutingPath = (routePath2) => {
-  const { groups, path: path23 } = extractGroupsFromPath(routePath2);
-  const paths = splitPath(path23);
-  return replaceGroupMarks(paths, groups);
-};
-var extractGroupsFromPath = (path23) => {
-  const groups = [];
-  path23 = path23.replace(/\{[^}]+\}/g, (match2, index) => {
-    const mark = `@${index}`;
-    groups.push([mark, match2]);
-    return mark;
-  });
-  return {
-    groups,
-    path: path23
-  };
-};
-var replaceGroupMarks = (paths, groups) => {
-  for (let i = groups.length - 1; i >= 0; i--) {
-    const [mark] = groups[i];
-    for (let j = paths.length - 1; j >= 0; j--) if (paths[j].includes(mark)) {
-      paths[j] = paths[j].replace(mark, groups[i][1]);
-      break;
-    }
-  }
-  return paths;
-};
-var patternCache = {};
-var getPattern = (label, next) => {
-  if (label === "*") return "*";
-  const match2 = label.match(/^\:([^\{\}]+)(?:\{(.+)\})?$/);
-  if (match2) {
-    const cacheKey2 = `${label}#${next}`;
-    if (!patternCache[cacheKey2]) {
-      if (match2[2]) patternCache[cacheKey2] = next && next[0] !== ":" && next[0] !== "*" ? [
-        cacheKey2,
-        match2[1],
-        new RegExp(`^(?:${match2[2]})(?=/${next})`)
-      ] : [
-        label,
-        match2[1],
-        new RegExp(`^(?:${match2[2]})$`)
-      ];
-      else patternCache[cacheKey2] = [
-        label,
-        match2[1],
-        true
-      ];
-    }
-    return patternCache[cacheKey2];
-  }
-  return null;
-};
-var tryDecode = (str, decoder) => {
-  try {
-    return decoder(str);
-  } catch {
-    return str.replace(/(?:%[0-9A-Fa-f]{2})+/g, (match2) => {
-      try {
-        return decoder(match2);
-      } catch {
-        return match2;
-      }
-    });
-  }
-};
-var decodeURIWithPreservedPercent = (value) => decodeURI(value.includes("%25") ? value.replace(/%25/g, "%2525") : value);
-var getPath = (request2) => {
-  const url2 = request2.url;
-  const start = url2.charCodeAt(0) === 47 ? 0 : url2.indexOf("/", url2.indexOf(":") + 4);
-  let i = start;
-  for (; i < url2.length; i++) {
-    const charCode = url2.charCodeAt(i);
-    if (charCode === 37) {
-      const queryIndex = url2.indexOf("?", i);
-      const hashIndex = url2.indexOf("#", i);
-      const end = queryIndex === -1 ? hashIndex === -1 ? void 0 : hashIndex : hashIndex === -1 ? queryIndex : Math.min(queryIndex, hashIndex);
-      const path23 = url2.slice(start, end);
-      const decoded = tryDecode(path23, decodeURIWithPreservedPercent);
-      if (/%(?![0-9A-Fa-f]{2})/.test(path23)) {
-        const rewritten = new URL("http://localhost");
-        rewritten.pathname = decoded.replace(/[\\\t\n\r]/g, encodeURIComponent);
-        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path23.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
-      }
-      return decoded;
-    } else if (charCode === 63 || charCode === 35) break;
-  }
-  return url2.slice(start, i);
-};
-var getPathNoStrict = (request2) => {
-  const result = getPath(request2);
-  return result.length > 1 && result.at(-1) === "/" ? result.slice(0, -1) : result;
-};
-var mergePath = (base, sub, ...rest) => {
-  if (rest.length) sub = mergePath(sub, ...rest);
-  return `${base?.[0] === "/" ? "" : "/"}${base}${sub === "/" ? "" : `${base?.at(-1) === "/" ? "" : "/"}${sub?.[0] === "/" ? sub.slice(1) : sub}`}`;
-};
-var checkOptionalParameter = (path23) => {
-  if (path23.charCodeAt(path23.length - 1) !== 63 || !path23.includes(":")) return null;
-  const segments = path23.split("/");
-  const results = [];
-  let basePath = "";
-  segments.forEach((segment) => {
-    if (segment !== "" && !/\:/.test(segment)) basePath += "/" + segment;
-    else if (/\:/.test(segment)) {
-      if (segment.charCodeAt(segment.length - 1) === 63) {
-        if (results.length === 0 && basePath === "") results.push("/");
-        else results.push(basePath);
-        const optionalSegment = segment.slice(0, -1);
-        basePath += "/" + optionalSegment;
-        results.push(basePath);
-      } else basePath += "/" + segment;
-    }
-  });
-  return results.filter((v, i, a) => a.indexOf(v) === i);
-};
-var tryDecodeURIComponent = (str) => str.indexOf("%") !== -1 ? tryDecode(str, decodeURIComponent_) : str;
-var _decodeURI = (value) => {
-  if (value.indexOf("+") !== -1) value = value.replace(/\+/g, " ");
-  return tryDecodeURIComponent(value);
-};
-var _getQueryParam = (url2, key, multiple) => {
-  const hashIndex = url2.indexOf("#", 8);
-  if (hashIndex !== -1) url2 = url2.slice(0, hashIndex);
-  let encoded;
-  if (!multiple && key && !/[%+&=]/.test(key)) {
-    const queryIndex = url2.indexOf("?", 8);
-    let keyIndex2 = queryIndex;
-    if (keyIndex2 === -1) return;
-    if (!url2.startsWith(key, keyIndex2 + 1)) keyIndex2 = url2.indexOf(`&${key}`, keyIndex2 + 1);
-    while (keyIndex2 !== -1) {
-      const trailingKeyCode = url2.charCodeAt(keyIndex2 + key.length + 1);
-      if (trailingKeyCode === 61 || trailingKeyCode === 38 || isNaN(trailingKeyCode)) {
-        if (keyIndex2 > queryIndex && /(?:^|&)[^=&]*[%+]/.test(url2.slice(queryIndex + 1, keyIndex2))) break;
-        if (trailingKeyCode === 61) {
-          const valueIndex = keyIndex2 + key.length + 2;
-          const endIndex = url2.indexOf("&", valueIndex);
-          return _decodeURI(url2.slice(valueIndex, endIndex === -1 ? void 0 : endIndex));
-        }
-        return "";
-      }
-      keyIndex2 = url2.indexOf(`&${key}`, keyIndex2 + 1);
-    }
-    encoded = /[%+]/.test(url2);
-    if (!encoded) return;
-  }
-  const results = /* @__PURE__ */ Object.create(null);
-  encoded ??= /[%+]/.test(url2);
-  let keyIndex = url2.indexOf("?", 8);
-  while (keyIndex !== -1) {
-    const nextKeyIndex = url2.indexOf("&", keyIndex + 1);
-    let valueIndex = url2.indexOf("=", keyIndex);
-    if (valueIndex > nextKeyIndex && nextKeyIndex !== -1) valueIndex = -1;
-    let name = url2.slice(keyIndex + 1, valueIndex === -1 ? nextKeyIndex === -1 ? void 0 : nextKeyIndex : valueIndex);
-    if (encoded) name = _decodeURI(name);
-    keyIndex = nextKeyIndex;
-    if (name === "") continue;
-    let value;
-    if (valueIndex === -1) value = "";
-    else {
-      value = url2.slice(valueIndex + 1, nextKeyIndex === -1 ? void 0 : nextKeyIndex);
-      if (encoded) value = _decodeURI(value);
-    }
-    if (multiple) {
-      if (!(results[name] && Array.isArray(results[name]))) results[name] = [];
-      results[name].push(value);
-    } else results[name] ??= value;
-  }
-  return key ? results[key] : results;
-};
-var getQueryParam = _getQueryParam;
-var getQueryParams = (url2, key) => {
-  return _getQueryParam(url2, key, true);
-};
-var decodeURIComponent_ = decodeURIComponent;
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/request.js
-var HonoRequest = class {
-  /**
-  * `.raw` can get the raw Request object.
-  *
-  * @see {@link https://hono.dev/docs/api/request#raw}
-  *
-  * @example
-  * ```ts
-  * // For Cloudflare Workers
-  * app.post('/', async (c) => {
-  *   const metadata = c.req.raw.cf?.hostMetadata?
-  *   ...
-  * })
-  * ```
-  */
-  raw;
-  #validatedData;
-  #matchResult;
-  routeIndex = 0;
-  /**
-  * `.path` can get the pathname of the request.
-  *
-  * @see {@link https://hono.dev/docs/api/request#path}
-  *
-  * @example
-  * ```ts
-  * app.get('/about/me', (c) => {
-  *   const pathname = c.req.path // `/about/me`
-  * })
-  * ```
-  */
-  path;
-  bodyCache = {};
-  constructor(request2, path23 = "/", matchResult = [[]]) {
-    this.raw = request2;
-    this.path = path23;
-    this.#matchResult = matchResult;
-  }
-  param(key) {
-    return key ? this.#getDecodedParam(key) : this.#getAllDecodedParams();
-  }
-  #getDecodedParam(key) {
-    const paramKey = this.#matchResult[0][this.routeIndex]?.[1][key];
-    const param = this.#getParamValue(paramKey);
-    return param && tryDecodeURIComponent(param);
-  }
-  #getAllDecodedParams() {
-    const decoded = {};
-    const keys = Object.keys(this.#matchResult[0][this.routeIndex]?.[1] ?? {});
-    for (const key of keys) {
-      const value = this.#getParamValue(this.#matchResult[0][this.routeIndex][1][key]);
-      if (value !== void 0) decoded[key] = tryDecodeURIComponent(value);
-    }
-    return decoded;
-  }
-  #getParamValue(paramKey) {
-    return this.#matchResult[1] ? this.#matchResult[1][paramKey] : paramKey;
-  }
-  query(key) {
-    return getQueryParam(this.url, key);
-  }
-  queries(key) {
-    return getQueryParams(this.url, key);
-  }
-  header(name) {
-    if (name) return this.raw.headers.get(name) ?? void 0;
-    const headerData = /* @__PURE__ */ Object.create(null);
-    this.raw.headers.forEach((value, key) => {
-      headerData[key] = value;
-    });
-    return headerData;
-  }
-  async parseBody(options) {
-    return parseBody(this, options);
-  }
-  #cachedBody = (key) => {
-    const { bodyCache, raw: raw2 } = this;
-    const cachedBody = bodyCache[key];
-    if (cachedBody) return cachedBody;
-    for (const anyCachedKey in bodyCache) return bodyCache[anyCachedKey].then((body) => {
-      if (anyCachedKey === "json") body = JSON.stringify(body);
-      const contentType2 = anyCachedKey === "formData" ? void 0 : raw2.headers.get("content-type");
-      return new Response(body, { headers: contentType2 ? { "Content-Type": contentType2 } : void 0 })[key]();
-    });
-    return bodyCache[key] = raw2[key]();
-  };
-  /**
-  * `.json()` can parse Request body of type `application/json`
-  *
-  * @see {@link https://hono.dev/docs/api/request#json}
-  *
-  * @example
-  * ```ts
-  * app.post('/entry', async (c) => {
-  *   const body = await c.req.json()
-  * })
-  * ```
-  */
-  json() {
-    return this.#cachedBody("text").then((text) => JSON.parse(text));
-  }
-  /**
-  * `.text()` can parse Request body of type `text/plain`
-  *
-  * @see {@link https://hono.dev/docs/api/request#text}
-  *
-  * @example
-  * ```ts
-  * app.post('/entry', async (c) => {
-  *   const body = await c.req.text()
-  * })
-  * ```
-  */
-  text() {
-    return this.#cachedBody("text");
-  }
-  /**
-  * `.arrayBuffer()` parse Request body as an `ArrayBuffer`
-  *
-  * @see {@link https://hono.dev/docs/api/request#arraybuffer}
-  *
-  * @example
-  * ```ts
-  * app.post('/entry', async (c) => {
-  *   const body = await c.req.arrayBuffer()
-  * })
-  * ```
-  */
-  arrayBuffer() {
-    return this.#cachedBody("arrayBuffer");
-  }
-  /**
-  * `.bytes()` parses the request body as a `Uint8Array`.
-  *
-  * @see {@link https://hono.dev/docs/api/request#bytes}
-  *
-  * @example
-  * ```ts
-  * app.post('/entry', async (c) => {
-  *   const body = await c.req.bytes()
-  * })
-  * ```
-  */
-  bytes() {
-    return this.#cachedBody("arrayBuffer").then((buffer) => new Uint8Array(buffer));
-  }
-  /**
-  * Parses the request body as a `Blob`.
-  * @example
-  * ```ts
-  * app.post('/entry', async (c) => {
-  *   const body = await c.req.blob();
-  * });
-  * ```
-  * @see https://hono.dev/docs/api/request#blob
-  */
-  blob() {
-    return this.#cachedBody("blob");
-  }
-  /**
-  * Parses the request body as `FormData`.
-  * @example
-  * ```ts
-  * app.post('/entry', async (c) => {
-  *   const body = await c.req.formData();
-  * });
-  * ```
-  * @see https://hono.dev/docs/api/request#formdata
-  */
-  formData() {
-    return this.#cachedBody("formData");
-  }
-  /**
-  * Adds validated data to the request.
-  *
-  * @param target - The target of the validation.
-  * @param data - The validated data to add.
-  */
-  addValidatedData(target, data) {
-    (this.#validatedData ??= {})[target] = data;
-  }
-  valid(target) {
-    return this.#validatedData?.[target];
-  }
-  /**
-  * `.url` can get the request url strings.
-  *
-  * @see {@link https://hono.dev/docs/api/request#url}
-  *
-  * @example
-  * ```ts
-  * app.get('/about/me', (c) => {
-  *   const url = c.req.url // `http://localhost:8787/about/me`
-  *   ...
-  * })
-  * ```
-  */
-  get url() {
-    return this.raw.url;
-  }
-  /**
-  * `.method` can get the method name of the request.
-  *
-  * @see {@link https://hono.dev/docs/api/request#method}
-  *
-  * @example
-  * ```ts
-  * app.get('/about/me', (c) => {
-  *   const method = c.req.method // `GET`
-  * })
-  * ```
-  */
-  get method() {
-    return this.raw.method;
-  }
-  get [GET_MATCH_RESULT]() {
-    return this.#matchResult;
-  }
-  /**
-  * `.matchedRoutes` can return a matched route in the handler
-  *
-  * @deprecated
-  *
-  * Use matchedRoutes helper defined in "hono/route" instead.
-  *
-  * @see {@link https://hono.dev/docs/api/request#matchedroutes}
-  *
-  * @example
-  * ```ts
-  * app.use('*', async function logger(c, next) {
-  *   await next()
-  *   c.req.matchedRoutes.forEach(({ handler, method, path }, i) => {
-  *     const name = handler.name || (handler.length < 2 ? '[handler]' : '[middleware]')
-  *     console.log(
-  *       method,
-  *       ' ',
-  *       path,
-  *       ' '.repeat(Math.max(10 - path.length, 0)),
-  *       name,
-  *       i === c.req.routeIndex ? '<- respond from here' : ''
-  *     )
-  *   })
-  * })
-  * ```
-  */
-  get matchedRoutes() {
-    return this.#matchResult[0].map(([[, route]]) => route);
-  }
-  /**
-  * `.routePath` can retrieve the path registered within the handler
-  *
-  * @deprecated
-  *
-  * Use routePath helper defined in "hono/route" instead.
-  *
-  * @see {@link https://hono.dev/docs/api/request#routepath}
-  *
-  * @example
-  * ```ts
-  * app.get('/posts/:id', (c) => {
-  *   return c.json({ path: c.req.routePath })
-  * })
-  * ```
-  */
-  get routePath() {
-    return this.#matchResult[0].map(([[, route]]) => route)[this.routeIndex].path;
-  }
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/html.js
-var HtmlEscapedCallbackPhase = {
-  Stringify: 1,
-  BeforeStream: 2,
-  Stream: 3
-};
-var raw = (value, callbacks) => {
-  const escapedString = new String(value);
-  escapedString.isEscaped = true;
-  escapedString.callbacks = callbacks;
-  return escapedString;
-};
-var resolveCallback = async (str, phase, preserveCallbacks, context, buffer) => {
-  if (typeof str === "object" && !(str instanceof String)) {
-    if (!(str instanceof Promise)) str = str.toString();
-    if (str instanceof Promise) str = await str;
-  }
-  const callbacks = str.callbacks;
-  if (!callbacks?.length) return Promise.resolve(str);
-  if (buffer) buffer[0] += str;
-  else buffer = [str];
-  const resStr = Promise.all(callbacks.map((c) => c({
-    phase,
-    buffer,
-    context
-  }))).then((res) => Promise.all(res.filter(Boolean).map((str2) => resolveCallback(str2, phase, false, context, buffer))).then(() => buffer[0]));
-  if (preserveCallbacks) return raw(await resStr, callbacks);
-  else return resStr;
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/context.js
-var TEXT_PLAIN = "text/plain; charset=UTF-8";
-var setDefaultContentType = (contentType2, headers) => {
-  return {
-    "Content-Type": contentType2,
-    ...headers
-  };
-};
-var createResponseInstance = (body, init2) => new Response(body, init2);
-var Context = class {
-  #rawRequest;
-  #req;
-  /**
-  * `.env` can get bindings (environment variables, secrets, KV namespaces, D1 database, R2 bucket etc.) in Cloudflare Workers.
-  *
-  * @see {@link https://hono.dev/docs/api/context#env}
-  *
-  * @example
-  * ```ts
-  * // Environment object for Cloudflare Workers
-  * app.get('*', async c => {
-  *   const counter = c.env.COUNTER
-  * })
-  * ```
-  */
-  env = {};
-  #var;
-  finalized = false;
-  /**
-  * `.error` can get the error object from the middleware if the Handler throws an error.
-  *
-  * @see {@link https://hono.dev/docs/api/context#error}
-  *
-  * @example
-  * ```ts
-  * app.use('*', async (c, next) => {
-  *   await next()
-  *   if (c.error) {
-  *     // do something...
-  *   }
-  * })
-  * ```
-  */
-  error;
-  #status;
-  #executionCtx;
-  #res;
-  #layout;
-  #renderer;
-  #notFoundHandler;
-  #preparedHeaders;
-  #matchResult;
-  #path;
-  /**
-  * Creates an instance of the Context class.
-  *
-  * @param req - The Request object.
-  * @param options - Optional configuration options for the context.
-  */
-  constructor(req, options) {
-    this.#rawRequest = req;
-    if (options) {
-      this.#executionCtx = options.executionCtx;
-      this.env = options.env;
-      this.#notFoundHandler = options.notFoundHandler;
-      this.#path = options.path;
-      this.#matchResult = options.matchResult;
-    }
-  }
-  /**
-  * `.req` is the instance of {@link HonoRequest}.
-  */
-  get req() {
-    this.#req ??= new HonoRequest(this.#rawRequest, this.#path, this.#matchResult);
-    return this.#req;
-  }
-  /**
-  * @see {@link https://hono.dev/docs/api/context#event}
-  * The FetchEvent associated with the current request.
-  *
-  * @throws Will throw an error if the context does not have a FetchEvent.
-  */
-  get event() {
-    if (this.#executionCtx && "respondWith" in this.#executionCtx) return this.#executionCtx;
-    else throw Error("This context has no FetchEvent");
-  }
-  /**
-  * @see {@link https://hono.dev/docs/api/context#executionctx}
-  * The ExecutionContext associated with the current request.
-  *
-  * @throws Will throw an error if the context does not have an ExecutionContext.
-  */
-  get executionCtx() {
-    if (this.#executionCtx) return this.#executionCtx;
-    else throw Error("This context has no ExecutionContext");
-  }
-  /**
-  * @see {@link https://hono.dev/docs/api/context#res}
-  * The Response object for the current request.
-  */
-  get res() {
-    return this.#res ||= createResponseInstance(null, { headers: this.#preparedHeaders ??= new Headers() });
-  }
-  /**
-  * Sets the Response object for the current request.
-  *
-  * @param _res - The Response object to set.
-  */
-  set res(_res) {
-    if (this.#res && _res) {
-      _res = createResponseInstance(_res.body, _res);
-      for (const [k, v] of this.#res.headers.entries()) {
-        if (k === "content-type") continue;
-        if (k === "set-cookie") {
-          const cookies = this.#res.headers.getSetCookie();
-          _res.headers.delete("set-cookie");
-          for (const cookie of cookies) _res.headers.append("set-cookie", cookie);
-        } else _res.headers.set(k, v);
-      }
-    }
-    this.#res = _res;
-    this.finalized = true;
-  }
-  /**
-  * `.render()` can create a response within a layout.
-  *
-  * @see {@link https://hono.dev/docs/api/context#render-setrenderer}
-  *
-  * @example
-  * ```ts
-  * app.get('/', (c) => {
-  *   return c.render('Hello!')
-  * })
-  * ```
-  */
-  render = (...args) => {
-    this.#renderer ??= (content) => this.html(content);
-    return this.#renderer(...args);
-  };
-  /**
-  * Sets the layout for the response.
-  *
-  * @param layout - The layout to set.
-  * @returns The layout function.
-  */
-  setLayout = (layout) => this.#layout = layout;
-  /**
-  * Gets the current layout for the response.
-  *
-  * @returns The current layout function.
-  */
-  getLayout = () => this.#layout;
-  /**
-  * `.setRenderer()` can set the layout in the custom middleware.
-  *
-  * @see {@link https://hono.dev/docs/api/context#render-setrenderer}
-  *
-  * @example
-  * ```tsx
-  * app.use('*', async (c, next) => {
-  *   c.setRenderer((content) => {
-  *     return c.html(
-  *       <html>
-  *         <body>
-  *           <p>{content}</p>
-  *         </body>
-  *       </html>
-  *     )
-  *   })
-  *   await next()
-  * })
-  * ```
-  */
-  setRenderer = (renderer) => {
-    this.#renderer = renderer;
-  };
-  /**
-  * `.header()` can set headers.
-  *
-  * @see {@link https://hono.dev/docs/api/context#header}
-  *
-  * @example
-  * ```ts
-  * app.get('/welcome', (c) => {
-  *   // Set headers
-  *   c.header('X-Message', 'Hello!')
-  *   c.header('Content-Type', 'text/plain')
-  *
-  *   // Append multiple headers using the append option (e.g. Vary)
-  *   c.header('Vary', 'Accept-Encoding', { append: true })
-  *   c.header('Vary', 'User-Agent', { append: true })
-  *
-  *   return c.body('Thank you for coming')
-  * })
-  * ```
-  */
-  header = (name, value, options) => {
-    if (this.finalized && !this.#res.bodyUsed) this.#res = createResponseInstance(this.#res.body, this.#res);
-    const headers = this.#res ? this.#res.headers : this.#preparedHeaders ??= new Headers();
-    if (value === void 0) headers.delete(name);
-    else if (options?.append) headers.append(name, value);
-    else headers.set(name, value);
-  };
-  status = (status3) => {
-    this.#status = status3;
-  };
-  /**
-  * `.set()` can set the value specified by the key.
-  *
-  * @see {@link https://hono.dev/docs/api/context#set-get}
-  *
-  * @example
-  * ```ts
-  * app.use('*', async (c, next) => {
-  *   c.set('message', 'Hono is hot!!')
-  *   await next()
-  * })
-  * ```
-  */
-  set = (key, value) => {
-    this.#var ??= /* @__PURE__ */ new Map();
-    this.#var.set(key, value);
-  };
-  /**
-  * `.get()` can use the value specified by the key.
-  *
-  * @see {@link https://hono.dev/docs/api/context#set-get}
-  *
-  * @example
-  * ```ts
-  * app.get('/', (c) => {
-  *   const message = c.get('message')
-  *   return c.text(`The message is "${message}"`)
-  * })
-  * ```
-  */
-  get = (key) => {
-    return this.#var ? this.#var.get(key) : void 0;
-  };
-  /**
-  * `.var` can access the value of a variable.
-  *
-  * @see {@link https://hono.dev/docs/api/context#var}
-  *
-  * @example
-  * ```ts
-  * const result = c.var.client.oneMethod()
-  * ```
-  */
-  get var() {
-    if (!this.#var) return {};
-    return Object.fromEntries(this.#var);
-  }
-  #newResponse(data, arg, headers) {
-    let responseHeaders = this.#res ? new Headers(this.#res.headers) : this.#preparedHeaders;
-    if (typeof arg === "object" && arg.headers) {
-      responseHeaders ??= new Headers();
-      for (const [key, value] of new Headers(arg.headers)) if (key === "set-cookie") responseHeaders.append(key, value);
-      else responseHeaders.set(key, value);
-    }
-    if (headers) {
-      if (!responseHeaders) {
-        let count = 0;
-        for (const k in headers) if (++count > 1 || typeof headers[k] !== "string") {
-          responseHeaders = new Headers();
-          break;
-        }
-      }
-      if (responseHeaders) for (const k in headers) {
-        const v = headers[k];
-        if (typeof v === "string") responseHeaders.set(k, v);
-        else {
-          responseHeaders.delete(k);
-          for (const v2 of v) responseHeaders.append(k, v2);
-        }
-      }
-    }
-    const status3 = typeof arg === "number" ? arg : arg?.status ?? this.#status;
-    return createResponseInstance(data, {
-      status: status3,
-      headers: responseHeaders ?? headers
-    });
-  }
-  newResponse = (...args) => this.#newResponse(...args);
-  /**
-  * `.body()` can return the HTTP response.
-  * You can set headers with `.header()` and set HTTP status code with `.status`.
-  * This can also be set in `.text()`, `.json()` and so on.
-  *
-  * @see {@link https://hono.dev/docs/api/context#body}
-  *
-  * @example
-  * ```ts
-  * app.get('/welcome', (c) => {
-  *   // Set headers
-  *   c.header('X-Message', 'Hello!')
-  *   c.header('Content-Type', 'text/plain')
-  *   // Set HTTP status code
-  *   c.status(201)
-  *
-  *   // Return the response body
-  *   return c.body('Thank you for coming')
-  * })
-  * ```
-  */
-  body = (data, arg, headers) => this.#newResponse(data, arg, headers);
-  /**
-  * `.text()` can render text as `Content-Type:text/plain`.
-  *
-  * @see {@link https://hono.dev/docs/api/context#text}
-  *
-  * @example
-  * ```ts
-  * app.get('/say', (c) => {
-  *   return c.text('Hello!')
-  * })
-  * ```
-  */
-  text = (text, arg, headers) => {
-    return !this.#preparedHeaders && !this.#status && !arg && !headers && !this.finalized ? new Response(text) : this.#newResponse(text, arg, setDefaultContentType(TEXT_PLAIN, headers));
-  };
-  /**
-  * `.json()` can render JSON as `Content-Type:application/json`.
-  *
-  * @see {@link https://hono.dev/docs/api/context#json}
-  *
-  * @example
-  * ```ts
-  * app.get('/api', (c) => {
-  *   return c.json({ message: 'Hello!' })
-  * })
-  * ```
-  */
-  json = (object2, arg, headers) => {
-    return this.#newResponse(JSON.stringify(object2), arg, setDefaultContentType("application/json", headers));
-  };
-  html = (html, arg, headers) => {
-    const res = (html2) => this.#newResponse(html2, arg, setDefaultContentType("text/html; charset=UTF-8", headers));
-    return typeof html === "object" ? resolveCallback(html, HtmlEscapedCallbackPhase.Stringify, false, {}).then(res) : res(html);
-  };
-  /**
-  * `.redirect()` can Redirect, default status code is 302.
-  *
-  * @see {@link https://hono.dev/docs/api/context#redirect}
-  *
-  * @example
-  * ```ts
-  * app.get('/redirect', (c) => {
-  *   return c.redirect('/')
-  * })
-  * app.get('/redirect-permanently', (c) => {
-  *   return c.redirect('/', 301)
-  * })
-  * ```
-  */
-  redirect = (location, status3) => {
-    const locationString = String(location);
-    this.header("Location", !/[^\x00-\xFF]/.test(locationString) ? locationString : encodeURI(locationString));
-    return this.newResponse(null, status3 ?? 302);
-  };
-  /**
-  * `.notFound()` can return the Not Found Response.
-  *
-  * @see {@link https://hono.dev/docs/api/context#notfound}
-  *
-  * @example
-  * ```ts
-  * app.get('/notfound', (c) => {
-  *   return c.notFound()
-  * })
-  * ```
-  */
-  notFound = () => {
-    this.#notFoundHandler ??= () => createResponseInstance();
-    return this.#notFoundHandler(this);
-  };
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/compose.js
-var compose = (middleware, onError, onNotFound) => {
-  return (context, next) => {
-    let index = -1;
-    return dispatch(0);
-    async function dispatch(i) {
-      if (i <= index) throw new Error("next() called multiple times");
-      index = i;
-      let res;
-      let isError = false;
-      let handler;
-      if (middleware[i]) {
-        handler = middleware[i][0][0];
-        context.req.routeIndex = i;
-      } else handler = i === middleware.length && next || void 0;
-      if (handler) try {
-        res = await handler(context, () => dispatch(i + 1));
-      } catch (err) {
-        if (err instanceof Error && onError) {
-          context.error = err;
-          res = await onError(err, context);
-          isError = true;
-        } else throw err;
-      }
-      else if (context.finalized === false && onNotFound) res = await onNotFound(context);
-      if (res && (context.finalized === false || isError)) context.res = res;
-      return context;
-    }
-  };
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/helper/route/index.js
-var matchedRoutes = (c) => c.req[GET_MATCH_RESULT][0].map(([[, route]]) => route);
-var routePath = (c, index) => matchedRoutes(c).at(index ?? c.req.routeIndex)?.path ?? "";
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router.js
-var METHODS = [
-  "get",
-  "post",
-  "put",
-  "delete",
-  "options",
-  "patch",
-  "query"
-];
-var MESSAGE_MATCHER_IS_ALREADY_BUILT = "Can not add a route since the matcher is already built.";
-var UnsupportedPathError = class extends Error {
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/constants.js
-var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/mount.js
-var countTrailingSlashes = (path23) => {
-  let index = path23.length;
-  while (index > 0 && path23.charCodeAt(index - 1) === 47) index--;
-  return path23.length - index;
-};
-var getPathPrefixLength = (c, pathPrefix, routePath2) => {
-  if (!/[:*]/.test(pathPrefix)) return pathPrefix.length;
-  const path23 = c.req.path;
-  const matchResult = c.req[GET_MATCH_RESULT];
-  const paramNames = /* @__PURE__ */ new Set();
-  let length = 0;
-  for (const part of splitRoutingPath(pathPrefix)) {
-    if (part[0] === ":" && part.endsWith("}?")) throw new Error(`mount(): Optional regular expression parameters are not supported in "${routePath2}".`);
-    const pattern = getPattern(part);
-    if (pattern && pattern !== "*") {
-      const name = pattern[1];
-      if (paramNames.has(name)) throw new Error(`mount(): Duplicate path parameter "${name}" in "${routePath2}".`);
-      paramNames.add(name);
-    }
-    if (pattern && pattern !== "*" && pattern[2] !== true) {
-      const value = matchResult.length === 2 ? matchResult[1][matchResult[0][c.req.routeIndex][1][pattern[1]]] : matchResult[0][c.req.routeIndex][1][pattern[1]];
-      length += value.length + 1;
-    } else if (pattern || part.endsWith("*")) {
-      const end = path23.indexOf("/", length + 1);
-      length = end === -1 ? path23.length : end;
-    } else length += part.length + 1;
-  }
-  return length;
-};
-var createMountedRequest = (c, pathPrefix, routePath2) => {
-  if (/[^/]\*$/.test(routePath2)) throw new Error(`mount(): Wildcard must follow "/" in "${routePath2}".`);
-  const prefixLength = getPathPrefixLength(c, pathPrefix, routePath2);
-  const path23 = c.req.path.slice(prefixLength) || "/";
-  if (prefixLength > c.req.path.length || path23[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path23)) throw new HTTPException(400, { message: "Invalid mounted path" });
-  const rawUrl = c.req.raw.url;
-  if (/^[^/?#]*\/\/[^/?#\\]*[?#\\]/.test(rawUrl)) throw new HTTPException(400, { message: "Invalid mounted path" });
-  const rawPathEnd = rawUrl.search(/[?#]/);
-  const rawTrailingSlashes = countTrailingSlashes(rawPathEnd === -1 ? rawUrl : rawUrl.slice(0, rawPathEnd));
-  if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
-  const url2 = new URL(rawUrl);
-  url2.pathname = path23.replace(/[\\\t\n\r]/g, encodeURIComponent);
-  if (path23.includes("%")) {
-    let decoded;
-    try {
-      decoded = decodeURI(path23);
-    } catch {
-    }
-    if (decoded === void 0) {
-      if (tryDecode(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path23) throw new HTTPException(400, { message: "Invalid mounted path" });
-    }
-  }
-  return new Request(url2, c.req.raw);
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/hono-base.js
-var notFoundHandler = (c) => {
-  return c.text("404 Not Found", 404);
-};
-var errorHandler = (err, c) => {
-  if ("getResponse" in err) {
-    const res = err.getResponse();
-    return c.newResponse(res.body, res);
-  }
-  console.error(err);
-  return c.text("Internal Server Error", 500);
-};
-var Hono = class Hono2 {
-  get;
-  post;
-  put;
-  delete;
-  options;
-  patch;
-  query;
-  all;
-  on;
-  use;
-  router;
-  getPath;
-  _basePath = "/";
-  #path = "/";
-  routes = [];
-  constructor(options = {}) {
-    [...METHODS, "all"].forEach((method) => {
-      this[method] = (args1, ...args) => {
-        const methodName = method.toUpperCase();
-        if (typeof args1 === "string") this.#path = args1;
-        else this.#addRoute(methodName, this.#path, args1);
-        args.forEach((handler) => {
-          this.#addRoute(methodName, this.#path, handler);
-        });
-        return this;
-      };
-    });
-    this.on = (method, path23, ...handlers) => {
-      for (const p of [path23].flat()) {
-        this.#path = p;
-        for (const m of [method].flat()) {
-          const methodName = m.toUpperCase();
-          for (const handler of handlers) this.#addRoute(methodName, this.#path, handler);
-        }
-      }
-      return this;
-    };
-    this.use = (arg1, ...handlers) => {
-      if (typeof arg1 === "string") this.#path = arg1;
-      else {
-        this.#path = "*";
-        handlers.unshift(arg1);
-      }
-      handlers.forEach((handler) => {
-        this.#addRoute("ALL", this.#path, handler);
-      });
-      return this;
-    };
-    const { strict, ...optionsWithoutStrict } = options;
-    Object.assign(this, optionsWithoutStrict);
-    this.getPath = strict ?? true ? options.getPath ?? getPath : getPathNoStrict;
-  }
-  #clone() {
-    const clone2 = new Hono2({
-      router: this.router,
-      getPath: this.getPath
-    });
-    clone2.errorHandler = this.errorHandler;
-    clone2.#notFoundHandler = this.#notFoundHandler;
-    clone2.routes = this.routes;
-    return clone2;
-  }
-  #notFoundHandler = notFoundHandler;
-  errorHandler = errorHandler;
-  /**
-  * `.route()` allows grouping other Hono instance in routes.
-  *
-  * @see {@link https://hono.dev/docs/api/routing#grouping}
-  *
-  * @param {string} path - base Path
-  * @param {Hono} app - other Hono instance
-  * @returns {Hono} routed Hono instance
-  *
-  * @example
-  * ```ts
-  * const app = new Hono()
-  * const app2 = new Hono()
-  *
-  * app2.get("/user", (c) => c.text("user"))
-  * app.route("/api", app2) // GET /api/user
-  * ```
-  */
-  route(path23, app) {
-    const subApp = this.basePath(path23);
-    app.routes.map((r) => {
-      let handler;
-      if (app.errorHandler === errorHandler) handler = r.handler;
-      else {
-        handler = async (c, next) => (await compose([], app.errorHandler)(c, () => r.handler(c, next))).res;
-        handler[COMPOSED_HANDLER] = r.handler;
-      }
-      subApp.#addRoute(r.method, r.path, handler, r.basePath);
-    });
-    return this;
-  }
-  /**
-  * `.basePath()` allows base paths to be specified.
-  *
-  * @see {@link https://hono.dev/docs/api/routing#base-path}
-  *
-  * @param {string} path - base Path
-  * @returns {Hono} changed Hono instance
-  *
-  * @example
-  * ```ts
-  * const api = new Hono().basePath('/api')
-  * ```
-  */
-  basePath(path23) {
-    const subApp = this.#clone();
-    subApp._basePath = mergePath(this._basePath, path23);
-    return subApp;
-  }
-  /**
-  * `.onError()` handles an error and returns a customized Response.
-  *
-  * @see {@link https://hono.dev/docs/api/hono#error-handling}
-  *
-  * @param {ErrorHandler} handler - request Handler for error
-  * @returns {Hono} changed Hono instance
-  *
-  * @example
-  * ```ts
-  * app.onError((err, c) => {
-  *   console.error(`${err}`)
-  *   return c.text('Custom Error Message', 500)
-  * })
-  * ```
-  */
-  onError = (handler) => {
-    this.errorHandler = handler;
-    return this;
-  };
-  /**
-  * `.notFound()` allows you to customize a Not Found Response.
-  *
-  * @see {@link https://hono.dev/docs/api/hono#not-found}
-  *
-  * @param {NotFoundHandler} handler - request handler for not-found
-  * @returns {Hono} changed Hono instance
-  *
-  * @example
-  * ```ts
-  * app.notFound((c) => {
-  *   return c.text('Custom 404 Message', 404)
-  * })
-  * ```
-  */
-  notFound = (handler) => {
-    this.#notFoundHandler = handler;
-    return this;
-  };
-  /**
-  * `.mount()` allows you to mount applications built with other frameworks into your Hono application.
-  *
-  * @deprecated Use `mount()` from `hono/mount` instead. `.mount()` will be removed in v5.
-  *
-  * @see {@link https://hono.dev/docs/api/hono#mount}
-  *
-  * @param {string} path - base Path
-  * @param {Function} applicationHandler - other Request Handler
-  * @param {MountOptions} [options] - options of `.mount()`
-  * @returns {Hono} mounted Hono instance
-  * @throws {Error} If automatic request rewriting encounters duplicate path parameter names or an optional regular expression parameter.
-  * @throws {HTTPException} With status 400 if automatic request rewriting cannot safely preserve the routed path.
-  *
-  * @example
-  * ```ts
-  * import { Router as IttyRouter } from 'itty-router'
-  * import { Hono } from 'hono'
-  * // Create itty-router application
-  * const ittyRouter = IttyRouter()
-  * // GET /itty-router/hello
-  * ittyRouter.get('/hello', () => new Response('Hello from itty-router'))
-  *
-  * const app = new Hono()
-  * app.mount('/itty-router', ittyRouter.handle)
-  * ```
-  *
-  * @example
-  * ```ts
-  * const app = new Hono()
-  * // Send the request to another application without modification.
-  * app.mount('/app', anotherApp, {
-  *   replaceRequest: (req) => req,
-  * })
-  * ```
-  */
-  mount(path23, applicationHandler, options) {
-    let replaceRequest;
-    let optionHandler;
-    if (options) {
-      if (typeof options === "function") optionHandler = options;
-      else {
-        optionHandler = options.optionHandler;
-        if (options.replaceRequest === false) replaceRequest = (request2) => request2;
-        else replaceRequest = options.replaceRequest;
-      }
-    }
-    const getOptions = optionHandler ? (c) => {
-      const options2 = optionHandler(c);
-      return Array.isArray(options2) ? options2 : [options2];
-    } : (c) => {
-      let executionContext = void 0;
-      try {
-        executionContext = c.executionCtx;
-      } catch {
-      }
-      return [c.env, executionContext];
-    };
-    const defaultReplaceRequest = (c) => {
-      const mountedRoutePath = routePath(c);
-      return createMountedRequest(c, mountedRoutePath.replace(/\/?\*$/, ""), mountedRoutePath);
-    };
-    const handler = async (c, next) => {
-      const res = await applicationHandler(replaceRequest ? replaceRequest(c.req.raw) : defaultReplaceRequest(c), ...getOptions(c));
-      if (res) return res;
-      await next();
-    };
-    this.#addRoute("ALL", mergePath(path23, "*"), handler);
-    return this;
-  }
-  #addRoute(method, path23, handler, baseRoutePath) {
-    path23 = mergePath(this._basePath, path23);
-    const r = {
-      basePath: baseRoutePath !== void 0 ? mergePath(this._basePath, baseRoutePath) : this._basePath,
-      path: path23,
-      method,
-      handler
-    };
-    this.router.add(method, path23, [handler, r]);
-    this.routes.push(r);
-  }
-  #handleError(err, c) {
-    if (err instanceof Error) return this.errorHandler(err, c);
-    throw err;
-  }
-  #dispatch(request2, executionCtx, env, method) {
-    if (method === "HEAD") return (async () => new Response(null, await this.#dispatch(request2, executionCtx, env, "GET")))();
-    const path23 = this.getPath(request2, { env });
-    const matchResult = this.router.match(method, path23);
-    const c = new Context(request2, {
-      path: path23,
-      matchResult,
-      env,
-      executionCtx,
-      notFoundHandler: this.#notFoundHandler
-    });
-    if (matchResult[0].length === 1) {
-      let res;
-      try {
-        res = matchResult[0][0][0][0](c, async () => {
-          c.res = await this.#notFoundHandler(c);
-        });
-      } catch (err) {
-        return this.#handleError(err, c);
-      }
-      return res instanceof Promise ? res.then((resolved) => resolved || (c.finalized ? c.res : this.#notFoundHandler(c))).catch((err) => this.#handleError(err, c)) : res ?? this.#notFoundHandler(c);
-    }
-    const composed = compose(matchResult[0], this.errorHandler, this.#notFoundHandler);
-    return (async () => {
-      try {
-        const context = await composed(c);
-        if (!context.finalized) throw new Error("Context is not finalized. Did you forget to return a Response object or `await next()`?");
-        return context.res;
-      } catch (err) {
-        return this.#handleError(err, c);
-      }
-    })();
-  }
-  /**
-  * `.fetch()` will be entry point of your app.
-  *
-  * @see {@link https://hono.dev/docs/api/hono#fetch}
-  *
-  * @param {Request} request - request Object of request
-  * @param {Env} env - env Object
-  * @param {ExecutionContext} executionCtx - context of execution
-  * @returns {Response | Promise<Response>} response of request
-  *
-  */
-  fetch = (request2, ...rest) => {
-    return this.#dispatch(request2, rest[1], rest[0], request2.method);
-  };
-  /**
-  * `.request()` is a useful method for testing.
-  * You can pass a URL or pathname to send a GET request.
-  * app will return a Response object.
-  * ```ts
-  * test('GET /hello is ok', async () => {
-  *   const res = await app.request('/hello')
-  *   expect(res.status).toBe(200)
-  * })
-  * ```
-  * @see https://hono.dev/docs/api/hono#request
-  */
-  request = (input2, requestInit, Env, executionCtx) => {
-    if (input2 instanceof Request) return this.fetch(requestInit ? new Request(input2, requestInit) : input2, Env, executionCtx);
-    input2 = input2.toString();
-    return this.fetch(new Request(/^https?:\/\//.test(input2) ? input2 : `http://localhost${mergePath("/", input2)}`, requestInit), Env, executionCtx);
-  };
-  /**
-  * `.fire()` automatically adds a global fetch event listener.
-  * This can be useful for environments that adhere to the Service Worker API, such as non-ES module Cloudflare Workers.
-  * @deprecated
-  * Use `fire` from `hono/service-worker` instead.
-  * ```ts
-  * import { Hono } from 'hono'
-  * import { fire } from 'hono/service-worker'
-  *
-  * const app = new Hono()
-  * // ...
-  * fire(app)
-  * ```
-  * @see https://hono.dev/docs/api/hono#fire
-  * @see https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API
-  * @see https://developers.cloudflare.com/workers/reference/migrate-to-module-workers/
-  */
-  fire = () => {
-    addEventListener("fetch", (event) => {
-      event.respondWith(this.#dispatch(event.request, event, void 0, event.request.method));
-    });
-  };
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/utils.js
-var createNullObject = () => /* @__PURE__ */ Object.create(null);
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/matcher.js
-var emptyParam = [];
-function match(method, path23) {
-  const matchers = this.buildAllMatchers();
-  const match2 = ((method2, path24) => {
-    const matcher = matchers[method2] || matchers["ALL"];
-    const staticMatch = matcher[2][path24];
-    if (staticMatch) return staticMatch;
-    const match3 = path24.match(matcher[0]);
-    if (!match3) return [[], emptyParam];
-    const index = match3.indexOf("", 1);
-    return [matcher[1][index], match3];
-  });
-  this.match = match2;
-  return match2(method, path23);
-}
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/node.js
-var LABEL_REG_EXP_STR = "[^/]+";
-var ONLY_WILDCARD_REG_EXP_STR = "[^]*";
-var TAIL_WILDCARD_REG_EXP_STR = "(?:|/[^]*)";
-var PATH_ERROR = /* @__PURE__ */ Symbol();
-var regExpMetaChars = /* @__PURE__ */ new Set(".\\+*[^]$()");
-function compareKey(a, b) {
-  if (a.length === 1) return b.length === 1 ? a < b ? -1 : 1 : -1;
-  if (b.length === 1) return 1;
-  if (a === "[^]*" || a === "(?:|/[^]*)") return b === "[^]*" ? -1 : 1;
-  else if (b === "[^]*" || b === "(?:|/[^]*)") return -1;
-  if (a === "[^/]+") return 1;
-  else if (b === "[^/]+") return -1;
-  return a.length === b.length ? a < b ? -1 : 1 : b.length - a.length;
-}
-var Node = class Node2 {
-  #index;
-  #varIndex;
-  #children = createNullObject();
-  insert(tokens, index, paramMap, context, keys) {
-    let node2 = this;
-    for (let i = 0, len = tokens.length; i < len; i++) {
-      const token = tokens[i];
-      const pattern = token.length === 1 ? token === "*" ? i === len - 1 ? [
-        "",
-        "",
-        ONLY_WILDCARD_REG_EXP_STR
-      ] : [
-        "",
-        "",
-        LABEL_REG_EXP_STR
-      ] : null : token === "/*" ? [
-        "",
-        "",
-        TAIL_WILDCARD_REG_EXP_STR
-      ] : token.match(/^\:([^\{\}]+)(?:\{(.+)\})?$/);
-      let nextNode;
-      if (pattern) {
-        const name = pattern[1];
-        let regexpStr = pattern[2] || "[^/]+";
-        if (name && pattern[2]) {
-          if (new RegExp(regexpStr).test("")) throw PATH_ERROR;
-          regexpStr = regexpStr.replace(/^\((?!\?:)(?=[^)]+\)$)/, "(?:");
-          if (/\((?!\?:)/.test(regexpStr)) throw PATH_ERROR;
-          if (regexpStr.length === 1 && regExpMetaChars.has(regexpStr)) throw PATH_ERROR;
-        }
-        keys.push(regexpStr);
-        nextNode = node2.#children[regexpStr];
-        if (!nextNode) {
-          if (regexpStr !== "[^]*" && regexpStr !== "(?:|/[^]*)") {
-            for (const k in node2.#children) if ((regexpStr.length > 1 || k.length > 1) && k !== "[^]*" && k !== "(?:|/[^]*)") throw PATH_ERROR;
-          }
-          nextNode = node2.#children[regexpStr] = new Node2();
-        }
-        if (name !== "") {
-          nextNode.#varIndex ??= context.varIndex++;
-          paramMap.push([name, nextNode.#varIndex]);
-        }
-      } else {
-        keys.push(token);
-        nextNode = node2.#children[token];
-        if (!nextNode) {
-          for (const k in node2.#children) if (k.length > 1 && k !== "[^]*" && k !== "(?:|/[^]*)") throw PATH_ERROR;
-          nextNode = node2.#children[token] = new Node2();
-        }
-      }
-      node2 = nextNode;
-    }
-    if (node2.#index !== void 0) throw PATH_ERROR;
-    node2.#index = index;
-  }
-  buildRegExpStr() {
-    const strList = Object.keys(this.#children).sort(compareKey).map((k) => {
-      const c = this.#children[k];
-      const childStr = c.buildRegExpStr();
-      return childStr === "" ? "" : (typeof c.#varIndex === "number" ? `(${k})@${c.#varIndex}` : regExpMetaChars.has(k) ? `\\${k}` : k) + childStr;
-    }).filter(Boolean);
-    if (typeof this.#index === "number" && this.#index !== -1) strList.unshift(`#${this.#index}`);
-    if (strList.length === 0) return "";
-    if (strList.length === 1) return strList[0];
-    return "(?:" + strList.join("|") + ")";
-  }
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/trie.js
-var Trie = class {
-  #context = { varIndex: 0 };
-  #root = new Node();
-  #index = 0;
-  paths = createNullObject();
-  insert(path23, isStatic) {
-    const keys = [];
-    if (isStatic) {
-      this.#root.insert(path23.split(""), -1, [], this.#context, keys);
-      this.paths[path23] = [
-        -1,
-        [],
-        keys
-      ];
-      return;
-    }
-    const paramAssoc = [];
-    const groups = [];
-    let markedPath = path23;
-    for (let i = 0; ; ) {
-      let replaced = false;
-      markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
-        const mark = `@\\${i}`;
-        groups[i] = [mark, m];
-        i++;
-        replaced = true;
-        return mark;
-      });
-      if (!replaced) break;
-    }
-    const tokens = markedPath.match(/(?::[^\/]+)|(?:\/\*$)|./gs) || [];
-    for (let i = groups.length - 1; i >= 0; i--) {
-      const [mark] = groups[i];
-      for (let j = tokens.length - 1; j >= 0; j--) if (tokens[j].indexOf(mark) !== -1) {
-        tokens[j] = tokens[j].replace(mark, groups[i][1]);
-        break;
-      }
-    }
-    this.#root.insert(tokens, this.#index, paramAssoc, this.#context, keys);
-    this.paths[path23] = [
-      this.#index++,
-      paramAssoc,
-      keys
-    ];
-  }
-  buildRegExp() {
-    let regexp = this.#root.buildRegExpStr();
-    if (regexp === "") return [
-      /^$/,
-      [],
-      []
-    ];
-    let captureIndex = 0;
-    const indexReplacementMap = [];
-    const paramReplacementMap = [];
-    regexp = regexp.replace(/#(\d+)|@(\d+)|\.\*\$/g, (_, handlerIndex, paramIndex) => {
-      if (handlerIndex !== void 0) {
-        indexReplacementMap[++captureIndex] = Number(handlerIndex);
-        return "$()";
-      }
-      if (paramIndex !== void 0) {
-        paramReplacementMap[Number(paramIndex)] = ++captureIndex;
-        return "";
-      }
-      return "";
-    });
-    return [
-      new RegExp(`^${regexp}`),
-      indexReplacementMap,
-      paramReplacementMap
-    ];
-  }
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/router.js
-function endsWithWildcard(keys) {
-  const tail2 = keys[keys.length - 1];
-  return tail2 === "[^]*" || tail2 === "(?:|/[^]*)";
-}
-function covers(wildcard, target) {
-  const last = wildcard.length - 1;
-  for (let i = 0; i < last; i++) if (wildcard[i] !== target[i]) return false;
-  return wildcard[last] === "[^]*" || target.length === last || target[last] === "/";
-}
-var RegExpRouter = class {
-  name = "RegExpRouter";
-  #handlers;
-  #tries;
-  constructor() {
-    this.#handlers = { ["ALL"]: [] };
-    this.#tries = { ["ALL"]: new Trie() };
-  }
-  #insertPath(method, path23) {
-    try {
-      this.#tries[method].insert(path23, !/\*|\/:/.test(path23));
-    } catch (e) {
-      throw e === PATH_ERROR ? new UnsupportedPathError(path23) : e;
-    }
-  }
-  add(method, path23, handler) {
-    const handlers = this.#handlers;
-    if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
-    const tries = this.#tries;
-    if (!handlers[method]) {
-      tries[method] = new Trie();
-      handlers[method] = [...handlers["ALL"]];
-      for (const p in tries["ALL"].paths) this.#insertPath(method, p);
-    }
-    if (path23 === "/*") path23 = "*";
-    const methods = method === "ALL" ? Object.keys(handlers) : [method];
-    const paths = checkOptionalParameter(path23) || [path23];
-    for (const path24 of paths) for (const m of methods) {
-      if (!tries[m].paths[path24]) this.#insertPath(m, path24);
-      handlers[m].push([handler, path24]);
-    }
-  }
-  match = match;
-  buildAllMatchers() {
-    const matchers = createNullObject();
-    for (const method of Object.keys(this.#handlers)) matchers[method] = this.#buildMatcher(method);
-    this.#handlers = this.#tries = void 0;
-    return matchers;
-  }
-  #buildMatcher(method) {
-    const handlers = this.#handlers[method];
-    const trie = this.#tries[method];
-    const staticMap = createNullObject();
-    const handlerData = [];
-    const [regexp, indexReplacementMap, paramReplacementMap] = trie.buildRegExp();
-    const own2 = createNullObject();
-    const entries = handlers.map(([h, p], i) => {
-      (own2[p] ??= []).push(i);
-      return [h, trie.paths[p][1].reduceRight((map2, [key, varIndex]) => {
-        map2[key] = paramReplacementMap[varIndex];
-        return map2;
-      }, createNullObject())];
-    });
-    const wildcards = Object.keys(own2).filter((p) => endsWithWildcard(trie.paths[p][2]));
-    for (const path23 in trie.paths) {
-      const [index, , keys] = trie.paths[path23];
-      const indexes2 = [...own2[path23]];
-      for (const p of wildcards) if (p !== path23 && covers(trie.paths[p][2], keys)) indexes2.push(...own2[p]);
-      const data = indexes2.sort((a, b) => a - b).map((i) => entries[i]);
-      if (index === -1) {
-        const last = Math.max(-1, ...data.flatMap(([, map2]) => Object.values(map2)));
-        staticMap[path23] = [data, last === -1 ? emptyParam : path23.match(regexp).slice(0, last + 1)];
-      } else handlerData[index] = data;
-    }
-    return [
-      regexp,
-      indexReplacementMap.map((i) => handlerData[i]),
-      staticMap
-    ];
-  }
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/smart-router/router.js
-var SmartRouter = class {
-  name = "SmartRouter";
-  #routers = [];
-  #routes = [];
-  constructor(init2) {
-    this.#routers = init2.routers;
-  }
-  add(method, path23, handler) {
-    if (!this.#routes) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
-    this.#routes.push([
-      method,
-      path23,
-      handler
-    ]);
-  }
-  match(method, path23) {
-    if (!this.#routes) throw new Error("Fatal error");
-    const routers = this.#routers;
-    const routes = this.#routes;
-    const len = routers.length;
-    let i = 0;
-    let res;
-    for (; i < len; i++) {
-      const router = routers[i];
-      try {
-        for (let i2 = 0, len2 = routes.length; i2 < len2; i2++) router.add(...routes[i2]);
-        res = router.match(method, path23);
-      } catch (e) {
-        if (e instanceof UnsupportedPathError) continue;
-        throw e;
-      }
-      this.match = router.match.bind(router);
-      this.#routers = [router];
-      this.#routes = void 0;
-      break;
-    }
-    if (i === len) throw new Error("Fatal error");
-    this.name = `SmartRouter + ${this.activeRouter.name}`;
-    return res;
-  }
-  get activeRouter() {
-    if (this.#routes || this.#routers.length !== 1) throw new Error("No active router has been determined yet.");
-    return this.#routers[0];
-  }
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/trie-router/node.js
-var emptyParams = createNullObject();
-var order = 0;
-var Node3 = class Node4 {
-  #methods = [];
-  #children = createNullObject();
-  #patterns = [];
-  #pattern;
-  #params = emptyParams;
-  insert(method, path23, handler) {
-    let curNode = this;
-    const parts = splitRoutingPath(path23);
-    const possibleKeys = /* @__PURE__ */ new Set();
-    let i = 0;
-    for (const p of parts) {
-      const nextP = parts[++i];
-      const pattern = getPattern(p, nextP) || (nextP === void 0 && p && p.indexOf("*") === p.length - 1 ? p : null);
-      const isParam = Array.isArray(pattern);
-      const key = isParam ? pattern[0] : pattern || p;
-      const child = curNode.#children[key] ||= new Node4();
-      if (pattern && !child.#pattern) {
-        child.#pattern = pattern;
-        curNode.#patterns.push(child);
-      }
-      curNode = child;
-      if (isParam) possibleKeys.add(pattern[1]);
-    }
-    const methodMap = createNullObject();
-    methodMap[method] = {
-      handler,
-      possibleKeys: [...possibleKeys],
-      score: ++order
-    };
-    curNode.#methods.push(methodMap);
-  }
-  #pushHandlerSets(handlerSets, node2, method, nodeParams, params) {
-    for (let i = 0, len = node2.#methods.length; i < len; i++) {
-      const m = node2.#methods[i];
-      const handlerSet = m[method] || m["ALL"];
-      if (handlerSet) {
-        handlerSet.params = createNullObject();
-        handlerSets.push(handlerSet);
-        for (let i2 = 0, len2 = handlerSet.possibleKeys.length; i2 < len2; i2++) {
-          const key = handlerSet.possibleKeys[i2];
-          handlerSet.params[key] = params?.[key] && !i2 ? params[key] : nodeParams[key] ?? params?.[key];
-        }
-      }
-    }
-  }
-  search(method, path23) {
-    const handlerSets = [];
-    this.#params = emptyParams;
-    let curNodes = [this];
-    const parts = splitPath(path23);
-    const curNodesQueue = [];
-    const len = parts.length;
-    let partOffsets = null;
-    for (let i = 0; i < len; i++) {
-      const part = parts[i];
-      const isLast = i === len - 1;
-      const tempNodes = [];
-      for (let j = 0, len2 = curNodes.length; j < len2; j++) {
-        const node2 = curNodes[j];
-        const nextNode = node2.#children[part];
-        if (nextNode) {
-          nextNode.#params = node2.#params;
-          if (isLast) {
-            if (nextNode.#children["*"]) this.#pushHandlerSets(handlerSets, nextNode.#children["*"], method, node2.#params);
-            this.#pushHandlerSets(handlerSets, nextNode, method, node2.#params);
-          } else tempNodes.push(nextNode);
-        }
-        for (const child of node2.#patterns) {
-          const pattern = child.#pattern;
-          const params = node2.#params === emptyParams ? {} : { ...node2.#params };
-          if (typeof pattern === "string") {
-            if (pattern === "*" || part.startsWith(pattern.slice(0, -1))) {
-              this.#pushHandlerSets(handlerSets, child, method, node2.#params);
-              if (pattern === "*") {
-                child.#params = params;
-                tempNodes.push(child);
-              }
-            }
-            continue;
-          }
-          const [, name, matcher] = pattern;
-          if (!part && matcher === true) continue;
-          if (matcher !== true) {
-            if (!partOffsets) {
-              partOffsets = [];
-              let offset = path23[0] === "/" ? 1 : 0;
-              for (let p = 0; p < len; p++) {
-                partOffsets[p] = offset;
-                offset += parts[p].length + 1;
-              }
-            }
-            const restPathString = path23.slice(partOffsets[i]);
-            const m = matcher.exec(restPathString);
-            if (m) {
-              if (!Object.hasOwn(params, name)) params[name] = m[0];
-              this.#pushHandlerSets(handlerSets, child, method, node2.#params, params);
-              if (m[0].length === restPathString.length && child.#children["*"]) this.#pushHandlerSets(handlerSets, child.#children["*"], method, node2.#params, params);
-              for (const _ in child.#children) {
-                child.#params = params;
-                const componentCount = m[0].match(/\//g)?.length ?? 0;
-                (curNodesQueue[componentCount] ||= []).push(child);
-                break;
-              }
-              continue;
-            }
-          }
-          if (matcher === true || matcher.test(part)) {
-            if (!Object.hasOwn(params, name)) params[name] = part;
-            if (isLast) {
-              this.#pushHandlerSets(handlerSets, child, method, params, node2.#params);
-              if (child.#children["*"]) this.#pushHandlerSets(handlerSets, child.#children["*"], method, params, node2.#params);
-            } else {
-              child.#params = params;
-              tempNodes.push(child);
-            }
-          }
-        }
-      }
-      const shifted = curNodesQueue.shift();
-      curNodes = shifted ? tempNodes.concat(shifted) : tempNodes;
-    }
-    if (handlerSets[1]) handlerSets.sort((a, b) => {
-      return a.score - b.score;
-    });
-    return [handlerSets.map(({ handler, params }) => [handler, params])];
-  }
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/trie-router/router.js
-var TrieRouter = class {
-  name = "TrieRouter";
-  #node = new Node3();
-  add(method, path23, handler) {
-    for (const result of checkOptionalParameter(path23) || [path23]) this.#node.insert(method, result, handler);
-  }
-  match(method, path23) {
-    return this.#node.search(method, path23);
-  }
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/hono.js
-var Hono3 = class extends Hono {
-  /**
-  * Creates an instance of the Hono class.
-  *
-  * @param options - Optional configuration options for the Hono instance.
-  */
-  constructor(options = {}) {
-    super(options);
-    this.router = options.router ?? new SmartRouter({ routers: [new RegExpRouter(), new TrieRouter()] });
-  }
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/cookie.js
-var validCookieNameRegEx = /^[\w!#$%&'*.^`|~+-]+$/;
-var relaxedCookieNameRegEx = /^[!#-:<>-[\]-~]+$/;
-var validCookieValueRegEx = /^[ !#-:<-[\]-~]*$/;
-var trimCookieWhitespace = (value) => {
-  let start = 0;
-  let end = value.length;
-  while (start < end) {
-    const charCode = value.charCodeAt(start);
-    if (charCode !== 32 && charCode !== 9) break;
-    start++;
-  }
-  while (end > start) {
-    const charCode = value.charCodeAt(end - 1);
-    if (charCode !== 32 && charCode !== 9) break;
-    end--;
-  }
-  return start === 0 && end === value.length ? value : value.slice(start, end);
-};
-var parse = (cookie, name) => {
-  if (name && cookie.indexOf(name) === -1) return {};
-  const pairs = cookie.split(";");
-  const parsedCookie = /* @__PURE__ */ Object.create(null);
-  for (const pairStr of pairs) {
-    const valueStartPos = pairStr.indexOf("=");
-    if (valueStartPos === -1) continue;
-    const cookieName = trimCookieWhitespace(pairStr.substring(0, valueStartPos));
-    if (name && name !== cookieName || !relaxedCookieNameRegEx.test(cookieName) || cookieName in parsedCookie) continue;
-    let cookieValue = trimCookieWhitespace(pairStr.substring(valueStartPos + 1));
-    if (cookieValue.length >= 2 && cookieValue.startsWith('"') && cookieValue.endsWith('"')) cookieValue = cookieValue.slice(1, -1);
-    if (validCookieValueRegEx.test(cookieValue)) {
-      parsedCookie[cookieName] = tryDecodeURIComponent(cookieValue);
-      if (name) break;
-    }
-  }
-  return parsedCookie;
-};
-var _serialize = (name, value, opt = {}) => {
-  if (!validCookieNameRegEx.test(name)) throw new Error("Invalid cookie name");
-  let cookie = `${name}=${value}`;
-  if (/^__secure-/i.test(name) && !opt.secure) throw new Error("__Secure- Cookie must have Secure attributes");
-  if (/^__host-/i.test(name)) {
-    if (!opt.secure) throw new Error("__Host- Cookie must have Secure attributes");
-    if (opt.path !== "/") throw new Error('__Host- Cookie must have Path attributes with "/"');
-    if (opt.domain) throw new Error("__Host- Cookie must not have Domain attributes");
-  }
-  for (const key of [
-    "domain",
-    "path",
-    "sameSite",
-    "priority"
-  ]) if (opt[key] && /[;\r\n]/.test(opt[key])) throw new Error(`${key} must not contain ";", "\\r", or "\\n"`);
-  if (opt && typeof opt.maxAge === "number" && opt.maxAge >= 0) {
-    if (opt.maxAge > 3456e4) throw new Error("Cookies Max-Age SHOULD NOT be greater than 400 days (34560000 seconds) in duration.");
-    cookie += `; Max-Age=${opt.maxAge | 0}`;
-  }
-  if (opt.domain && opt.prefix !== "host") cookie += `; Domain=${opt.domain}`;
-  if (opt.path) cookie += `; Path=${opt.path}`;
-  if (opt.expires) {
-    if (opt.expires.getTime() - Date.now() > 3456e7) throw new Error("Cookies Expires SHOULD NOT be greater than 400 days (34560000 seconds) in the future.");
-    cookie += `; Expires=${opt.expires.toUTCString()}`;
-  }
-  if (opt.httpOnly) cookie += "; HttpOnly";
-  if (opt.secure) cookie += "; Secure";
-  if (opt.sameSite) cookie += `; SameSite=${opt.sameSite.charAt(0).toUpperCase() + opt.sameSite.slice(1)}`;
-  if (opt.priority) cookie += `; Priority=${opt.priority.charAt(0).toUpperCase() + opt.priority.slice(1)}`;
-  if (opt.partitioned) {
-    if (!opt.secure) throw new Error("Partitioned Cookie must have Secure attributes");
-    cookie += "; Partitioned";
-  }
-  return cookie;
-};
-var serialize = (name, value, opt) => {
-  value = encodeURIComponent(value);
-  return _serialize(name, value, opt);
-};
-
-// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/helper/cookie/index.js
-var getCookie = (c, key, prefix) => {
-  const cookie = c.req.raw.headers.get("Cookie");
-  if (typeof key === "string") {
-    if (!cookie) return;
-    let finalKey = key;
-    if (prefix === "secure") finalKey = "__Secure-" + key;
-    else if (prefix === "host") finalKey = "__Host-" + key;
-    return parse(cookie, finalKey)[finalKey];
-  }
-  if (!cookie) return {};
-  return parse(cookie);
-};
-var generateCookie = (name, value, opt) => {
-  let cookie;
-  if (opt?.prefix === "secure") cookie = serialize("__Secure-" + name, value, {
-    path: "/",
-    ...opt,
-    secure: true
-  });
-  else if (opt?.prefix === "host") cookie = serialize("__Host-" + name, value, {
-    ...opt,
-    path: "/",
-    secure: true,
-    domain: void 0
-  });
-  else cookie = serialize(name, value, {
-    path: "/",
-    ...opt
-  });
-  return cookie;
-};
-var setCookie = (c, name, value, opt) => {
-  const cookie = generateCookie(name, value, opt);
-  c.header("Set-Cookie", cookie, { append: true });
-};
-
-// src/shared/json.ts
-var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-var isString = (v) => typeof v === "string";
-var isInteger = (v) => typeof v === "number" && Number.isInteger(v);
-var isFiniteNumber = (v) => typeof v === "number" && Number.isFinite(v);
-var asList = (v) => Array.isArray(v) ? v : null;
-function isFilled(v) {
-  if (v === null || v === void 0) return false;
-  if (typeof v === "string") return v.trim() !== "";
-  if (Array.isArray(v)) return v.length > 0;
-  if (isObject(v)) return Object.keys(v).length > 0;
-  return true;
-}
-function pick(v, allowed) {
-  return allowed.find((a) => a === v);
-}
-
-// src/shared/result.ts
-var ok = (value) => ({ ok: true, value });
-var fail = (...errors) => ({ ok: false, errors });
-var DefectError = class extends Error {
-  name = "DefectError";
-};
-function assertNever(x, what = "\u5230\u9054\u3057\u306A\u3044\u306F\u305A\u306E\u5024") {
-  throw new DefectError(`${what}: ${JSON.stringify(x)}`);
-}
-function invariant(cond, message) {
-  if (!cond) throw new DefectError(message);
-}
-
-// src/shared/survey/issues.ts
-var IssueCollector = class {
-  errors = [];
-  warnings = [];
-  outer;
-  constructor(outer) {
-    this.outer = outer;
-  }
-  error(path23, message) {
-    this.errors.push({ path: path23, message });
-  }
-  warn(path23, message) {
-    if (this.outer) this.outer.warn(path23, message);
-    else this.warnings.push({ path: path23, message });
-  }
-  get failed() {
-    return this.errors.length > 0;
-  }
-  /** 問題がなければ、値を作って返す。あれば、集めた問題をすべて返す */
-  finish(build2) {
-    return this.errors.length > 0 ? fail(...this.errors) : ok(build2());
-  }
-};
-var formatIssue = (i) => i.path ? `${i.path}: ${i.message}` : i.message;
-
-// src/shared/survey/kinds/kind.ts
-var NO_EXTRAS = {};
-
-// src/shared/ids.ts
-var SURVEY_ID_MAX = 48;
-var SURVEY_ID = new RegExp(`^[a-z0-9][a-z0-9-]{0,${SURVEY_ID_MAX - 1}}$`);
-var QUESTION_ID = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
-var OPTION_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
-var parseSurveyId = (s) => typeof s === "string" && SURVEY_ID.test(s) ? ok(s) : fail("\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u3067\u300148 \u5B57\u4EE5\u5185\uFF08\u4F8B: customer-interview\uFF09");
-var parseQuestionId = (s) => typeof s === "string" && QUESTION_ID.test(s) ? ok(s) : fail("\u82F1\u5B57\u3067\u59CB\u307E\u308B\u82F1\u6570\u5B57\u30FB_ - \u306E 40 \u5B57\u4EE5\u5185");
-var parseOptionId = (s) => typeof s === "string" && OPTION_ID.test(s) ? ok(s) : fail("\u82F1\u6570\u5B57\u30FB_ - . \u3067 40 \u5B57\u4EE5\u5185");
-var asSectionId = (s) => s;
-var asSurveyHash = (s) => s;
-var toPercent = (n) => Math.round(Math.min(100, Math.max(0, Number.isFinite(n) ? n : 0)) * 10) / 10;
-
-// src/shared/survey/kinds/options.ts
-var strings = (v) => asList(v)?.filter(isString);
-function parseOptions(list2, at, field, bounds, e, extra = () => ({})) {
-  const out = [];
-  const items2 = asList(list2);
-  if (!items2) {
-    e.error(`${at}.${field}`, "\u914D\u5217\u304C\u5FC5\u8981\u3067\u3059");
-    return out;
-  }
-  if (items2.length < bounds[0] || items2.length > bounds[1]) {
-    e.error(`${at}.${field}`, `${bounds[0]}\u301C${bounds[1]} \u500B\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u3044\u307E ${items2.length} \u500B\uFF09`);
-  }
-  const seen = /* @__PURE__ */ new Set();
-  items2.forEach((item, i) => {
-    const p = `${at}.${field}[${i}]`;
-    const o = isString(item) ? { label: item } : item;
-    if (!isObject(o) || !isString(o.label) || !o.label.trim()) {
-      e.error(p, "label\uFF08\u8868\u793A\u3059\u308B\u6587\u5B57\uFF09\u304C\u5FC5\u8981\u3067\u3059");
-      return;
-    }
-    const extras = extra(o, p);
-    const rawId = o.id === void 0 || o.id === null ? `o${i + 1}` : String(o.id);
-    const id = parseOptionId(rawId);
-    if (!id.ok) {
-      e.error(`${p}.id`, `"${rawId}" \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF08\u82F1\u6570\u5B57\u30FB_ - . \u3067 40 \u5B57\u4EE5\u5185\uFF09`);
-      return;
-    }
-    if (seen.has(rawId)) {
-      e.error(`${p}.id`, `"${rawId}" \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059`);
-      return;
-    }
-    seen.add(rawId);
-    const option = {
-      id: id.value,
-      label: o.label,
-      description: isString(o.description) ? o.description : void 0,
-      image: isString(o.image) ? o.image : void 0,
-      other: o.other === true ? true : void 0,
-      exclusive: o.exclusive === true ? true : void 0,
-      pros: strings(o.pros),
-      cons: strings(o.cons),
-      aside: isString(o.aside) ? o.aside : void 0,
-      ...extras
-    };
-    out.push(option);
-  });
-  return out;
-}
-function parseRecommendation(raw2, options, at, e) {
-  const why = isString(raw2.why) ? raw2.why : void 0;
-  const reversible = typeof raw2.reversible === "boolean" ? raw2.reversible : void 0;
-  if (raw2.recommended === void 0 || raw2.recommended === null) return { why, reversible };
-  const wanted = asList(raw2.recommended) ?? [raw2.recommended];
-  const recommended = [];
-  for (const r of wanted) {
-    const found = options.find((o) => o.id === r);
-    if (found) recommended.push(found.id);
-    else e.error(`${at}.recommended`, `"${String(r)}" \u306F\u9078\u629E\u80A2\u306B\u3042\u308A\u307E\u305B\u3093`);
-  }
-  return { recommended, why, reversible };
-}
-var optionIds = (options) => new Set(options.map((o) => o.id));
-var otherText = (a) => isString(a?.other) ? a.other.trim() : "";
-function parseAllowOther(raw2, options, at, e) {
-  if (raw2.allowOther !== true) return;
-  const id = parseOptionId("other");
-  if (options.some((o) => o.id === "other")) {
-    e.error(`${at}.options`, 'allowOther \u3092\u4F7F\u3046\u3068\u304D\u306F\u3001id "other" \u306E\u9078\u629E\u80A2\u3092\u4F5C\u3089\u306A\u3044\u3067\u304F\u3060\u3055\u3044');
-  } else if (id.ok) {
-    options.push({
-      id: id.value,
-      label: isString(raw2.otherLabel) && raw2.otherLabel ? raw2.otherLabel : "\u305D\u306E\u4ED6",
-      other: true
-    });
-  }
-}
-
-// src/shared/survey/kinds/timing.ts
-var readingSeconds = (q) => Math.min(60, Math.ceil(q.description.length / 20));
-
-// src/shared/survey/kinds/allocate.ts
-var shares = (q, v) => {
-  const out = {};
-  if (!isObject(v)) return out;
-  for (const o of q.options) {
-    const n = v[o.id];
-    if (typeof n === "number" && n > 0) out[o.id] = n;
-  }
-  return out;
-};
-var totalOf = (v) => Object.values(v).reduce((sum, n) => sum + n, 0);
-var allocateKind = {
-  answerable: true,
-  recommendable: false,
-  commentByDefault: true,
-  parse(raw2, common, at, warnings) {
-    const e = new IssueCollector(warnings);
-    const options = parseOptions(raw2.options, at, "options", [2, 12], e);
-    const total = raw2.total === void 0 || raw2.total === null ? 100 : raw2.total;
-    const step = raw2.step === void 0 || raw2.step === null ? 5 : raw2.step;
-    if (!isInteger(total) || total < 1) e.error(`${at}.total`, "1 \u4EE5\u4E0A\u306E\u6574\u6570");
-    if (!isInteger(step) || step < 1 || isInteger(total) && step > total)
-      e.error(`${at}.step`, "1 \u4EE5\u4E0A\u3001total \u4EE5\u4E0B\u306E\u6574\u6570");
-    else if (isInteger(total) && total % step !== 0)
-      e.error(`${at}.step`, `total\uFF08${total}\uFF09\u3092\u5272\u308A\u5207\u308C\u308B\u5024\u306B\u3057\u3066\u304F\u3060\u3055\u3044`);
-    return e.finish(() => ({
-      ...common,
-      type: "allocate",
-      options,
-      total: isInteger(total) ? total : 100,
-      step: isInteger(step) ? step : 5,
-      unit: isString(raw2.unit) ? raw2.unit : "%"
-    }));
-  },
-  stateOf(q, a) {
-    const sum = totalOf(shares(q, a?.value));
-    if (sum === 0) return "empty";
-    return sum === q.total ? "complete" : "partial";
-  },
-  reasonOf(q, a) {
-    return `\u5408\u8A08\u3092 ${q.total}${q.unit}\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u3044\u307E ${totalOf(shares(q, a?.value))}${q.unit}\uFF09`;
-  },
-  textOf(q, a) {
-    const v = shares(q, a?.value);
-    return q.options.filter((o) => o.id in v).map((o) => `${o.label}\uFF1A${v[o.id]}${q.unit}`).join("\n");
-  },
-  clean: (q, a) => shares(q, a.value),
-  fits: (_q, value) => isObject(value),
-  extras: () => NO_EXTRAS,
-  markdown(q, e) {
-    if (e.status !== "answered" && e.status !== "partial") return null;
-    const v = isObject(e.value) ? e.value : {};
-    return q.options.map((o) => `- ${o.label}\uFF1A${v[o.id] || 0}${q.unit}`);
-  },
-  seconds: (q) => 60 + readingSeconds(q)
-};
-
-// src/shared/answers/lines.ts
-var mdCell = (s) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
-var quote = (s) => s.split("\n").map((x) => `> ${x}`);
-var boldLines = (e) => (e.text ?? "").split("\n").map((x) => `**${x}**`);
-var labelOf = (list2, id) => list2.find((o) => o.id === id)?.label ?? id;
-var checkLine = (on, label) => `- [${on ? "x" : " "}] ${on ? `**${label}**` : label}`;
-
-// src/shared/survey/preview.ts
-var BLOCK_TYPES = ["image", "html", "mermaid", "code", "markdown"];
-var BLOCK_LABEL = {
-  image: "\u753B\u50CF",
-  html: "\u30E2\u30C3\u30AF\u30A2\u30C3\u30D7",
-  mermaid: "\u56F3",
-  code: "\u30B3\u30FC\u30C9",
-  markdown: "\u8AAC\u660E"
-};
-var MAX_BLOCKS = 8;
-var requiredField = (type) => type === "image" ? "src" : type === "code" ? "code" : "content";
-function parsePreview(value, at, e) {
-  const raw2 = isString(value) ? [{ type: "markdown", content: value }] : asList(value);
-  if (!raw2?.length) {
-    e.error(at, "preview\uFF08\u30D7\u30EC\u30D3\u30E5\u30FC\u306E\u914D\u5217\u3002image / html / mermaid / code / markdown\uFF09\u304C\u5FC5\u8981\u3067\u3059");
-    return [];
-  }
-  if (raw2.length > MAX_BLOCKS) e.error(at, `\u30D7\u30EC\u30D3\u30E5\u30FC\u306F ${MAX_BLOCKS} \u500B\u307E\u3067\u3067\u3059`);
-  const out = [];
-  raw2.forEach((b, i) => {
-    const bp = `${at}[${i}]`;
-    const type = isObject(b) ? pick(b.type, BLOCK_TYPES) : void 0;
-    if (!isObject(b) || !type) {
-      const given = isObject(b) && b.type ? `"${String(b.type)}" \u306F\u4F7F\u3048\u307E\u305B\u3093\u3002` : "";
-      e.error(`${bp}.type`, `${given}${BLOCK_TYPES.join(" / ")} \u306E\u3069\u308C\u304B`);
-      return;
-    }
-    const field = requiredField(type);
-    const body = b[field];
-    if (!isString(body) || !body.trim()) {
-      e.error(`${bp}.${field}`, "\u5FC5\u8981\u3067\u3059");
-      return;
-    }
-    switch (type) {
-      case "image":
-        out.push({
-          type,
-          src: body,
-          alt: isString(b.alt) ? b.alt : void 0,
-          caption: isString(b.caption) ? b.caption : void 0
-        });
-        return;
-      case "html":
-        out.push({ type, content: body, height: typeof b.height === "number" ? b.height : void 0 });
-        return;
-      case "mermaid":
-        out.push({ type, content: body });
-        return;
-      case "code":
-        out.push({ type, code: body, lang: isString(b.lang) ? b.lang : void 0 });
-        return;
-      case "markdown":
-        out.push({ type, content: body });
-        return;
-      default:
-        assertNever(type);
-    }
-  });
-  return out;
-}
-function pinWhere(q, pin) {
-  const o = q.options.find((x) => x.id === pin.opt);
-  if (!o) return String(pin.opt);
-  const blocks = o.preview ?? [];
-  const b = blocks[pin.block];
-  if (!b) return o.label;
-  const n = blocks.slice(0, pin.block + 1).filter((x) => x.type === b.type).length;
-  const same = blocks.filter((x) => x.type === b.type).length;
-  return `${o.label}\u30FB${BLOCK_LABEL[b.type]}${same > 1 ? ` ${n}` : ""}`;
-}
-
-// src/shared/survey/kinds/compare.ts
-var COMPARE_OPTIONS = [2, 8];
-var COMPARE_MAX_OPTIONS = COMPARE_OPTIONS[1];
-var PINS_MAX = 50;
-var COLUMNS = [1, 2, 3, 4];
-var chosenOf = (q, v) => {
-  const ids = optionIds(q.options);
-  return (asList(v) ?? [v]).filter(isString).filter((x) => ids.has(x));
-};
-function fitOpinions(q, notes, pins) {
-  const kept = {};
-  for (const o of q.options) {
-    const text = notes !== void 0 && Object.hasOwn(notes, o.id) ? notes[o.id]?.trim() : void 0;
-    if (text) kept[o.id] = text;
-  }
-  const options = new Map(q.options.map((o) => [o.id, o]));
-  const fitted = [];
-  for (const p of pins ?? []) {
-    if (fitted.length >= PINS_MAX) break;
-    const option = options.get(p.opt);
-    const text = p.text.trim();
-    if (option === void 0 || !text || p.block < 0 || p.block >= (option.preview?.length ?? 0)) continue;
-    fitted.push({ opt: option.id, block: p.block, x: toPercent(p.x), y: toPercent(p.y), text });
-  }
-  return {
-    ...Object.keys(kept).length > 0 ? { notes: kept } : {},
-    ...fitted.length > 0 ? { pins: fitted } : {}
-  };
-}
-var extrasOf = (q, a) => {
-  if (!a) return {};
-  const { notes, pins } = fitOpinions(q, a.notes, a.pins);
-  return { notes, pins: pins?.map((p) => ({ ...p, where: pinWhere(q, p) })) };
-};
-var compareKind = {
-  answerable: true,
-  recommendable: true,
-  commentByDefault: false,
-  parse(raw2, common, at, warnings) {
-    const e = new IssueCollector(warnings);
-    const options = parseOptions(raw2.options, at, "options", COMPARE_OPTIONS, e, (o, p) => ({
-      preview: parsePreview(o.preview, `${p}.preview`, e)
-    }));
-    const pickMode = pick(raw2.pick, ["one", "multi"]);
-    if (raw2.pick !== void 0 && raw2.pick !== null && !pickMode) e.error(`${at}.pick`, "one / multi");
-    const columns = pick(raw2.columns, COLUMNS);
-    if (raw2.columns !== void 0 && raw2.columns !== null && columns === void 0)
-      e.error(`${at}.columns`, "1\u301C4 \u306E\u6574\u6570");
-    const recommendation = parseRecommendation(raw2, options, at, e);
-    return e.finish(() => ({
-      ...common,
-      type: "compare",
-      options,
-      pick: pickMode ?? "one",
-      columns: columns ?? null,
-      allowMore: raw2.allowMore !== false,
-      ...recommendation
-    }));
-  },
-  stateOf(q, a) {
-    const v = a?.value;
-    if (q.pick === "multi") return Array.isArray(v) && chosenOf(q, v).length ? "complete" : "empty";
-    return isString(v) && optionIds(q.options).has(v) ? "complete" : "empty";
-  },
-  reasonOf: () => "\u5165\u529B\u304C\u9014\u4E2D\u3067\u3059",
-  textOf: (q, a) => chosenOf(q, a?.value).map((x) => labelOf(q.options, x)).join("\u3001"),
-  clean: (q, a) => q.pick === "multi" ? chosenOf(q, a.value) : a.value ?? "",
-  fits: (q, value) => q.pick === "multi" ? Array.isArray(value) && value.every((x) => optionIds(q.options).has(x)) : isString(value) && optionIds(q.options).has(value),
-  extras: extrasOf,
-  markdown(q, e) {
-    const isAnswered = e.status === "answered" || e.status === "partial";
-    if (!isAnswered && !e.notes && !e.pins) return null;
-    const chosen = new Set(
-      Array.isArray(e.value) ? e.value : e.value === void 0 || e.value === null ? [] : [e.value]
-    );
-    const lines = [];
-    for (const o of q.options) {
-      lines.push(checkLine(chosen.has(o.id), o.label));
-      const note = e.notes?.[o.id];
-      if (note) lines.push(`  - \u610F\u898B\uFF1A${note.replace(/\n/g, " ")}`);
-    }
-    if (e.pins?.length) {
-      lines.push("", "**\u30D4\u30F3\u4ED8\u304D\u30B3\u30E1\u30F3\u30C8**\uFF08\u30D7\u30EC\u30D3\u30E5\u30FC\u306E\u4F4D\u7F6E\u306F\u3001\u5DE6\u4E0A\u3092 0%\u30FB\u53F3\u4E0B\u3092 100% \u3068\u3057\u305F\u5272\u5408\uFF09", "");
-      e.pins.forEach((p, i) => {
-        lines.push(`${i + 1}. \u3010${pinWhere(q, p)}\uFF08\u5DE6\u304B\u3089 ${p.x}%\u30FB\u4E0A\u304B\u3089 ${p.y}%\uFF09\u3011${p.text.replace(/\n/g, " ")}`);
-      });
-    }
-    return lines;
-  },
-  seconds: (q) => 45 + Math.min(60, Math.ceil(q.description.length / 20))
-};
-
-// src/shared/survey/kinds/date.ts
-var ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-var dateKind = {
-  answerable: true,
-  recommendable: false,
-  commentByDefault: false,
-  parse: (_raw, common, _at, warnings) => new IssueCollector(warnings).finish(() => ({ ...common, type: "date" })),
-  stateOf: (_q, a) => isString(a?.value) && ISO_DATE.test(a.value) ? "complete" : "empty",
-  reasonOf: () => "\u5165\u529B\u304C\u9014\u4E2D\u3067\u3059",
-  textOf: (_q, a) => String(a?.value ?? "").trim(),
-  clean: (_q, a) => a.value ?? "",
-  fits: (_q, value) => isString(value),
-  extras: () => NO_EXTRAS,
-  markdown: (_q, e) => e.status === "answered" || e.status === "partial" ? boldLines(e) : null,
-  seconds: (q) => 10 + readingSeconds(q)
-};
-
-// src/shared/survey/kinds/info.ts
-var infoKind = {
-  answerable: false,
-  recommendable: false,
-  commentByDefault: false,
-  parse(raw2, common, at, warnings) {
-    const e = new IssueCollector(warnings);
-    if (!common.description.trim() && !common.title.trim()) e.error(at, "info \u306B\u306F\u3001title \u304B description \u304C\u5FC5\u8981\u3067\u3059");
-    return e.finish(() => ({
-      ...common,
-      type: "info",
-      tone: pick(raw2.tone, ["info", "tip", "warn"]) ?? "info"
-    }));
-  },
-  stateOf: () => "empty",
-  reasonOf: () => "\u5165\u529B\u304C\u9014\u4E2D\u3067\u3059",
-  textOf: () => "",
-  clean: () => "",
-  fits: () => false,
-  extras: () => NO_EXTRAS,
-  markdown: () => null,
-  seconds: (q) => Math.min(60, 5 + Math.ceil(q.description.length / 25))
-};
-
-// src/shared/survey/kinds/fields.ts
-function integerField(raw2, field, at, e) {
-  const v = raw2[field];
-  if (v === void 0 || v === null) return void 0;
-  if (isInteger(v)) return v;
-  e.error(`${at}.${field}`, "\u6574\u6570\u304C\u5FC5\u8981\u3067\u3059");
-  return void 0;
-}
-function numberField(raw2, field, at, e) {
-  const v = raw2[field];
-  if (v === void 0 || v === null) return void 0;
-  if (typeof v === "number") return v;
-  e.error(`${at}.${field}`, "\u6570\u5024\u304C\u5FC5\u8981\u3067\u3059");
-  return void 0;
-}
-var stringField = (v) => isString(v) ? v : void 0;
-
-// src/shared/survey/kinds/list.ts
-var items = (a) => (asList(a?.value) ?? []).filter(isString).filter((x) => x.trim()).map((x) => x.trim());
-var listKind = {
-  answerable: true,
-  recommendable: false,
-  commentByDefault: false,
-  parse(raw2, common, at, warnings) {
-    const e = new IssueCollector(warnings);
-    const min = integerField(raw2, "min", at, e);
-    integerField(raw2, "max", at, e);
-    return e.finish(() => ({
-      ...common,
-      type: "list",
-      min,
-      max: isInteger(raw2.max) ? raw2.max : 10,
-      placeholder: stringField(raw2.placeholder)
-    }));
-  },
-  stateOf(q, a) {
-    if (!Array.isArray(a?.value)) return "empty";
-    const n = items(a).length;
-    if (!n) return "empty";
-    return n >= (q.min || 1) ? "complete" : "partial";
-  },
-  reasonOf(q, a) {
-    const rest = (q.min || 1) - items(a).length;
-    return rest > 0 ? `\u3042\u3068 ${rest} \u500B\u3001\u66F8\u3044\u3066\u304F\u3060\u3055\u3044` : `${q.min || 1} \u500B\u4EE5\u4E0A\u3001\u66F8\u3044\u3066\u304F\u3060\u3055\u3044`;
-  },
-  textOf: (_q, a) => items(a).map((x, i) => `${i + 1}. ${x}`).join("\n"),
-  clean: (_q, a) => items(a),
-  fits: (_q, value) => Array.isArray(value) && value.every(isString),
-  extras: () => NO_EXTRAS,
-  markdown: (_q, e) => e.status === "answered" || e.status === "partial" ? (e.text ?? "").split("\n") : null,
-  seconds: (q) => 60 + readingSeconds(q)
-};
-
-// src/shared/survey/kinds/matrix.ts
-var cells = (v) => isObject(v) ? v : {};
-var unansweredRows = (q, a) => {
-  const v = cells(a?.value);
-  const cols = optionIds(q.columns);
-  return q.rows.filter((r) => {
-    const x = v[r.id];
-    const list2 = asList(x);
-    const ok2 = q.multiple ? list2?.some((y) => isString(y) && cols.has(y)) === true : isString(x) && cols.has(x);
-    return !ok2;
-  }).length;
-};
-var matrixKind = {
-  answerable: true,
-  recommendable: false,
-  commentByDefault: true,
-  parse(raw2, common, at, warnings) {
-    const e = new IssueCollector(warnings);
-    const rows = parseOptions(raw2.rows, at, "rows", [1, 20], e);
-    const columns = parseOptions(raw2.columns, at, "columns", [2, 10], e);
-    return e.finish(() => ({
-      ...common,
-      type: "matrix",
-      rows,
-      columns,
-      multiple: raw2.multiple === true
-    }));
-  },
-  stateOf(q, a) {
-    if (!isObject(a?.value)) return "empty";
-    const v = a.value;
-    if (!q.rows.some((r) => isFilled(v[r.id]))) return "empty";
-    return unansweredRows(q, a) === 0 ? "complete" : "partial";
-  },
-  reasonOf: (q, a) => `\u3042\u3068 ${unansweredRows(q, a)} \u884C\u3001\u7B54\u3048\u3066\u304F\u3060\u3055\u3044`,
-  textOf(q, a) {
-    const v = cells(a?.value);
-    const lines = [];
-    for (const r of q.rows) {
-      const x = v[r.id];
-      if (!isFilled(x)) continue;
-      const list2 = asList(x);
-      lines.push(
-        `${r.label}\uFF1A${list2 ? list2.map((y) => labelOf(q.columns, String(y))).join("\u3001") : labelOf(q.columns, String(x))}`
-      );
-    }
-    return lines.join("\n");
-  },
-  clean(q, a) {
-    const v = cells(a.value);
-    const out = {};
-    for (const r of q.rows) {
-      const x = v[r.id];
-      if (!isFilled(x)) continue;
-      const list2 = asList(x);
-      if (list2) out[r.id] = list2.map(String);
-      else if (isString(x) || typeof x === "number") out[r.id] = x;
-    }
-    return out;
-  },
-  fits: (_q, value) => isObject(value),
-  extras: () => NO_EXTRAS,
-  markdown(q, e) {
-    if (e.status !== "answered" && e.status !== "partial") return null;
-    const v = cells(e.value);
-    const lines = [
-      `| | ${q.columns.map((c) => mdCell(c.label)).join(" | ")} |`,
-      `|---|${q.columns.map(() => ":-:").join("|")}|`
-    ];
-    for (const r of q.rows) {
-      const x = v[r.id];
-      const set2 = new Set(Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x]);
-      lines.push(`| ${mdCell(r.label)} | ${q.columns.map((c) => set2.has(c.id) ? "**\u25CF**" : "").join(" | ")} |`);
-    }
-    return lines;
-  },
-  seconds: (q) => 15 * q.rows.length + readingSeconds(q)
-};
-
-// src/shared/survey/kinds/single.ts
-var choiceState = (q, a) => {
-  const v = a?.value;
-  if (!isString(v)) return "empty";
-  const o = q.options.find((x) => x.id === v);
-  if (!o) return "empty";
-  return o.other && !otherText(a) ? "partial" : "complete";
-};
-var choiceText = (q, a) => {
-  const o = q.options.find((x) => x.id === a?.value);
-  if (!o) return "";
-  const other = otherText(a);
-  return o.other ? o.label + (other ? `\uFF1A${other}` : "") : o.label;
-};
-var choiceMarkdown = (q, e) => {
-  if (e.status !== "answered" && e.status !== "partial") return null;
-  const chosen = new Set(Array.isArray(e.value) ? e.value : [e.value]);
-  return q.options.map((o) => {
-    const on = chosen.has(o.id);
-    const text = o.other && on && e.other ? `${o.label}\uFF1A${e.other}` : o.label;
-    return checkLine(on, text);
-  });
-};
-var singleKind = {
-  answerable: true,
-  recommendable: true,
-  commentByDefault: true,
-  parse(raw2, common, at, warnings) {
-    const e = new IssueCollector(warnings);
-    const options = parseOptions(raw2.options, at, "options", [2, 30], e);
-    parseAllowOther(raw2, options, at, e);
-    const recommendation = parseRecommendation(raw2, options, at, e);
-    const style = pick(raw2.style, ["cards", "list", "dropdown"]);
-    if (raw2.style !== void 0 && raw2.style !== null && style === void 0)
-      e.error(`${at}.style`, "cards / list / dropdown");
-    return e.finish(() => ({ ...common, type: "single", options, style, ...recommendation }));
-  },
-  stateOf: choiceState,
-  reasonOf: () => "\u300C\u305D\u306E\u4ED6\u300D\u306E\u5185\u5BB9\u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044",
-  textOf: choiceText,
-  clean: (_q, a) => a.value ?? "",
-  fits: (q, value) => isString(value) && optionIds(q.options).has(value),
-  extras: () => NO_EXTRAS,
-  markdown: choiceMarkdown,
-  seconds: (q) => 15 + readingSeconds(q)
-};
-
-// src/shared/survey/kinds/multi.ts
-var chosenIds = (q, a) => {
-  const ids = optionIds(q.options);
-  return (asList(a?.value) ?? []).filter(isString).filter((x) => ids.has(x));
-};
-var multiKind = {
-  answerable: true,
-  recommendable: true,
-  commentByDefault: true,
-  parse(raw2, common, at, warnings) {
-    const e = new IssueCollector(warnings);
-    const options = parseOptions(raw2.options, at, "options", [2, 30], e);
-    parseAllowOther(raw2, options, at, e);
-    const min = integerField(raw2, "min", at, e);
-    const max = integerField(raw2, "max", at, e);
-    if (min !== void 0 && max !== void 0 && min > max) e.error(at, "min \u304C max \u3088\u308A\u5927\u304D\u3044\u3067\u3059");
-    if (max !== void 0 && max > options.length) warnings.warn(`${at}.max`, "\u9078\u629E\u80A2\u306E\u6570\u3088\u308A\u5927\u304D\u3044\u3067\u3059");
-    const recommendation = parseRecommendation(raw2, options, at, e);
-    const style = pick(raw2.style, ["cards", "list", "dropdown"]);
-    if (raw2.style !== void 0 && raw2.style !== null && style === void 0)
-      e.error(`${at}.style`, "cards / list / dropdown");
-    else if (style === "dropdown") e.error(`${at}.style`, "multi \u3067\u306F dropdown \u306F\u4F7F\u3048\u307E\u305B\u3093");
-    return e.finish(() => ({ ...common, type: "multi", options, min, max, ...recommendation }));
-  },
-  stateOf(q, a) {
-    const ok2 = chosenIds(q, a);
-    if (!ok2.length) return "empty";
-    if (ok2.some((x) => q.options.find((o) => o.id === x)?.other) && !otherText(a)) return "partial";
-    if (q.min != null && ok2.length < q.min) return "partial";
-    if (q.max != null && ok2.length > q.max) return "partial";
-    return "complete";
-  },
-  reasonOf(q, a) {
-    const n = chosenIds(q, a).length;
-    if (q.min != null && n < q.min) return `${q.min} \u500B\u4EE5\u4E0A\u3001\u9078\u3093\u3067\u304F\u3060\u3055\u3044`;
-    if (q.max != null && n > q.max) return `${q.max} \u500B\u307E\u3067\u9078\u3079\u307E\u3059`;
-    return "\u300C\u305D\u306E\u4ED6\u300D\u306E\u5185\u5BB9\u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044";
-  },
-  textOf(q, a) {
-    const other = otherText(a);
-    return chosenIds(q, a).map((x) => {
-      const o = q.options.find((y) => y.id === x);
-      if (!o) return x;
-      return o.other && other ? `${o.label}\uFF1A${other}` : o.label;
-    }).join("\u3001");
-  },
-  clean: (q, a) => chosenIds(q, a),
-  fits: (q, value) => {
-    const ids = optionIds(q.options);
-    return Array.isArray(value) && value.every((x) => ids.has(x));
-  },
-  extras: () => NO_EXTRAS,
-  markdown: choiceMarkdown,
-  seconds: (q) => 25 + readingSeconds(q)
-};
-
-// src/shared/survey/kinds/number.ts
-function rangeMessage(q) {
-  const { min, max } = q;
-  const unit = q.unit ? ` ${q.unit}` : "";
-  if (typeof min === "number" && typeof max === "number") return `${min}\u301C${max}${unit} \u306E\u7BC4\u56F2\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044`;
-  if (typeof min === "number") return `${min}${unit} \u4EE5\u4E0A\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044`;
-  return `${max}${unit} \u4EE5\u4E0B\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044`;
-}
-function invalidReason(q, a) {
-  const v = a?.value;
-  if (!isFiniteNumber(v)) return null;
-  return typeof q.min === "number" && v < q.min || typeof q.max === "number" && v > q.max ? rangeMessage(q) : null;
-}
-var numberKind = {
-  answerable: true,
-  recommendable: false,
-  commentByDefault: false,
-  parse(raw2, common, at, warnings) {
-    const e = new IssueCollector(warnings);
-    const min = numberField(raw2, "min", at, e);
-    const max = numberField(raw2, "max", at, e);
-    const step = numberField(raw2, "step", at, e);
-    return e.finish(() => ({ ...common, type: "number", unit: stringField(raw2.unit), min, max, step }));
-  },
-  stateOf(q, a) {
-    if (!isFiniteNumber(a?.value)) return "empty";
-    return invalidReason(q, a) === null ? "complete" : "partial";
-  },
-  invalidReason,
-  reasonOf: (q, a) => invalidReason(q, a) ?? rangeMessage(q),
-  textOf: (q, a) => String(a?.value) + (q.unit ? ` ${q.unit}` : ""),
-  clean: (_q, a) => a.value ?? "",
-  fits: (_q, value) => typeof value === "number",
-  extras: () => NO_EXTRAS,
-  markdown: (_q, e) => e.status === "answered" || e.status === "partial" ? boldLines(e) : null,
-  seconds: (q) => 15 + readingSeconds(q)
-};
-
-// src/shared/survey/kinds/rank.ts
-var ranked = (q, a) => {
-  const ids = optionIds(q.options);
-  const list2 = (asList(a?.value) ?? []).filter(isString);
-  return list2.filter((x, i) => ids.has(x) && list2.indexOf(x) === i);
-};
-var rankKind = {
-  answerable: true,
-  recommendable: false,
-  commentByDefault: true,
-  parse(raw2, common, at, warnings) {
-    const e = new IssueCollector(warnings);
-    const options = parseOptions(raw2.options, at, "options", [2, 20], e);
-    const top = raw2.top;
-    if (top !== void 0 && top !== null && (!isInteger(top) || top < 1 || top > options.length)) {
-      e.error(`${at}.top`, "1 \u4EE5\u4E0A\u3001\u9078\u629E\u80A2\u306E\u6570\u4EE5\u4E0B\u306E\u6574\u6570");
-    }
-    return e.finish(() => ({ ...common, type: "rank", options, top: isInteger(top) ? top : void 0 }));
-  },
-  stateOf(q, a) {
-    const ok2 = ranked(q, a);
-    if (!ok2.length) return "empty";
-    return ok2.length >= (q.top || q.options.length) ? "complete" : "partial";
-  },
-  reasonOf(q, a) {
-    const top = q.top || q.options.length;
-    return `\u3042\u3068 ${Math.max(1, top - ranked(q, a).length)} \u500B\u3001\u9806\u4F4D\u3092\u3064\u3051\u3066\u304F\u3060\u3055\u3044\uFF08\u4E0A\u4F4D ${top} \u500B\uFF09`;
-  },
-  textOf(q, a) {
-    return ranked(q, a).map((x, i) => `${i + 1}. ${labelOf(q.options, x)}`).join("\n");
-  },
-  clean: (q, a) => ranked(q, a),
-  fits: (q, value) => {
-    const ids = optionIds(q.options);
-    return Array.isArray(value) && value.every((x) => ids.has(x));
-  },
-  extras: () => NO_EXTRAS,
-  markdown(q, e) {
-    if (e.status !== "answered" && e.status !== "partial") return null;
-    const order2 = Array.isArray(e.value) ? e.value : [];
-    const lines = order2.map((id, i) => `${i + 1}. ${labelOf(q.options, id)}`);
-    const rest = q.options.filter((o) => !order2.includes(o.id)).map((o) => o.label);
-    if (rest.length) lines.push("", `\uFF08\u9806\u4F4D\u3092\u3064\u3051\u306A\u304B\u3063\u305F\u9805\u76EE\uFF1A${rest.join("\u3001")}\uFF09`);
-    return lines;
-  },
-  seconds: (q) => 45 + readingSeconds(q)
-};
-
-// src/shared/survey/kinds/scale.ts
-var STYLES = ["buttons", "stars", "slider"];
-var scaleKind = {
-  answerable: true,
-  recommendable: false,
-  commentByDefault: true,
-  parse(raw2, common, at, warnings) {
-    const e = new IssueCollector(warnings);
-    const min = raw2.min === void 0 || raw2.min === null ? 1 : raw2.min;
-    const max = raw2.max === void 0 || raw2.max === null ? 5 : raw2.max;
-    const labels = asList(raw2.labels);
-    let range;
-    if (!isInteger(min) || !isInteger(max) || max <= min || max - min > 10) {
-      e.error(at, "min\u30FBmax \u306F\u6574\u6570\u3067\u3001max \u306F min \u3088\u308A\u5927\u304D\u304F\u3001\u5E45\u306F 10 \u307E\u3067\uFF08\u65E2\u5B9A 1\u301C5\uFF09");
-    } else {
-      range = { min, max };
-      if (labels && labels.length !== max - min + 1)
-        e.error(`${at}.labels`, `\u6BB5\u968E\u306E\u6570\uFF08${max - min + 1}\uFF09\u3068\u540C\u3058\u9577\u3055\u304C\u5FC5\u8981\u3067\u3059`);
-    }
-    const style = pick(raw2.style, STYLES);
-    if (raw2.style !== void 0 && raw2.style !== null && style === void 0)
-      e.error(`${at}.style`, "buttons / stars / slider");
-    return e.finish(() => ({
-      ...common,
-      type: "scale",
-      min: range?.min ?? 1,
-      max: range?.max ?? 5,
-      minLabel: isString(raw2.minLabel) ? raw2.minLabel : void 0,
-      maxLabel: isString(raw2.maxLabel) ? raw2.maxLabel : void 0,
-      labels: labels?.map(String),
-      style: style ?? "buttons"
-    }));
-  },
-  stateOf: (q, a) => isInteger(a?.value) && a.value >= q.min && a.value <= q.max ? "complete" : "empty",
-  reasonOf: () => "\u5165\u529B\u304C\u9014\u4E2D\u3067\u3059",
-  textOf(q, a) {
-    const v = a?.value;
-    if (!isInteger(v)) return "";
-    let t = `${v} / ${q.max}`;
-    if (q.labels) t += `\uFF08${q.labels[v - q.min]}\uFF09`;
-    else if (v === q.max && q.maxLabel) t += `\uFF08${q.maxLabel}\uFF09`;
-    else if (v === q.min && q.minLabel) t += `\uFF08${q.minLabel}\uFF09`;
-    return t;
-  },
-  clean: (_q, a) => a.value ?? "",
-  fits: (q, value) => isInteger(value) && value >= q.min && value <= q.max,
-  extras: () => NO_EXTRAS,
-  markdown(q, e) {
-    if (e.status !== "answered" && e.status !== "partial") return null;
-    const parts = [];
-    for (let n = q.min; n <= q.max; n++) parts.push(n === e.value ? `**\u3010${n}\u3011**` : String(n));
-    const lines = [parts.join(" \u30FB ")];
-    const ends = [];
-    if (q.labels) ends.push(`${q.min} = ${q.labels[0]}`, `${q.max} = ${q.labels[q.labels.length - 1]}`);
-    else {
-      if (q.minLabel) ends.push(`${q.min} = ${q.minLabel}`);
-      if (q.maxLabel) ends.push(`${q.max} = ${q.maxLabel}`);
-    }
-    if (ends.length) lines.push(`\uFF08${ends.join("\u3001")}\uFF09`);
-    return lines;
-  },
-  seconds: (q) => 10 + readingSeconds(q)
-};
-
-// src/shared/survey/kinds/text.ts
-var INPUT_TYPES = ["text", "email", "tel", "url"];
-var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-var TEL_CHARS = /^[+\d\-()\s]+$/;
-var TEL_MIN_DIGITS = 7;
-var isHttpUrl = (text) => {
-  if (!URL.canParse(text)) return false;
-  const { protocol } = new URL(text);
-  return protocol === "http:" || protocol === "https:";
-};
-var FORMATS = {
-  email: { fits: (t) => EMAIL.test(t), message: "\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u306E\u5F62\u5F0F\uFF08\u4F8B\uFF1Aname@example.com\uFF09\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044" },
-  tel: {
-    fits: (t) => TEL_CHARS.test(t) && t.replace(/\D/g, "").length >= TEL_MIN_DIGITS,
-    message: "\u96FB\u8A71\u756A\u53F7\u306E\u5F62\u5F0F\uFF08\u6570\u5B57 7 \u6841\u4EE5\u4E0A\u3002\u4F8B\uFF1A03-1234-5678\uFF09\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044"
-  },
-  url: {
-    fits: isHttpUrl,
-    message: "URL \u306E\u5F62\u5F0F\uFF08http:// \u307E\u305F\u306F https:// \u3067\u59CB\u307E\u308B\u3002\u4F8B\uFF1Ahttps://example.com\uFF09\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044"
-  }
-};
-function invalidReason2(q, a) {
-  const v = a?.value;
-  const format = q.inputType ? FORMATS[q.inputType] : void 0;
-  if (!format || !isString(v)) return null;
-  const text = v.trim();
-  return text === "" || format.fits(text) ? null : format.message;
-}
-var textKind = {
-  answerable: true,
-  recommendable: false,
-  commentByDefault: false,
-  parse(raw2, common, at, warnings) {
-    const e = new IssueCollector(warnings);
-    const maxLength = integerField(raw2, "maxLength", at, e);
-    const minLength = integerField(raw2, "minLength", at, e);
-    const inputType = pick(raw2.inputType, INPUT_TYPES);
-    if (raw2.inputType !== void 0 && raw2.inputType !== null && inputType === void 0) {
-      e.error(`${at}.inputType`, "text / email / tel / url");
-    }
-    return e.finish(() => ({
-      ...common,
-      type: "text",
-      multiline: raw2.multiline === true,
-      maxLength,
-      minLength,
-      placeholder: stringField(raw2.placeholder),
-      inputType
-    }));
-  },
-  stateOf(q, a) {
-    const v = a?.value;
-    if (!isString(v) || !v.trim()) return "empty";
-    if (invalidReason2(q, a) !== null) return "partial";
-    return q.minLength && v.trim().length < q.minLength ? "partial" : "complete";
-  },
-  invalidReason: invalidReason2,
-  reasonOf: (q, a) => invalidReason2(q, a) ?? `${q.minLength} \u5B57\u4EE5\u4E0A\u3067\u66F8\u3044\u3066\u304F\u3060\u3055\u3044`,
-  textOf: (_q, a) => String(a?.value ?? "").trim(),
-  clean: (_q, a) => String(a.value ?? "").trim(),
-  fits: (_q, value) => isString(value),
-  extras: () => NO_EXTRAS,
-  markdown(q, e) {
-    if (e.status !== "answered" && e.status !== "partial") return null;
-    const text = e.text ?? "";
-    return text.includes("\n") || q.multiline ? quote(text) : [`**${text}**`];
-  },
-  seconds: (q) => (q.multiline ? 120 : 40) + readingSeconds(q)
-};
-
-// src/shared/survey/kinds/yesno.ts
-var yesNoKind = {
-  answerable: true,
-  recommendable: false,
-  commentByDefault: true,
-  parse(raw2, common, _at, warnings) {
-    const e = new IssueCollector(warnings);
-    const yes = parseOptionId("yes");
-    const no = parseOptionId("no");
-    invariant(yes.ok && no.ok, "yes / no \u306F\u3001\u9078\u629E\u80A2\u306E id \u3068\u3057\u3066\u4F7F\u3048\u308B\u306F\u305A");
-    const options = [
-      { id: yes.value, label: isString(raw2.yesLabel) ? raw2.yesLabel : "\u306F\u3044" },
-      { id: no.value, label: isString(raw2.noLabel) ? raw2.noLabel : "\u3044\u3044\u3048" }
-    ];
-    return e.finish(() => ({ ...common, type: "yesno", options }));
-  },
-  stateOf: choiceState,
-  reasonOf: () => "\u300C\u305D\u306E\u4ED6\u300D\u306E\u5185\u5BB9\u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044",
-  textOf: choiceText,
-  clean: (_q, a) => a.value ?? "",
-  fits: (q, value) => q.options.some((o) => o.id === value),
-  extras: () => NO_EXTRAS,
-  markdown: choiceMarkdown,
-  seconds: (q) => 8 + readingSeconds(q)
-};
-
-// src/shared/survey/kinds/index.ts
-var kinds = {
-  single: singleKind,
-  multi: multiKind,
-  yesno: yesNoKind,
-  scale: scaleKind,
-  text: textKind,
-  number: numberKind,
-  date: dateKind,
-  rank: rankKind,
-  matrix: matrixKind,
-  allocate: allocateKind,
-  list: listKind,
-  compare: compareKind,
-  info: infoKind
-};
-var kindOf = (q) => kinds[q.type];
-var isAnswerable = (q) => kindOf(q).answerable;
-
-// src/shared/answers/aggregate.ts
-var round = (n, digits = 2) => {
-  const f = 10 ** digits;
-  return Math.round(n * f) / f;
-};
-var mean = (list2) => list2.length ? round(list2.reduce((a, b) => a + b, 0) / list2.length) : null;
-var pct = (count, n) => n ? round(count / n * 100, 1) : 0;
-var oneLine = (s) => String(s ?? "").replace(/\s*\n\s*/g, " ").trim();
-function catalog(survey, docs) {
-  if (survey) {
-    return survey.questions.filter(isAnswerable).map((q) => ({
-      id: q.id,
-      type: q.type,
-      title: q.title,
-      section: survey.sections.find((s) => s.id === q.sectionId)?.title,
-      question: q
-    }));
-  }
-  const seen = /* @__PURE__ */ new Map();
-  for (const { doc } of docs) {
-    for (const e of doc.answers)
-      if (!seen.has(e.id)) seen.set(e.id, { id: e.id, type: e.type, title: e.question, section: e.section });
-  }
-  return [...seen.values()];
-}
-var labelIn = (list2, id) => list2?.find((x) => x.id === id)?.label ?? id;
-var listOf = (v) => v === void 0 ? [] : Array.isArray(v) ? v : typeof v === "string" || typeof v === "number" ? [v] : [];
-var numbersOf = (values) => values.filter((v) => typeof v === "number");
-var isList = (v) => Array.isArray(v);
-var recordOf = (v) => typeof v === "object" && !isList(v) ? v : void 0;
-var optionCounts = (q, values, n) => {
-  const options = q && "options" in q ? q.options : void 0;
-  const count = /* @__PURE__ */ new Map();
-  for (const v of values) for (const id of listOf(v)) count.set(String(id), (count.get(String(id)) ?? 0) + 1);
-  const ids = options ? options.map((o) => o.id) : [];
-  for (const id of count.keys()) if (!ids.includes(id)) ids.push(id);
-  return {
-    n,
-    options: ids.map((id) => ({
-      id,
-      label: labelIn(options, id),
-      count: count.get(id) ?? 0,
-      percent: pct(count.get(id) ?? 0, n)
-    }))
-  };
-};
-var justN = (_q, _values, n) => ({ n });
-var TALLY = {
-  single: optionCounts,
-  yesno: optionCounts,
-  multi: optionCounts,
-  compare: optionCounts,
-  scale: (q, values, n) => {
-    const dist = {};
-    if (q?.type === "scale") for (let v = q.min; v <= q.max; v++) dist[v] = 0;
-    for (const v of values) dist[String(v)] = (dist[String(v)] ?? 0) + 1;
-    return { n, average: mean(numbersOf(values)), distribution: dist };
-  },
-  number: (_q, values, n) => {
-    const nums = numbersOf(values);
-    return {
-      n,
-      average: mean(nums),
-      min: nums.length ? Math.min(...nums) : null,
-      max: nums.length ? Math.max(...nums) : null
-    };
-  },
-  date: (_q, values, n) => ({ n, values: values.filter((v) => typeof v === "string").sort() }),
-  rank: (q, values, n) => {
-    const options = q?.type === "rank" ? q.options : void 0;
-    const stat = /* @__PURE__ */ new Map();
-    for (const v of values) {
-      (isList(v) ? v : []).forEach((id, i) => {
-        const s = stat.get(String(id)) ?? { ranks: [], first: 0 };
-        s.ranks.push(i + 1);
-        if (i === 0) s.first++;
-        stat.set(String(id), s);
-      });
-    }
-    const ids = options ? options.map((o) => o.id) : [];
-    for (const id of stat.keys()) if (!ids.includes(id)) ids.push(id);
-    return {
-      n,
-      options: ids.map((id) => {
-        const s = stat.get(id);
-        return {
-          id,
-          label: labelIn(options, id),
-          count: s ? s.ranks.length : 0,
-          first: s ? s.first : 0,
-          averageRank: s ? mean(s.ranks) : null
-        };
-      })
-    };
-  },
-  matrix: (q, values, n) => {
-    const def = q?.type === "matrix" ? q : void 0;
-    const rows = def ? def.rows.map((r) => ({ id: r.id, label: r.label })) : [];
-    const cells2 = /* @__PURE__ */ new Map();
-    const cellKey = (row, col) => `${row}\0${col}`;
-    for (const v of values) {
-      const rec = recordOf(v);
-      if (!rec) continue;
-      for (const [row, x] of Object.entries(rec)) {
-        if (!rows.some((r) => r.id === row)) rows.push({ id: row, label: row });
-        for (const col of isList(x) ? x : [x])
-          cells2.set(cellKey(row, String(col)), (cells2.get(cellKey(row, String(col))) ?? 0) + 1);
-      }
-    }
-    const cols = def ? def.columns.map((c) => c.id) : [];
-    for (const key of cells2.keys()) {
-      const col = key.split("\0")[1] ?? "";
-      if (!cols.includes(col)) cols.push(col);
-    }
-    return {
-      n,
-      rows: rows.map((r) => ({
-        id: r.id,
-        label: r.label,
-        columns: cols.map((c) => ({
-          id: c,
-          label: labelIn(def?.columns, c),
-          count: cells2.get(cellKey(r.id, c)) ?? 0
-        }))
-      }))
-    };
-  },
-  allocate: (q, values, n) => {
-    const def = q?.type === "allocate" ? q : void 0;
-    const ids = def ? def.options.map((o) => o.id) : [];
-    const sums = /* @__PURE__ */ new Map();
-    for (const v of values) {
-      const rec = recordOf(v);
-      if (!rec) continue;
-      for (const [id, x] of Object.entries(rec)) {
-        if (typeof x !== "number") continue;
-        if (!ids.includes(id)) ids.push(id);
-        sums.set(id, (sums.get(id) ?? 0) + x);
-      }
-    }
-    return {
-      n,
-      unit: def?.unit ?? "",
-      options: ids.map((id) => ({
-        id,
-        label: labelIn(def?.options, id),
-        average: n ? round((sums.get(id) ?? 0) / n) : null
-      }))
-    };
-  },
-  // 自由記述は、texts に出す。info は、答えがない
-  text: justN,
-  list: justN,
-  info: justN
-};
-var tallyOf = (type) => Object.entries(TALLY).find(([k]) => k === type)?.[1] ?? justN;
-function tally(item, answered) {
-  return tallyOf(item.type)(
-    item.question,
-    answered.map(({ e }) => e.value),
-    answered.length
-  );
-}
-function tallyQuestions(survey, docs) {
-  const warnings = [];
-  const items2 = catalog(survey, docs);
-  const byId = docs.map(({ doc }) => new Map(doc.answers.map((e) => [e.id, e])));
-  if (survey) {
-    const known = new Set(items2.map((i) => i.id));
-    const extra = /* @__PURE__ */ new Set();
-    for (const { doc } of docs) for (const e of doc.answers) if (!known.has(e.id)) extra.add(e.id);
-    if (extra.size) warnings.push(`\u5B9A\u7FA9\u306B\u306A\u3044\u8CEA\u554F\u306E\u56DE\u7B54\u306F\u3001\u96C6\u8A08\u3057\u3066\u3044\u307E\u305B\u3093: ${[...extra].join("\u3001")}`);
-  }
-  const questions = items2.map((item) => {
-    const statuses = {
-      answered: 0,
-      unknown: 0,
-      declined: 0,
-      partial: 0,
-      unanswered: 0,
-      skipped: 0
-    };
-    const answered = [];
-    const texts = [];
-    const notes = [];
-    const pins = [];
-    const compare = item.type === "compare";
-    const optionOf = (id) => ({
-      id,
-      label: item.question?.type === "compare" ? labelIn(item.question.options, id) : id
-    });
-    docs.forEach(({ who }, i) => {
-      const e = byId[i]?.get(item.id);
-      if (!e || survey && e.type !== item.type) return;
-      statuses[e.status]++;
-      if (e.status === "answered") {
-        answered.push({ who, e });
-        if (item.type === "text" || item.type === "list")
-          texts.push({ respondent: who, kind: "answer", text: String(e.text) });
-      }
-      if (e.other) texts.push({ respondent: who, kind: "other", text: String(e.other) });
-      if (e.comment) texts.push({ respondent: who, kind: "comment", text: String(e.comment) });
-      if (compare) {
-        for (const [opt, text] of Object.entries(e.notes ?? {}))
-          notes.push({ respondent: who, option: optionOf(opt), text });
-        for (const p of e.pins ?? [])
-          pins.push({ respondent: who, option: optionOf(p.opt), where: p.where, x: p.x, y: p.y, text: p.text });
-      }
-    });
-    return {
-      id: item.id,
-      ...item.section ? { section: item.section } : {},
-      type: item.type,
-      question: oneLine(item.title),
-      statuses,
-      counts: tally(item, answered),
-      texts,
-      ...compare ? { notes, pins } : {}
-    };
-  });
-  return { questions, warnings };
-}
-var medianOf = (list2) => {
-  if (list2.length === 0) return null;
-  const sorted = [...list2].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  const m = sorted.length % 2 === 1 ? sorted[mid] : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
-  return m === void 0 ? null : round(m);
-};
-function aggregate(survey, docs) {
-  return tallyQuestions(survey, docs).questions.map((t) => {
-    const { n, ...stats } = t.counts;
-    const numeric2 = t.type === "scale" || t.type === "number";
-    const values = numeric2 ? docs.flatMap(({ doc }) => {
-      const e = doc.answers.find((a) => a.id === t.id);
-      return e?.status === "answered" && typeof e.value === "number" ? [e.value] : [];
-    }) : [];
-    const extent = t.type === "scale" ? { min: values.length ? Math.min(...values) : null, max: values.length ? Math.max(...values) : null } : {};
-    return {
-      id: t.id,
-      ...t.section ? { section: t.section } : {},
-      type: t.type,
-      question: t.question,
-      n: typeof n === "number" ? n : 0,
-      statuses: t.statuses,
-      ...stats,
-      ...extent,
-      ...numeric2 ? { median: medianOf(values) } : {},
-      texts: t.texts,
-      ...t.notes ? { notes: t.notes } : {},
-      ...t.pins ? { pins: t.pins } : {}
-    };
-  });
-}
-
-// src/shared/answers/csv.ts
-var FORMULA_START = /^(?:[=@\t\r]|\+(?![\d\s().-]+$)|-(?!\d+(?:\.\d+)?$))/;
-var neutralize = (s) => FORMULA_START.test(s) ? `'${s}` : s;
-var csvCell = (raw2) => {
-  const s = neutralize(raw2);
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-var encodeCsv = (rows) => `\uFEFF${rows.map((r) => r.map(csvCell).join(",")).join("\r\n")}\r
-`;
-
-// src/shared/survey/condition.ts
-var OPERATORS = ["is", "isNot", "in", "includes", "gt", "gte", "lt", "lte", "answered"];
-var isConditionValue = (v) => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
-function parseCondition(raw2, at, scope, e) {
-  const list2 = asList(raw2);
-  if (list2) return parseConditions(list2, at, scope, e);
-  if (!isObject(raw2)) {
-    e.error(at, "\u6761\u4EF6\u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u3059");
-    return void 0;
-  }
-  if (raw2.all || raw2.any) {
-    const key = raw2.all ? "all" : "any";
-    const inner = asList(raw2[key]);
-    if (!inner) {
-      e.error(`${at}.${key}`, "\u914D\u5217\u304C\u5FC5\u8981\u3067\u3059");
-      return void 0;
-    }
-    const parsed = parseConditions(inner, `${at}.${key}`, scope, e);
-    if (!parsed) return void 0;
-    return key === "all" ? { all: parsed } : { any: parsed };
-  }
-  if (raw2.not) {
-    const inner = parseCondition(raw2.not, `${at}.not`, scope, e);
-    return inner ? { not: inner } : void 0;
-  }
-  return parseReference(raw2, at, scope, e);
-}
-function parseConditions(list2, at, scope, e) {
-  const parsed = list2.map((x, i) => parseCondition(x, `${at}[${i}]`, scope, e));
-  return parsed.every((c) => c !== void 0) ? parsed : void 0;
-}
-function parseReference(raw2, at, scope, e) {
-  if (!isString(raw2.q)) {
-    e.error(at, "q\uFF08\u53C2\u7167\u3059\u308B\u8CEA\u554F\u306E id\uFF09\u304C\u5FC5\u8981\u3067\u3059");
-    return void 0;
-  }
-  if (raw2.q === scope.self) {
-    e.error(at, "\u81EA\u5206\u81EA\u8EAB\u306F\u53C2\u7167\u3067\u304D\u307E\u305B\u3093");
-    return void 0;
-  }
-  if (!scope.all.has(raw2.q)) {
-    e.error(at, `\u8CEA\u554F "${raw2.q}" \u304C\u3042\u308A\u307E\u305B\u3093`);
-    return void 0;
-  }
-  if (!scope.before.has(raw2.q)) {
-    e.warn(at, `"${raw2.q}" \u306F\u3001\u3053\u306E\u8CEA\u554F\u3088\u308A\u5F8C\u308D\u306B\u3042\u308A\u307E\u3059\uFF08\u524D\u306E\u8CEA\u554F\u3060\u3051\u304C\u3001\u6761\u4EF6\u306B\u4F7F\u3048\u307E\u3059\uFF09`);
-  }
-  const q = parseQuestionId(raw2.q);
-  if (!q.ok) {
-    e.error(`${at}.q`, q.errors.join(""));
-    return void 0;
-  }
-  const row = parseRow(raw2.row, at, e);
-  const ops = OPERATORS.filter((o) => o in raw2);
-  const op = ops[0];
-  if (ops.length !== 1 || op === void 0) {
-    e.error(at, `\u6F14\u7B97\u5B50\u306F\u3001${OPERATORS.join(" / ")} \u306E\u3046\u3061\u3001\u3061\u3087\u3046\u3069 1 \u3064`);
-    return void 0;
-  }
-  if (row === null) return void 0;
-  return parseOperation(op, raw2[op], q.value, row, at, e);
-}
-function parseRow(raw2, at, e) {
-  if (raw2 === void 0 || raw2 === null) return void 0;
-  const row = parseOptionId(raw2);
-  if (row.ok) return row.value;
-  e.error(`${at}.row`, row.errors.join(""));
-  return null;
-}
-function parseOperation(op, value, q, row, at, e) {
-  const ref = { q, row };
-  switch (op) {
-    case "is":
-    case "isNot":
-      if (isConditionValue(value)) return op === "is" ? { ...ref, is: value } : { ...ref, isNot: value };
-      e.error(`${at}.${op}`, "\u6587\u5B57\u5217\u30FB\u6570\u5024\u30FB\u771F\u507D\u5024\u304C\u5FC5\u8981\u3067\u3059");
-      return void 0;
-    case "in": {
-      const items2 = asList(value);
-      if (!items2) {
-        e.error(`${at}.in`, "\u914D\u5217\u304C\u5FC5\u8981\u3067\u3059");
-        return void 0;
-      }
-      const values = items2.filter((x) => typeof x === "string" || typeof x === "number");
-      if (values.length !== items2.length) {
-        e.error(`${at}.in`, "\u6587\u5B57\u5217\u304B\u6570\u5024\u306E\u914D\u5217\u304C\u5FC5\u8981\u3067\u3059");
-        return void 0;
-      }
-      return { ...ref, in: values };
-    }
-    case "includes":
-      if (isString(value)) return { ...ref, includes: value };
-      e.error(`${at}.includes`, "\u6587\u5B57\u5217\u304C\u5FC5\u8981\u3067\u3059");
-      return void 0;
-    case "gt":
-      return numeric(value, op, at, e, (n) => ({ ...ref, gt: n }));
-    case "gte":
-      return numeric(value, op, at, e, (n) => ({ ...ref, gte: n }));
-    case "lt":
-      return numeric(value, op, at, e, (n) => ({ ...ref, lt: n }));
-    case "lte":
-      return numeric(value, op, at, e, (n) => ({ ...ref, lte: n }));
-    case "answered":
-      if (typeof value === "boolean") return { ...ref, answered: value };
-      e.error(`${at}.answered`, "true \u304B false \u304C\u5FC5\u8981\u3067\u3059");
-      return void 0;
-    default:
-      return assertNever(op);
-  }
-}
-function numeric(value, op, at, e, build2) {
-  if (typeof value === "number") return build2(value);
-  e.error(`${at}.${op}`, "\u6570\u5024\u304C\u5FC5\u8981\u3067\u3059");
-  return void 0;
-}
-var isConditionList = (c) => Array.isArray(c);
-function evalCondition(c, answers) {
-  if (!c) return true;
-  if (isConditionList(c)) return c.every((x) => evalCondition(x, answers));
-  if ("all" in c) return c.all.every((x) => evalCondition(x, answers));
-  if ("any" in c) return c.any.some((x) => evalCondition(x, answers));
-  if ("not" in c) return !evalCondition(c.not, answers);
-  const a = answers[c.q];
-  let v = a && !a.pass ? a.value : void 0;
-  if (c.row !== void 0) v = isObject(v) ? v[c.row] : void 0;
-  const arr = asList(v);
-  if ("answered" in c) return isFilled(v) === c.answered;
-  if ("is" in c) return arr ? arr.includes(c.is) : v === c.is;
-  if ("isNot" in c) return arr ? !arr.includes(c.isNot) : v !== c.isNot;
-  if ("in" in c) {
-    const wanted = c.in;
-    return arr ? arr.some((x) => wanted.includes(x)) : wanted.includes(v);
-  }
-  if ("includes" in c) return arr ? arr.includes(c.includes) : typeof v === "string" && v.includes(c.includes);
-  const n = typeof v === "number" ? v : null;
-  if (n === null) return false;
-  if ("gt" in c) return n > c.gt;
-  if ("gte" in c) return n >= c.gte;
-  if ("lt" in c) return n < c.lt;
-  return n <= c.lte;
-}
-function conditionRefs(c) {
-  const refs = /* @__PURE__ */ new Set();
-  const visit2 = (x) => {
-    if (isConditionList(x)) x.forEach(visit2);
-    else if ("all" in x) x.all.forEach(visit2);
-    else if ("any" in x) x.any.forEach(visit2);
-    else if ("not" in x) visit2(x.not);
-    else refs.add(x.q);
-  };
-  if (c) visit2(c);
-  return [...refs];
-}
-function computeVisible(s, sheet) {
-  const effective = {};
-  const visible = {};
-  for (const section of s.sections) {
-    const sectionOk = evalCondition(section.showIf, effective);
-    for (const q of section.questions) {
-      const ok2 = sectionOk && evalCondition(q.showIf, effective);
-      visible[q.id] = ok2;
-      const a = sheet.answers[q.id];
-      if (ok2 && a) effective[q.id] = a;
-    }
-  }
-  return visible;
-}
-
-// src/shared/answers/status.ts
-var isSatisfied = (status3) => status3 === "answered" || status3 === "unknown" || status3 === "declined";
-function statusOf(q, a) {
-  if (a?.pass) return a.pass;
-  const state = kindOf(q).stateOf(q, a);
-  return state === "complete" ? "answered" : state === "partial" ? "partial" : "unanswered";
-}
-function invalidOf(q, a) {
-  if (a?.pass) return null;
-  return kindOf(q).invalidReason?.(q, a) ?? null;
-}
-
-// src/shared/answers/doc.ts
-var ANSWERS_FORMAT = "oshiete.answers/1";
-function tally2(statuses) {
-  const count = { answered: 0, unknown: 0, declined: 0, partial: 0, unanswered: 0, skipped: 0 };
-  for (const s of statuses) count[s]++;
-  const { answered, unknown: unknown3, declined, partial: partial2, unanswered, skipped } = count;
-  return { answered, unknown: unknown3, declined, partial: partial2, unanswered, skipped };
-}
-function entryOf(q, sectionTitle, visible, a) {
-  const kind = kindOf(q);
-  const status3 = visible ? statusOf(q, a) : "skipped";
-  const hasValue = (status3 === "answered" || status3 === "partial") && a !== void 0;
-  const extras = visible && a ? kind.extras(q, a) : {};
-  return {
-    id: q.id,
-    section: sectionTitle || void 0,
-    type: q.type,
-    question: q.title,
-    status: status3,
-    value: hasValue ? kind.clean(q, a) : void 0,
-    text: hasValue ? kind.textOf(q, a) : void 0,
-    invalid: status3 === "partial" ? invalidOf(q, a) ?? void 0 : void 0,
-    other: hasValue && isString(a.other) && a.other.trim() ? a.other.trim() : void 0,
-    comment: visible && a && isString(a.comment) && a.comment.trim() ? a.comment.trim() : void 0,
-    notes: extras.notes,
-    pins: extras.pins
-  };
-}
-function buildAnswersDoc(s, sheet, opts = {}) {
-  const visible = computeVisible(s, sheet);
-  const entries = [];
-  let requiredMissing = 0;
-  for (const section of s.sections) {
-    for (const q of section.questions) {
-      if (!isAnswerable(q)) continue;
-      const entry = entryOf(q, section.title, visible[q.id] === true, sheet.answers[q.id]);
-      if (visible[q.id] && q.required && !isSatisfied(entry.status)) requiredMissing++;
-      entries.push(entry);
-    }
-  }
-  const counts = tally2(entries.map((e) => e.status));
-  const respondent = sheet.respondent.trim();
-  return {
-    format: ANSWERS_FORMAT,
-    survey: {
-      id: s.id,
-      title: s.title,
-      round: s.round,
-      hash: opts.hash || void 0,
-      version: s.version !== "1" ? s.version : void 0
-    },
-    respondent: respondent ? { name: respondent } : void 0,
-    status: sheet.finished && requiredMissing === 0 ? "complete" : "partial",
-    progress: { total: entries.length - counts.skipped, requiredMissing, ...counts },
-    startedAt: sheet.startedAt || void 0,
-    updatedAt: sheet.updatedAt || void 0,
-    exportedAt: opts.now || (/* @__PURE__ */ new Date()).toISOString(),
-    answers: entries
-  };
-}
-
-// src/shared/answers/types.ts
-var ANSWER_STATUSES = ["answered", "partial", "unknown", "declined", "unanswered", "skipped"];
-
-// src/shared/answers/file.ts
-var DATA_BLOCK = /^(`{3,})json oshiete-answers[ \t]*\r?\n([\s\S]*?)\r?\n\1[ \t]*$/m;
-var NOT_ANSWERS_FILE = `oshiete \u306E\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08format \u304C ${ANSWERS_FORMAT} \u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09`;
-function parseAnswersFile(text) {
-  const body = text.replace(/^\ufeff/, "");
-  let raw2;
-  try {
-    if (body.trimStart().startsWith("{")) raw2 = JSON.parse(body);
-    else {
-      const m = DATA_BLOCK.exec(body);
-      if (!m) return fail("\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u306E\u4E2D\u306B\u3001\u69CB\u9020\u5316\u30C7\u30FC\u30BF\uFF08json oshiete-answers\uFF09\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093");
-      raw2 = JSON.parse(m[2] ?? "");
-    }
-  } catch (err) {
-    return fail(`\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u306E JSON \u3092\u8AAD\u3081\u307E\u305B\u3093: ${err instanceof Error ? err.message : String(err)}`);
-  }
-  return parseAnswersDoc(raw2);
-}
-function parseAnswersDoc(raw2) {
-  if (!isObject(raw2) || raw2.format !== ANSWERS_FORMAT || !Array.isArray(raw2.answers)) return fail(NOT_ANSWERS_FILE);
-  const answers = [];
-  for (const [i, item] of raw2.answers.entries()) {
-    const entry = parseEntry(item);
-    if (!entry) return fail(`answers[${i}]: id \u3068 type\uFF08\u3069\u3061\u3089\u3082\u6587\u5B57\u5217\uFF09\u304C\u5FC5\u8981\u3067\u3059`);
-    answers.push(entry);
-  }
-  const survey = isObject(raw2.survey) ? raw2.survey : {};
-  const progress = isObject(raw2.progress) ? raw2.progress : {};
-  const count = (k) => isFiniteNumber(progress[k]) ? progress[k] : 0;
-  const counts = tally2(answers.map((e) => e.status));
-  const hasProgress = isObject(raw2.progress);
-  return ok({
-    format: ANSWERS_FORMAT,
-    survey: {
-      id: isString(survey.id) ? survey.id : "",
-      title: isString(survey.title) ? survey.title : "",
-      round: isInteger(survey.round) ? survey.round : 1,
-      hash: isString(survey.hash) && survey.hash ? survey.hash : void 0,
-      version: isString(survey.version) ? survey.version : void 0
-    },
-    respondent: isObject(raw2.respondent) && isString(raw2.respondent.name) ? { name: raw2.respondent.name } : void 0,
-    status: raw2.status === "complete" ? "complete" : "partial",
-    progress: hasProgress ? {
-      total: count("total"),
-      requiredMissing: count("requiredMissing"),
-      answered: count("answered"),
-      unknown: count("unknown"),
-      declined: count("declined"),
-      partial: count("partial"),
-      unanswered: count("unanswered"),
-      skipped: count("skipped")
-    } : { total: answers.length - counts.skipped, requiredMissing: 0, ...counts },
-    startedAt: isString(raw2.startedAt) ? raw2.startedAt : void 0,
-    updatedAt: isString(raw2.updatedAt) ? raw2.updatedAt : void 0,
-    exportedAt: isString(raw2.exportedAt) ? raw2.exportedAt : "",
-    answers
-  });
-}
-function parseEntry(item) {
-  if (!isObject(item) || !isString(item.id) || !isString(item.type)) return void 0;
-  const notes = parseNotes(item.notes);
-  const pins = parsePins(item.pins);
-  return {
-    id: item.id,
-    section: isString(item.section) ? item.section : void 0,
-    type: item.type,
-    question: isString(item.question) ? item.question : "",
-    status: pick(item.status, ANSWER_STATUSES) ?? "unanswered",
-    value: parseValue(item.value),
-    text: isString(item.text) ? item.text : void 0,
-    invalid: isString(item.invalid) ? item.invalid : void 0,
-    other: isString(item.other) ? item.other : void 0,
-    comment: isString(item.comment) ? item.comment : void 0,
-    notes,
-    pins
-  };
-}
-var isScalar = (v) => isString(v) || isFiniteNumber(v);
-function parseValue(v) {
-  if (isScalar(v)) return v;
-  const list2 = asList(v);
-  if (list2) return list2.every(isString) ? list2 : void 0;
-  if (isObject(v)) {
-    const out = {};
-    for (const [k, x] of Object.entries(v)) {
-      const inner = asList(x);
-      if (isScalar(x)) out[k] = x;
-      else if (inner?.every(isString)) out[k] = inner;
-    }
-    return out;
-  }
-  return void 0;
-}
-function parseNotes(v) {
-  if (!isObject(v)) return void 0;
-  const out = {};
-  for (const [k, x] of Object.entries(v)) if (isString(x)) out[k] = x;
-  return out;
-}
-function parsePins(v) {
-  const list2 = asList(v);
-  if (!list2) return void 0;
-  const pins = [];
-  for (const p of list2) {
-    if (!isObject(p) || !isString(p.text)) continue;
-    const opt = parseOptionId(p.opt);
-    if (!opt.ok) continue;
-    pins.push({
-      opt: opt.value,
-      block: isInteger(p.block) && p.block >= 0 ? p.block : 0,
-      x: toPercent(Number(p.x)),
-      y: toPercent(Number(p.y)),
-      text: p.text,
-      where: isString(p.where) ? p.where : ""
-    });
-  }
-  return pins;
-}
-
-// src/shared/survey/questions.ts
-var indexes = /* @__PURE__ */ new WeakMap();
-function questionIndex(survey) {
-  let index = indexes.get(survey);
-  if (index === void 0) {
-    index = new Map(survey.questions.map((q) => [q.id, q]));
-    indexes.set(survey, index);
-  }
-  return index;
-}
-
-// src/shared/answers/fit.ts
-function fitOf(survey, doc, hash2) {
-  const questions = questionIndex(survey);
-  return {
-    surveyMismatch: doc.survey.id !== survey.id,
-    hashMismatch: Boolean(hash2 && doc.survey.hash && doc.survey.hash !== hash2),
-    entries: doc.answers.map((entry) => {
-      const q = questions.get(entry.id);
-      if (q === void 0 || !isAnswerable(q)) return { entry, fit: { kind: "unknown-id" } };
-      return {
-        entry,
-        fit: q.type === entry.type ? { kind: "fits", question: q } : { kind: "type-mismatch", question: q }
-      };
-    })
-  };
-}
-
-// src/shared/answers/sheet.ts
-var emptySheet = () => ({
-  answers: {},
-  respondent: "",
-  startedAt: null,
-  updatedAt: null,
-  finished: false
-});
-
-// src/shared/answers/import.ts
-function importAnswers(s, doc, hash2) {
-  const fit = fitOf(s, doc, hash2);
-  const answers = {};
-  const ignored = [];
-  for (const { entry: e, fit: f } of fit.entries) {
-    if (f.kind !== "fits") {
-      ignored.push(e.id);
-      continue;
-    }
-    const q = f.question;
-    const a = {
-      ...e.status === "unknown" || e.status === "declined" ? { pass: e.status } : {},
-      ...e.value !== void 0 ? { value: e.value } : {},
-      ...e.other !== void 0 ? { other: e.other } : {},
-      ...e.comment !== void 0 ? { comment: e.comment } : {},
-      ...q.type === "compare" ? fitOpinions(q, e.notes, e.pins) : {}
-    };
-    if (Object.keys(a).length) answers[q.id] = a;
-  }
-  const sheet = {
-    ...emptySheet(),
-    answers,
-    respondent: doc.respondent?.name ?? "",
-    startedAt: doc.startedAt ?? null,
-    updatedAt: doc.updatedAt ?? null,
-    finished: doc.status === "complete"
-  };
-  return { sheet, ignored, surveyMismatch: fit.surveyMismatch, hashMismatch: fit.hashMismatch };
-}
-
-// src/shared/answers/followup.ts
-var KEEP_STATUS = ["unanswered", "unknown", "declined", "partial"];
-var NOTE = "\u524D\u56DE\u3001\u7B54\u3048\u304C\u7A7A\u3060\u3063\u305F\uFF08\u308F\u304B\u3089\u306A\u3044\uFF09\u8CEA\u554F\u306E\u3001\u805E\u304D\u76F4\u3057\u3067\u3059\u3002";
-var without = (o, key) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
-function followupDefinition(raw2, survey, doc) {
-  const { sheet } = importAnswers(survey, doc);
-  const visible = computeVisible(survey, sheet);
-  const shown = survey.questions.filter((q) => isAnswerable(q) && visible[q.id]);
-  const keep = new Set(
-    shown.filter((q) => KEEP_STATUS.includes(statusOf(q, sheet.answers[q.id]))).map((q) => q.id)
-  );
-  if (keep.size === 0) return null;
-  const questions = questionIndex(survey);
-  const dropRefs = (cond) => conditionRefs(cond).some((id2) => !keep.has(id2));
-  const rawSections = Array.isArray(raw2.sections) ? raw2.sections : [{ questions: raw2.questions }];
-  const sections = [];
-  rawSections.forEach((rs, i) => {
-    if (!isObject(rs)) return;
-    const kept = (Array.isArray(rs.questions) ? rs.questions : []).filter((q) => isObject(q) && typeof q.id === "string" && keep.has(q.id)).map((q) => dropRefs(questions.get(String(q.id))?.showIf) ? without(q, "showIf") : q);
-    if (kept.length === 0) return;
-    const section = without(rs, "round");
-    sections.push({
-      ...dropRefs(survey.sections[i]?.showIf) ? without(section, "showIf") : section,
-      questions: kept
-    });
-  });
-  const baseId = survey.id.replace(/-r\d+$/, "");
-  const round2 = survey.round + 1;
-  const suffix = `-r${round2}`;
-  const id = baseId.slice(0, SURVEY_ID_MAX - suffix.length).replace(/-+$/, "") + suffix;
-  const { questions: _questions, estimateMinutes: _estimate, ...rest } = raw2;
-  const parent = { id: survey.id, round: survey.round };
-  return {
-    definition: {
-      ...rest,
-      id,
-      round: round2,
-      parent,
-      description: survey.description.trim() ? `${NOTE}
-
-${survey.description}` : NOTE,
-      sections
-    },
-    id,
-    round: round2,
-    parent,
-    ids: [...keep],
-    answered: shown.length - keep.size
-  };
-}
-
-// src/shared/answers/markdown.ts
-var STATUS_LABEL = {
-  answered: "",
-  unknown: "\uFF08\u308F\u304B\u3089\u306A\u3044\uFF09",
-  declined: "\uFF08\u7B54\u3048\u305F\u304F\u306A\u3044\uFF09",
-  partial: "\uFF08\u9014\u4E2D\uFF09",
-  unanswered: "\uFF08\u672A\u56DE\u7B54\uFF09",
-  skipped: "\uFF08\u56DE\u7B54\u6761\u4EF6\u306B\u5408\u308F\u306A\u3044\u305F\u3081\u3001\u8868\u793A\u3055\u308C\u307E\u305B\u3093\u3067\u3057\u305F\uFF09"
-};
-var DATA_FENCE_INFO = "json oshiete-answers";
-var fallbackLines = (e) => (e.text ?? "").split("\n").map((x) => `- ${x}`);
-function toMarkdown(s, doc) {
-  const byId = s ? questionIndex(s) : void 0;
-  const p = doc.progress;
-  const L = [];
-  L.push(`# ${doc.survey.title} \u2014 \u56DE\u7B54`, "");
-  L.push(`- \u30A2\u30F3\u30B1\u30FC\u30C8: \`${doc.survey.id}\`${doc.survey.round > 1 ? `\uFF08\u7B2C ${doc.survey.round} \u56DE\uFF09` : ""}`);
-  if (doc.respondent) L.push(`- \u56DE\u7B54\u8005: ${doc.respondent.name}`);
-  L.push(`- \u72B6\u614B: ${doc.status === "complete" ? "\u5B8C\u4E86" : "\u9014\u4E2D\uFF08\u4E00\u90E8\u3060\u3051\u306E\u66F8\u304D\u51FA\u3057\uFF09"}`);
-  L.push(
-    `- \u9032\u307F\u5177\u5408: \u56DE\u7B54 ${p.answered}\u30FB\u308F\u304B\u3089\u306A\u3044 ${p.unknown}\u30FB\u7B54\u3048\u305F\u304F\u306A\u3044 ${p.declined}\u30FB\u9014\u4E2D ${p.partial}\u30FB\u672A\u56DE\u7B54 ${p.unanswered}\uFF08\u5168 ${p.total} \u554F\uFF09`
-  );
-  L.push(`- \u66F8\u304D\u51FA\u3057: ${doc.exportedAt}`);
-  let section;
-  doc.answers.forEach((e, i) => {
-    if (e.section !== section) {
-      section = e.section;
-      if (section) L.push("", `## ${section}`);
-    }
-    L.push("", `### ${i + 1}. ${e.question}  \`${e.id}\``, "");
-    const q = byId?.get(e.id);
-    const answered = e.status === "answered" || e.status === "partial";
-    const body = q ? kindOf(q).markdown(q, e) : null;
-    if (body !== null || answered) {
-      if (e.status === "partial") L.push(e.invalid ? `\uFF08\u5165\u529B\u306E\u8AA4\u308A\uFF1A${e.invalid}\uFF09` : "\uFF08\u9014\u4E2D\u306E\u56DE\u7B54\uFF09", "");
-      else if (!answered && STATUS_LABEL[e.status]) L.push(STATUS_LABEL[e.status], "");
-      L.push(...body ?? fallbackLines(e));
-    } else {
-      L.push(STATUS_LABEL[e.status]);
-    }
-    if (e.comment) L.push("", ...quote(`\u88DC\u8DB3: ${e.comment}`));
-  });
-  L.push("");
-  return L.join("\n");
-}
-function toAnswersFile(s, doc) {
-  const json4 = JSON.stringify(doc, null, 2);
-  let ticks = 3;
-  for (const m of json4.match(/`+/g) ?? []) ticks = Math.max(ticks, m.length + 1);
-  const fence = "`".repeat(ticks);
-  return `${toMarkdown(s, doc)}
----
-
-## \u69CB\u9020\u5316\u30C7\u30FC\u30BF
-
-\u4E0A\u306E\u56DE\u7B54\u3068\u540C\u3058\u5185\u5BB9\u306E JSON \u3067\u3059\uFF08oshiete \u304C\u8AAD\u307F\u623B\u3059\u305F\u3081\u306E\u3082\u306E\u3002\u7DE8\u96C6\u3057\u306A\u3044\u3067\u304F\u3060\u3055\u3044\u3002\u4E0A\u306E\u8AAD\u3081\u308B\u90E8\u5206\u3060\u3051\u3092\u76F4\u3057\u3066\u3082\u3001\u8AAD\u307F\u623B\u3055\u308C\u307E\u305B\u3093\uFF09\u3002
-
-${fence}${DATA_FENCE_INFO}
-${json4}
-${fence}
-`;
-}
-
-// src/shared/host/ids.ts
-var PID = /^[0-9a-f]{32}$/;
-var parsePid = (s) => typeof s === "string" && PID.test(s) ? ok(s) : fail("32 \u6841\u306E 16 \u9032");
-var ROOM_PID = "room";
-var parseStoredPid = (s) => s === ROOM_PID ? ok(ROOM_PID) : parsePid(s);
-var RID = /^[0-9a-f]{8}$/;
-var parseRid = (s) => typeof s === "string" && RID.test(s) ? ok(s) : fail("8 \u6841\u306E 16 \u9032");
-var ridOf = (pid) => pid.slice(0, 8);
-var SHARES = ["distribute", "collaborate"];
-var PUBLISH_STATUSES = ["open", "closed", "hidden"];
-
-// src/shared/survey/customer.ts
-var AI_ONLY_KEYS = ["intent", "purpose", "audience", "notes"];
-var isAiOnlyKey = (key) => AI_ONLY_KEYS.includes(key) || key.startsWith("_");
-function strip(v) {
-  if (Array.isArray(v)) return v.map(strip);
-  if (isObject(v)) {
-    const out = {};
-    for (const k of Object.keys(v)) if (!isAiOnlyKey(k)) out[k] = strip(v[k]);
-    return out;
-  }
-  return v;
-}
-function stripForCustomer(raw2) {
-  const stripped = strip(raw2);
-  return isObject(stripped) ? stripped : {};
-}
-function stableStringify(v) {
-  if (Array.isArray(v)) return `[${v.map(stableStringify).join(",")}]`;
-  if (isObject(v)) {
-    const body = Object.keys(v).sort().filter((k) => v[k] !== void 0).map((k) => `${JSON.stringify(k)}:${stableStringify(v[k])}`);
-    return `{${body.join(",")}}`;
-  }
-  return JSON.stringify(v) ?? "";
-}
-function hash53(s) {
-  let h1 = 3735928559;
-  let h2 = 1103547991;
-  for (let i = 0; i < s.length; i++) {
-    const ch = s.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
-  h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
-  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, "0");
-}
-function hashSurvey(raw2) {
-  return asSurveyHash(hash53(stableStringify(strip(raw2))));
-}
-var MERMAID_FENCE = /(^|\n)\s*(```|~~~)\s*mermaid\b/;
-function usesMermaid(raw2) {
-  if (isString(raw2)) return MERMAID_FENCE.test(raw2);
-  if (Array.isArray(raw2)) return raw2.some(usesMermaid);
-  if (isObject(raw2)) return raw2.type === "mermaid" && isString(raw2.content) || Object.values(raw2).some(usesMermaid);
-  return false;
-}
-
-// src/shared/survey/estimate.ts
-function minutesFor(questions) {
-  let seconds = 0;
-  for (const q of questions) seconds += kindOf(q).seconds(q);
-  return Math.max(1, Math.ceil(seconds / 60));
-}
-function estimateMinutes(s) {
-  return s.estimateMinutes ?? minutesFor(s.questions);
-}
-
-// src/shared/survey/types.ts
-var QUESTION_TYPES = [
-  "single",
-  "multi",
-  "yesno",
-  "scale",
-  "text",
-  "number",
-  "date",
-  "rank",
-  "matrix",
-  "allocate",
-  "list",
-  "compare",
-  "info"
-];
-
-// src/shared/survey/parse.ts
-var LAYOUTS = ["question", "section", "all"];
-var MAX_QUESTIONS_ADVISED = 40;
-var MAX_MINUTES_ADVISED = 20;
-var REQUIRED_RATIO_ADVISED = 0.7;
-function inspectSurvey(input2) {
-  const e = new IssueCollector();
-  if (!isObject(input2)) {
-    e.error("", "\u5B9A\u7FA9\u304C JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
-    return { result: fail(...e.errors), warnings: e.warnings };
-  }
-  const raw2 = input2;
-  const id = parseSurveyId(raw2.id);
-  if (!id.ok) e.error("id", id.errors.join(""));
-  if (!isString(raw2.title) || !raw2.title.trim()) e.error("title", "\u5FC5\u9808\u3067\u3059");
-  const layout = pick(raw2.layout, LAYOUTS);
-  if (raw2.layout !== void 0 && raw2.layout !== null && !layout)
-    e.error("layout", "question / section / all \u306E\u3069\u308C\u304B");
-  const rawSections = asList(raw2.sections) ?? (asList(raw2.questions) ? [{ questions: raw2.questions }] : []);
-  if (!rawSections.length) e.error("sections", "\u8CEA\u554F\u304C\u3042\u308A\u307E\u305B\u3093\uFF08sections \u304B questions \u304C\u5FC5\u8981\u3067\u3059\uFF09");
-  const all = /* @__PURE__ */ new Set();
-  for (const s of rawSections) {
-    if (!isObject(s)) continue;
-    for (const q of asList(s.questions) ?? []) if (isObject(q) && isString(q.id)) all.add(q.id);
-  }
-  const seen = /* @__PURE__ */ new Set();
-  const before = /* @__PURE__ */ new Set();
-  const sections = [];
-  rawSections.forEach((rs, si) => {
-    const sp = `sections[${si}]`;
-    if (!isObject(rs)) {
-      e.error(sp, "\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
-      return;
-    }
-    const sectionId = asSectionId(isString(rs.id) && rs.id ? rs.id : `s${si + 1}`);
-    const sectionScope = { all, before, self: null };
-    const showIf = rs.showIf == null ? void 0 : parseCondition(rs.showIf, `${sp}.showIf`, sectionScope, e);
-    const rawQuestions = asList(rs.questions);
-    if (!rawQuestions?.length) e.error(`${sp}.questions`, "\u8CEA\u554F\u304C\u3042\u308A\u307E\u305B\u3093");
-    const questions2 = [];
-    (rawQuestions ?? []).forEach((rq, qi) => {
-      const qp = `${sp}.questions[${qi}]${isObject(rq) && rq.id ? `(${String(rq.id)})` : ""}`;
-      const parsed = parseQuestion(rq, qp, sectionId, { all, before }, e);
-      if (!parsed) return;
-      if (seen.has(parsed.id)) e.error(`${qp}.id`, `"${parsed.id}" \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059`);
-      seen.add(parsed.id);
-      before.add(parsed.id);
-      if (parsed.question) questions2.push(parsed.question);
-    });
-    sections.push({
-      id: sectionId,
-      title: isString(rs.title) ? rs.title : "",
-      description: isString(rs.description) ? rs.description : "",
-      showIf,
-      round: isInteger(rs.round) ? rs.round : void 0,
-      questions: questions2
-    });
-  });
-  const questions = sections.flatMap((s) => s.questions);
-  const answerable = questions.filter((q) => kinds[q.type].answerable);
-  if (!answerable.length && !e.failed) e.error("sections", "\u7B54\u3048\u308B\u8CEA\u554F\u304C\u3042\u308A\u307E\u305B\u3093\uFF08info \u3060\u3051\u3067\u3059\uFF09");
-  if (answerable.length > MAX_QUESTIONS_ADVISED) {
-    e.warn(
-      "sections",
-      `\u8CEA\u554F\u304C ${answerable.length} \u554F\u3042\u308A\u307E\u3059\u3002${MAX_QUESTIONS_ADVISED} \u554F\u3092\u8D85\u3048\u308B\u3068\u3001\u9014\u4E2D\u3067\u3084\u3081\u308B\u4EBA\u304C\u5897\u3048\u307E\u3059`
-    );
-  }
-  const given = typeof raw2.estimateMinutes === "number" ? raw2.estimateMinutes : null;
-  const minutes = given ?? minutesFor(questions);
-  if (minutes > MAX_MINUTES_ADVISED && given === null) {
-    e.warn(
-      "sections",
-      `\u6240\u8981\u6642\u9593\u306E\u898B\u8FBC\u307F\u304C\u7D04 ${minutes} \u5206\u3067\u3059\u3002${MAX_MINUTES_ADVISED} \u5206\u4EE5\u5185\u3092\u76EE\u5B89\u306B\u3001\u5206\u3051\u308B\u3053\u3068\u3092\u8003\u3048\u3066\u304F\u3060\u3055\u3044`
-    );
-  }
-  if (answerable.length >= 5 && answerable.filter((q) => q.required).length / answerable.length > REQUIRED_RATIO_ADVISED) {
-    e.warn("sections", "\u5FC5\u9808\u306E\u8CEA\u554F\u304C\u591A\u3059\u304E\u307E\u3059\uFF08\u7B54\u3048\u306B\u304F\u3044\u8CEA\u554F\u306F\u3001\u5FC5\u9808\u306B\u3057\u306A\u3044\u65B9\u304C\u56DE\u7B54\u304C\u96C6\u307E\u308A\u307E\u3059\uFF09");
-  }
-  if (!id.ok || e.failed) return { result: fail(...e.errors), warnings: e.warnings };
-  const survey = {
-    format: "oshiete.survey/1",
-    id: id.value,
-    title: String(raw2.title),
-    description: isString(raw2.description) ? raw2.description : "",
-    version: raw2.version != null ? String(raw2.version) : "1",
-    round: isInteger(raw2.round) ? raw2.round : 1,
-    parent: parseParent(raw2.parent),
-    returnTo: isString(raw2.returnTo) ? raw2.returnTo : "",
-    thanks: isString(raw2.thanks) ? raw2.thanks : "",
-    layout: layout ?? "question",
-    theme: { accent: isObject(raw2.theme) && isString(raw2.theme.accent) ? raw2.theme.accent : void 0 },
-    comments: raw2.comments !== false,
-    askRespondent: raw2.askRespondent !== false,
-    estimateMinutes: given,
-    sections,
-    questions
-  };
-  return { result: ok(survey), warnings: e.warnings };
-}
-function parseSurvey(raw2) {
-  const { result, warnings } = inspectSurvey(raw2);
-  return result.ok ? ok({ survey: result.value, warnings }) : result;
-}
-function parseParent(v) {
-  return isObject(v) && isString(v.id) ? { id: v.id, round: isInteger(v.round) ? v.round : 1 } : void 0;
-}
-var isQuestionType = (v) => pick(v, QUESTION_TYPES) !== void 0;
-function parseQuestion(rq, qp, sectionId, scope, e) {
-  if (!isObject(rq)) {
-    e.error(qp, "\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
-    return void 0;
-  }
-  const id = parseQuestionId(rq.id);
-  if (!id.ok) {
-    e.error(`${qp}.id`, id.errors.join(""));
-    return void 0;
-  }
-  const type = rq.type;
-  if (!isQuestionType(type)) {
-    e.error(`${qp}.type`, `"${String(type)}" \u306F\u672A\u5BFE\u5FDC\u3067\u3059\uFF08${QUESTION_TYPES.join(" / ")}\uFF09`);
-    return void 0;
-  }
-  const kind = kinds[type];
-  return { id: id.value, question: parseKnownQuestion(rq, qp, id.value, sectionId, kind, scope, e) };
-}
-function parseKnownQuestion(rq, qp, id, sectionId, kind, scope, e) {
-  const title = isString(rq.title) ? rq.title : "";
-  const description = isString(rq.description) ? rq.description : "";
-  if (kind.answerable && !title.trim()) e.error(`${qp}.title`, "\u8CEA\u554F\u6587\u304C\u5FC5\u8981\u3067\u3059");
-  if (rq.recommended != null && !kind.recommendable)
-    e.error(`${qp}.recommended`, "single / multi / compare \u3060\u3051\u3067\u4F7F\u3048\u307E\u3059");
-  const required2 = kind.answerable && rq.required === true;
-  const showIf = rq.showIf == null ? void 0 : parseCondition(rq.showIf, `${qp}.showIf`, { ...scope, self: id }, e);
-  const common = {
-    id,
-    sectionId,
-    title,
-    description,
-    required: required2,
-    allowPass: kind.answerable && (rq.allowPass != null ? rq.allowPass === true : !required2),
-    comment: kind.answerable && (rq.comment != null ? rq.comment === true : kind.commentByDefault),
-    showIf,
-    intent: isString(rq.intent) ? rq.intent : void 0
-  };
-  const parsed = kind.parse(rq, common, qp, e);
-  if (parsed.ok) return parsed.value;
-  for (const issue3 of parsed.errors) e.error(issue3.path, issue3.message);
-  return void 0;
-}
-
-// src/shared/host/stored-survey.ts
-function surveyOf(stored) {
-  const parsed = parseSurvey(stored.definition);
-  invariant(parsed.ok, `\u4FDD\u5B58\u3055\u308C\u305F\u30A2\u30F3\u30B1\u30FC\u30C8 ${stored.id} \u306E\u5B9A\u7FA9\u304C\u3001\u691C\u67FB\u3092\u901A\u308A\u307E\u305B\u3093`);
-  return parsed.value.survey;
-}
-
-// src/shared/host/table.ts
-var PASS_TEXT = { unknown: "\uFF08\u308F\u304B\u3089\u306A\u3044\uFF09", declined: "\uFF08\u7B54\u3048\u305F\u304F\u306A\u3044\uFF09" };
-function tableCsv(survey, rows) {
-  const ids = survey.questions.filter(isAnswerable).map((q) => q.id);
-  const table2 = [["rid", "status", "submittedAt", ...ids]];
-  for (const row of rows) {
-    const byId = new Map(row.doc.answers.map((e) => [e.id, e]));
-    table2.push([
-      row.rid,
-      row.status,
-      row.submittedAt ?? "",
-      ...ids.map((id) => {
-        const e = byId.get(id);
-        return e === void 0 ? "" : e.text ?? PASS_TEXT[e.status] ?? "";
-      })
-    ]);
-  }
-  return encodeCsv(table2);
-}
-
-// src/shared/host/types.ts
-var isExpired = (s, now) => s.status === "open" && s.deadline !== null && Date.parse(s.deadline) <= Date.parse(now);
-var effectiveStatus = (s, now) => s.status === "open" && isExpired(s, now) ? "closed" : s.status;
-
-// src/shared/host/admin.ts
-function adminRow(s, respondents, now) {
-  return {
-    id: s.id,
-    title: s.title,
-    share: s.share,
-    status: s.status,
-    effectiveStatus: effectiveStatus(s, now),
-    expired: isExpired(s, now),
-    closeMessage: s.closeMessage,
-    deadline: s.deadline,
-    hash: s.hash,
-    hasPassword: s.passwordHash !== null,
-    createdAt: s.createdAt,
-    updatedAt: s.updatedAt,
-    respondents
-  };
-}
-async function listAdminSurveys(core) {
-  const now = core.clock.now();
-  const surveys = await core.repo.listSurveys();
-  return Promise.all(surveys.map(async (s) => adminRow(s, await core.repo.countResponses(s.id), now)));
-}
-var adminResponseOf = (survey, stored, r) => ({
-  rid: ridOf(r.pid),
-  status: r.submittedAt === null ? "partial" : "submitted",
-  updatedAt: r.updatedAt,
-  submittedAt: r.submittedAt,
-  doc: buildAnswersDoc(survey, r.sheet, { hash: stored.hash, now: r.updatedAt })
-});
-async function loaded(core, id) {
-  const stored = await core.repo.getSurvey(id);
-  if (stored === void 0) return fail({ kind: "not-found" });
-  const survey = surveyOf(stored);
-  const responses = (await core.repo.listResponses(id)).map((r) => adminResponseOf(survey, stored, r));
-  return ok({ stored, survey, responses });
-}
-async function adminDefinition(core, id) {
-  const stored = await core.repo.getSurvey(id);
-  return stored === void 0 ? fail({ kind: "not-found" }) : ok({ definition: stored.definition, hash: stored.hash });
-}
-async function withContributors(rooms, stored, responses) {
-  if (stored.share !== "collaborate" || !responses.some((r) => r.rid === ridOf(ROOM_PID))) return responses;
-  const { contributors: contributors2 } = await rooms.snapshot(stored.id);
-  return responses.map((r) => r.rid === ridOf(ROOM_PID) ? { ...r, contributors: contributors2 } : r);
-}
-async function adminResponses(core, rooms, id) {
-  const got = await loaded(core, id);
-  if (!got.ok) return got;
-  const { stored, responses } = got.value;
-  return ok({
-    survey: stored.definition,
-    hash: stored.hash,
-    share: stored.share,
-    responses: await withContributors(rooms, stored, responses)
-  });
-}
-var countsOf = (responses) => {
-  const submitted = responses.filter((r) => r.status === "submitted").length;
-  return { total: responses.length, submitted, partial: responses.length - submitted };
-};
-async function adminAggregate(core, id) {
-  const got = await loaded(core, id);
-  if (!got.ok) return got;
-  const { survey, responses } = got.value;
-  return ok({
-    respondents: countsOf(responses),
-    questions: aggregate(
-      survey,
-      responses.map((r) => ({ who: r.rid, doc: r.doc }))
-    )
-  });
-}
-async function adminTable(core, id) {
-  const got = await loaded(core, id);
-  return got.ok ? ok(tableCsv(got.value.survey, got.value.responses)) : got;
-}
-async function removeResponse(core, id, rid) {
-  const parsed = parseRid(rid);
-  if (!parsed.ok) return fail({ kind: "response-not-found" });
-  if (await core.repo.getSurvey(id) === void 0) return fail({ kind: "not-found" });
-  const matches = (await core.repo.listResponses(id)).filter((r) => ridOf(r.pid) === parsed.value);
-  const [only] = matches;
-  if (only === void 0 || matches.length > 1) return fail({ kind: "response-not-found" });
-  await core.repo.deleteResponse(id, only.pid);
-  return ok(true);
-}
-
-// src/shared/host/encoding.ts
-var encoder = new TextEncoder();
-var utf8 = (s) => encoder.encode(s);
-function toHex(bytes) {
-  let out = "";
-  for (const b of bytes) out += b.toString(16).padStart(2, "0");
-  return out;
-}
-function fromHex(hex3) {
-  if (hex3.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(hex3)) return void 0;
-  const out = new Uint8Array(hex3.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(hex3.slice(i * 2, i * 2 + 2), 16);
-  return out;
-}
-function toBase64Url(bytes) {
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-function fromBase64Url(text) {
-  if (!/^[A-Za-z0-9_-]*$/.test(text)) return void 0;
-  const padded = text.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text.length / 4) * 4, "=");
-  try {
-    const bin = atob(padded);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  } catch {
-    return void 0;
-  }
-}
-async function sha2562(bytes) {
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-}
-var sha256Hex = async (text) => toHex(await sha2562(utf8(text)));
-function equalBytes(a, b) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
-  return diff === 0;
-}
-
-// src/shared/host/basic.ts
-var SHA256_FORM = /^sha256=([0-9a-fA-F]{64})$/;
-async function parseAdmins(text) {
-  const admins = [];
-  for (const line of text.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (trimmed === "" || trimmed.startsWith("#")) continue;
-    const at = trimmed.indexOf(":");
-    if (at <= 0) continue;
-    const user = trimmed.slice(0, at);
-    const secret = trimmed.slice(at + 1);
-    if (secret === "") continue;
-    const hex3 = SHA256_FORM.exec(secret)?.[1];
-    const digest = hex3 === void 0 ? await sha2562(utf8(secret)) : fromHex(hex3);
-    if (digest !== void 0) admins.push({ user, digest });
-  }
-  return admins;
-}
-function credentialsOf(header) {
-  const m = /^Basic +([A-Za-z0-9+/_=-]+)$/i.exec(header ?? "");
-  if (m?.[1] === void 0) return void 0;
-  const bytes = fromBase64Url(m[1].replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""));
-  if (bytes === void 0) return void 0;
-  const decoded = new TextDecoder().decode(bytes);
-  const at = decoded.indexOf(":");
-  return at < 0 ? void 0 : { user: decoded.slice(0, at), password: decoded.slice(at + 1) };
-}
-async function authenticateAdmin(admins, header) {
-  const given = credentialsOf(header);
-  if (given === void 0) return void 0;
-  const [userDigest, passwordDigest] = await Promise.all([sha2562(utf8(given.user)), sha2562(utf8(given.password))]);
-  let found;
-  for (const admin of admins) {
-    const sameUser = equalBytes(await sha2562(utf8(admin.user)), userDigest);
-    const samePassword = equalBytes(admin.digest, passwordDigest);
-    if (sameUser && samePassword) found ??= admin.user;
-  }
-  return found;
-}
-
-// src/shared/host/cookie.ts
-var PASS_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
-var SKEW_MS = 5 * 60 * 1e3;
-var passCookieName = (sid) => `oshiete_s_${sid}`;
-function createPassSigner(secret) {
-  let key;
-  const hmacKey = () => {
-    key ??= crypto.subtle.importKey("raw", utf8(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
-    return key;
-  };
-  return {
-    async sign(pass) {
-      const payload = toBase64Url(utf8(JSON.stringify(pass)));
-      const mac3 = await crypto.subtle.sign("HMAC", await hmacKey(), utf8(payload));
-      return `${payload}.${toBase64Url(new Uint8Array(mac3))}`;
-    },
-    async verify(token, nowMs) {
-      const [payload, mac3, ...rest] = token.split(".");
-      if (payload === void 0 || mac3 === void 0 || rest.length > 0) return void 0;
-      const macBytes = fromBase64Url(mac3);
-      if (macBytes === void 0) return void 0;
-      if (!await crypto.subtle.verify("HMAC", await hmacKey(), macBytes, utf8(payload))) return void 0;
-      const body = fromBase64Url(payload);
-      if (body === void 0) return void 0;
-      return passOf(new TextDecoder().decode(body), nowMs);
-    }
-  };
-}
-function passOf(json4, nowMs) {
-  let raw2;
-  try {
-    raw2 = JSON.parse(json4);
-  } catch {
-    return void 0;
-  }
-  if (!isObject(raw2) || !isInteger(raw2.pv) || !isFiniteNumber(raw2.iat)) return void 0;
-  const sid = parseSurveyId(raw2.sid);
-  const pid = parsePid(raw2.pid);
-  if (!sid.ok || !pid.ok) return void 0;
-  if (raw2.iat > nowMs + SKEW_MS || nowMs - raw2.iat > PASS_MAX_AGE_SECONDS * 1e3) return void 0;
-  return { sid: sid.value, pid: pid.value, pv: raw2.pv, iat: raw2.iat };
-}
-
-// src/shared/host/errors.ts
-function describeHostError(e) {
-  switch (e.kind) {
-    case "not-found":
-      return ["\u898B\u3064\u304B\u308A\u307E\u305B\u3093"];
-    case "invalid-input":
-      return e.issues.map((i) => i.path ? `${i.path}: ${i.message}` : i.message);
-    case "closed":
-      return ["\u3053\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306F\u3001\u53D7\u3051\u4ED8\u3051\u3092\u7D42\u3048\u3066\u3044\u307E\u3059\uFF08\u53C2\u7167\u3060\u3051\u3067\u3059\uFF09"];
-    case "wrong-password":
-      return ["\u30D1\u30B9\u30EF\u30FC\u30C9\u304C\u9055\u3044\u307E\u3059"];
-    case "throttled":
-      return ["\u8A66\u884C\u304C\u591A\u3059\u304E\u307E\u3059\u3002\u3057\u3070\u3089\u304F\u3057\u3066\u304B\u3089\u3001\u3084\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044"];
-    case "definition-changed":
-      return [
-        `\u56DE\u7B54\u304C ${e.responses} \u4EF6\u3042\u308A\u3001\u5B9A\u7FA9\u304C\u5909\u308F\u308A\u307E\u3059\u3002\u4E0A\u66F8\u304D\u3059\u308B\u306B\u306F\u3001force\uFF08?force=1\u30FB--force\uFF09\u3092\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044\uFF08\u56DE\u7B54\u306F\u6B8B\u308A\u307E\u3059\u304C\u3001\u8CEA\u554F\u3068\u5408\u308F\u306A\u304F\u306A\u308B\u3053\u3068\u304C\u3042\u308A\u307E\u3059\uFF09`
-      ];
-    case "share-changed":
-      return [`\u5171\u6709\u306E\u3057\u304B\u305F\uFF08share\uFF09\u306F\u3001\u4F5C\u3063\u305F\u3042\u3068\u5909\u3048\u3089\u308C\u307E\u305B\u3093\uFF08\u3044\u307E\u306F ${e.current}\uFF09`];
-    case "too-large":
-      return [`\u5B9A\u7FA9\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${e.bytes} \u30D0\u30A4\u30C8\u3002${e.max} \u30D0\u30A4\u30C8\u307E\u3067\uFF09\u3002\u753B\u50CF\u3092\u5C0F\u3055\u304F\u3057\u3066\u304F\u3060\u3055\u3044`];
-    case "confirm-required":
-      return [`\u524A\u9664\u3059\u308B\u306B\u306F\u3001?confirm=${e.id} \u3092\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044\uFF08\u56DE\u7B54\u3082\u6D88\u3048\u307E\u3059\uFF09`];
-    case "response-not-found":
-      return ["\u305D\u306E\u56DE\u7B54\u306F\u3001\u3042\u308A\u307E\u305B\u3093"];
-  }
-}
-
-// src/shared/host/memory.ts
-function mergeResponse(existing, next) {
-  return {
-    ...next,
-    startedAt: existing?.startedAt ?? next.startedAt,
-    submittedAt: next.submittedAt ?? existing?.submittedAt ?? null
-  };
-}
-var countOf = (responses) => {
-  const submitted = responses.filter((r) => r.submittedAt !== null).length;
-  return { total: responses.length, submitted, partial: responses.length - submitted };
-};
-var InMemoryAttemptLog = class {
-  log = /* @__PURE__ */ new Map();
-  async count(key, sinceMs) {
-    return (this.log.get(key) ?? []).filter((at) => at > sinceMs).length;
-  }
-  async record(key, atMs) {
-    this.log.set(key, [...this.log.get(key) ?? [], atMs]);
-  }
-};
-
-// src/shared/host/password.ts
-var PBKDF2_ITERATIONS = 1e5;
-var SALT_BYTES = 16;
-var HASH_BITS = 256;
-var PASSWORD_MAX = 200;
-async function derive(password2, salt, iterations) {
-  const key = await crypto.subtle.importKey("raw", utf8(password2), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, HASH_BITS);
-  return new Uint8Array(bits);
-}
-async function hashPassword(password2, random) {
-  const salt = random.bytes(SALT_BYTES);
-  const hash2 = await derive(password2, salt, PBKDF2_ITERATIONS);
-  return `pbkdf2$${PBKDF2_ITERATIONS}$${toHex(salt)}$${toHex(hash2)}`;
-}
-async function verifyPassword(password2, stored) {
-  const [scheme, iterations, saltHex, hashHex, ...rest] = stored.split("$");
-  const count = Number(iterations);
-  if (scheme !== "pbkdf2" || rest.length > 0 || !Number.isInteger(count) || count < 1 || count > PBKDF2_ITERATIONS) {
-    return false;
-  }
-  const salt = fromHex(saltHex ?? "");
-  const expected = fromHex(hashHex ?? "");
-  if (salt === void 0 || expected === void 0 || salt.length === 0) return false;
-  return equalBytes(await derive(password2, salt, count), expected);
-}
-var PASSWORD_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
-function generatePassword(random) {
-  const bytes = random.bytes(16);
-  let out = "";
-  for (let i = 0; i < bytes.length; i++) {
-    if (i > 0 && i % 4 === 0) out += "-";
-    out += PASSWORD_ALPHABET[(bytes[i] ?? 0) & 31];
-  }
-  return out;
-}
-
-// src/shared/host/pid.ts
-function newPid(random) {
-  const pid = parsePid(toHex(random.bytes(16)));
-  invariant(pid.ok, "\u4E71\u6570\u304B\u3089\u4F5C\u3063\u305F pid \u304C\u300132 \u6841\u306E 16 \u9032\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
-  return pid.value;
-}
-
-// src/shared/host/ports.ts
-var webRandom = {
-  bytes(length) {
-    return crypto.getRandomValues(new Uint8Array(length));
-  }
-};
-
-// src/shared/host/publish.ts
-var DEFINITION_MAX_BYTES = 18e5;
-var CLOSE_MESSAGE_MAX = 1e3;
-var invalid = (path23, message) => fail({ kind: "invalid-input", issues: [{ path: path23, message }] });
-function parsePasswordChoice(body) {
-  const { password: password2, noPassword } = body;
-  if (noPassword !== void 0 && typeof noPassword !== "boolean")
-    return invalid("noPassword", "true \u304B false \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
-  if (password2 !== void 0 && password2 !== null) {
-    if (!isString(password2) || password2 === "" || [...password2].length > PASSWORD_MAX)
-      return invalid("password", `1\u301C${PASSWORD_MAX} \u5B57\u306E\u6587\u5B57\u5217\u306B\u3057\u3066\u304F\u3060\u3055\u3044`);
-    if (noPassword === true) return invalid("noPassword", "password \u3068\u4E00\u7DD2\u306B\u306F\u3001\u6307\u5B9A\u3067\u304D\u307E\u305B\u3093");
-    return ok({ kind: "set", value: password2 });
-  }
-  return ok(noPassword === true ? { kind: "none" } : void 0);
-}
-function parseDeadline(v, path23) {
-  if (v === null) return ok(null);
-  if (!isString(v) || !/^\d{4}-\d{2}-\d{2}/.test(v))
-    return invalid(path23, "ISO 8601 \u306E\u65E5\u6642\uFF08\u4F8B: 2026-12-31T23:59:00+09:00\uFF09\u304B null \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
-  const ms = Date.parse(v);
-  return Number.isNaN(ms) ? invalid(path23, "\u65E5\u6642\u3068\u3057\u3066\u8AAD\u3081\u307E\u305B\u3093") : ok(new Date(ms).toISOString());
-}
-var asBody = (raw2) => isObject(raw2) ? ok(raw2) : invalid("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
-var surveyIssues = (issues) => ({
-  kind: "invalid-input",
-  issues: issues.map((i) => ({ path: `survey${i.path ? `.${i.path}` : ""}`, message: i.message }))
-});
-function withGenerated(choice, core) {
-  if (choice !== void 0) return { effective: choice, generated: void 0 };
-  const generated = generatePassword(core.random);
-  return { effective: { kind: "set", value: generated }, generated };
-}
-async function passwordHashOf(choice, core) {
-  return choice.kind === "none" ? null : hashPassword(choice.value, core.random);
-}
-async function publishSurvey(core, id, rawBody, opts) {
-  const body = asBody(rawBody);
-  if (!body.ok) return body;
-  const share = SHARES.find((s) => s === body.value.share);
-  if (share === void 0) return invalid("share", `${SHARES.join(" \u304B ")} \u306E\u3069\u3061\u3089\u304B\u306B\u3057\u3066\u304F\u3060\u3055\u3044`);
-  const choice = parsePasswordChoice(body.value);
-  if (!choice.ok) return choice;
-  const deadline = body.value.deadline === void 0 ? ok(void 0) : parseDeadline(body.value.deadline, "deadline");
-  if (!deadline.ok) return deadline;
-  const definition = body.value.survey;
-  const parsed = parseSurvey(definition);
-  if (!parsed.ok) return fail(surveyIssues(parsed.errors));
-  const { survey } = parsed.value;
-  if (survey.id !== id) return invalid("survey.id", `URL \u306E id\uFF08${id}\uFF09\u3068\u3001\u5B9A\u7FA9\u306E id\uFF08${survey.id}\uFF09\u304C\u9055\u3044\u307E\u3059`);
-  const bytes = utf8(JSON.stringify(definition)).length;
-  if (bytes > DEFINITION_MAX_BYTES) return fail({ kind: "too-large", bytes, max: DEFINITION_MAX_BYTES });
-  const hash2 = hashSurvey(definition);
-  const now = core.clock.now();
-  const existing = await core.repo.getSurvey(id);
-  if (existing === void 0) {
-    const { effective, generated: password2 } = withGenerated(choice.value, core);
-    const stored = {
-      id,
-      title: survey.title,
-      share,
-      definition,
-      hash: hash2,
-      status: "open",
-      closeMessage: "",
-      deadline: deadline.value ?? null,
-      passwordHash: await passwordHashOf(effective, core),
-      passwordVersion: 1,
-      createdAt: now,
-      updatedAt: now
-    };
-    await core.repo.putSurvey(stored);
-    return ok({ survey: stored, created: true, ...password2 !== void 0 ? { password: password2 } : {} });
-  }
-  if (existing.share !== share) return fail({ kind: "share-changed", current: existing.share });
-  if (existing.hash !== hash2 && !opts.force) {
-    const { total } = await core.repo.countResponses(id);
-    if (total > 0) return fail({ kind: "definition-changed", responses: total });
-  }
-  const changed2 = {
-    ...existing,
-    title: survey.title,
-    definition,
-    hash: hash2,
-    deadline: deadline.value === void 0 ? existing.deadline : deadline.value,
-    ...choice.value ? { passwordHash: await passwordHashOf(choice.value, core), passwordVersion: existing.passwordVersion + 1 } : {},
-    updatedAt: now
-  };
-  await core.repo.putSurvey(changed2);
-  return ok({ survey: changed2, created: false });
-}
-async function existingOf(core, id) {
-  const found = await core.repo.getSurvey(id);
-  return found === void 0 ? fail({ kind: "not-found" }) : ok(found);
-}
-async function changePassword(core, id, rawBody) {
-  const body = asBody(rawBody);
-  if (!body.ok) return body;
-  const choice = parsePasswordChoice(body.value);
-  if (!choice.ok) return choice;
-  const found = await existingOf(core, id);
-  if (!found.ok) return found;
-  const { effective, generated: password2 } = withGenerated(choice.value, core);
-  const changed2 = {
-    ...found.value,
-    passwordHash: await passwordHashOf(effective, core),
-    passwordVersion: found.value.passwordVersion + 1,
-    updatedAt: core.clock.now()
-  };
-  await core.repo.putSurvey(changed2);
-  return ok({ survey: changed2, ...password2 !== void 0 ? { password: password2 } : {} });
-}
-async function closeSurvey(core, id, rawBody) {
-  const body = asBody(rawBody ?? {});
-  if (!body.ok) return body;
-  const { message } = body.value;
-  if (message !== void 0 && (!isString(message) || message.length > CLOSE_MESSAGE_MAX))
-    return invalid("message", `${CLOSE_MESSAGE_MAX} \u5B57\u4EE5\u5185\u306E\u6587\u5B57\u5217\u306B\u3057\u3066\u304F\u3060\u3055\u3044`);
-  const found = await existingOf(core, id);
-  if (!found.ok) return found;
-  const changed2 = {
-    ...found.value,
-    status: "closed",
-    closeMessage: message ?? "",
-    updatedAt: core.clock.now()
-  };
-  await core.repo.putSurvey(changed2);
-  return ok(changed2);
-}
-async function hideSurvey(core, id) {
-  const found = await existingOf(core, id);
-  if (!found.ok) return found;
-  const changed2 = { ...found.value, status: "hidden", updatedAt: core.clock.now() };
-  await core.repo.putSurvey(changed2);
-  return ok(changed2);
-}
-async function reopenSurvey(core, id, rawBody) {
-  const body = asBody(rawBody ?? {});
-  if (!body.ok) return body;
-  const deadline = body.value.deadline === void 0 ? ok(void 0) : parseDeadline(body.value.deadline, "deadline");
-  if (!deadline.ok) return deadline;
-  const found = await existingOf(core, id);
-  if (!found.ok) return found;
-  const changed2 = {
-    ...found.value,
-    status: "open",
-    closeMessage: "",
-    deadline: deadline.value === void 0 ? found.value.deadline : deadline.value,
-    updatedAt: core.clock.now()
-  };
-  await core.repo.putSurvey(changed2);
-  return ok(changed2);
-}
-async function removeSurvey(core, id, confirm) {
-  if (confirm !== id) return fail({ kind: "confirm-required", id });
-  const found = await existingOf(core, id);
-  if (!found.ok) return found;
-  await core.repo.deleteSurvey(id);
-  return ok(true);
-}
-var publishState = (s, now) => ({
-  status: s.status,
-  effectiveStatus: effectiveStatus(s, now),
-  deadline: s.deadline
-});
-
 // ../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
@@ -5923,7 +1465,7 @@ __export(external_exports, {
   optional: () => optional,
   output: () => output,
   overwrite: () => _overwrite,
-  parse: () => parse3,
+  parse: () => parse2,
   parseAsync: () => parseAsync2,
   partialRecord: () => partialRecord,
   pipe: () => pipe,
@@ -6275,7 +1817,7 @@ __export(core_exports2, {
   memoizer: () => memoizer,
   mergeValues: () => mergeValues,
   meta: () => meta,
-  parse: () => parse2,
+  parse: () => parse,
   parseAsync: () => parseAsync,
   parseURLObject: () => parseURLObject,
   prettifyError: () => prettifyError,
@@ -6317,7 +1859,7 @@ __export(util_exports, {
   assert: () => assert,
   assertEqual: () => assertEqual,
   assertIs: () => assertIs,
-  assertNever: () => assertNever2,
+  assertNever: () => assertNever,
   assertNotEqual: () => assertNotEqual,
   assignProp: () => assignProp,
   attachSchema: () => attachSchema,
@@ -6349,7 +1891,7 @@ __export(util_exports, {
   hexToUint8Array: () => hexToUint8Array,
   hide: () => hide,
   installLazyProp: () => installLazyProp,
-  isObject: () => isObject2,
+  isObject: () => isObject,
   isPlainObject: () => isPlainObject,
   issue: () => issue,
   joinValues: () => joinValues,
@@ -6366,7 +1908,7 @@ __export(util_exports, {
   own: () => own,
   parsedType: () => parsedType,
   partial: () => partial,
-  pick: () => pick2,
+  pick: () => pick,
   prefixIssues: () => prefixIssues,
   primitiveTypes: () => primitiveTypes,
   promiseAllObject: () => promiseAllObject,
@@ -6396,7 +1938,7 @@ function toZod() {
 }
 function assertIs(_arg) {
 }
-function assertNever2(_x) {
+function assertNever(_x) {
   throw new Error("Unexpected value in exhaustive check");
 }
 function assert(_) {
@@ -6574,7 +2116,7 @@ function slugify(input2) {
 }
 var captureStackTrace = "captureStackTrace" in Error ? Error.captureStackTrace : (..._args) => {
 };
-function isObject2(data) {
+function isObject(data) {
   return typeof data === "object" && data !== null && !Array.isArray(data);
 }
 var allowsEval = /* @__PURE__ */ cached(() => {
@@ -6593,7 +2135,7 @@ var allowsEval = /* @__PURE__ */ cached(() => {
   }
 });
 function isPlainObject(o) {
-  if (isObject2(o) === false)
+  if (isObject(o) === false)
     return false;
   const ctor = o.constructor;
   if (ctor === void 0)
@@ -6601,7 +2143,7 @@ function isPlainObject(o) {
   if (typeof ctor !== "function")
     return true;
   const prot = ctor.prototype;
-  if (isObject2(prot) === false)
+  if (isObject(prot) === false)
     return false;
   if (Object.prototype.hasOwnProperty.call(prot, "isPrototypeOf") === false) {
     return false;
@@ -6762,7 +2304,7 @@ var BIGINT_FORMAT_RANGES = {
   int64: [/* @__PURE__ */ BigInt("-9223372036854775808"), /* @__PURE__ */ BigInt("9223372036854775807")],
   uint64: [/* @__PURE__ */ BigInt(0), /* @__PURE__ */ BigInt("18446744073709551615")]
 };
-function pick2(schema, mask) {
+function pick(schema, mask) {
   const currDef = schema._zod.def;
   const checks = currDef.checks;
   const hasChecks = checks && checks.length > 0;
@@ -7495,7 +3037,7 @@ var _parse = (_Err) => {
   };
   return fn;
 };
-var parse2 = /* @__PURE__ */ _parse($ZodRealError);
+var parse = /* @__PURE__ */ _parse($ZodRealError);
 var _parseAsync = (_Err) => {
   const fn = async (schema, value, _ctx, params) => {
     const ctx = _ctx ? { ..._ctx, async: true } : { async: true };
@@ -9287,7 +4829,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
     }
     return propValues;
   });
-  const isObject4 = isObject2;
+  const isObject4 = isObject;
   const catchall = def.catchall;
   let value;
   const memo2 = globalConfig.memoizer;
@@ -9431,7 +4973,7 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     return doc.compile();
   };
   let fastpass;
-  const isObject4 = isObject2;
+  const isObject4 = isObject;
   const jit = !globalConfig.jitless;
   const allowsEval2 = allowsEval;
   const fastEnabled = jit && allowsEval2.value;
@@ -9648,7 +5190,7 @@ var $ZodDiscriminatedUnion = /* @__PURE__ */ $constructor("$ZodDiscriminatedUnio
   const disc = cached(() => discriminatorMap(def));
   inst._zod.parse = (payload, ctx) => {
     const input2 = payload.value;
-    if (!isObject2(input2)) {
+    if (!isObject(input2)) {
       payload.issues.push({
         code: "invalid_type",
         expected: "object",
@@ -10648,10 +6190,10 @@ var $ZodFunction = /* @__PURE__ */ $constructor("$ZodFunction", (inst, def) => {
       throw new Error("implement() must be called with a function");
     }
     return Object.defineProperty(function(...args) {
-      const parsedArgs = inst._def.input ? parse2(inst._def.input, args) : args;
+      const parsedArgs = inst._def.input ? parse(inst._def.input, args) : args;
       const result = Reflect.apply(func, this, parsedArgs);
       if (inst._def.output) {
-        return parse2(inst._def.output, result);
+        return parse(inst._def.output, result);
       }
       return result;
     }, "_zod", { value: inst._zod, enumerable: false });
@@ -22958,7 +18500,7 @@ var ZodRealError = /* @__PURE__ */ $constructor("ZodError", initializer2, void 0
 });
 
 // ../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/parse.js
-var parse3 = /* @__PURE__ */ _parse(ZodRealError);
+var parse2 = /* @__PURE__ */ _parse(ZodRealError);
 var parseAsync2 = /* @__PURE__ */ _parseAsync(ZodRealError);
 var safeParse2 = /* @__PURE__ */ _safeParse(ZodRealError);
 var safeParseAsync2 = /* @__PURE__ */ _safeParseAsync(ZodRealError);
@@ -23095,7 +18637,7 @@ var ZodType = /* @__PURE__ */ $constructor("ZodType", (inst, def) => {
     util_exports.own(this, "~standard", value);
   },
   parse: function _parse2(data, params) {
-    return parse3(this, data, params, { callee: _parse2 });
+    return parse2(this, data, params, { callee: _parse2 });
   },
   parseAsync: async function _parseAsync2(data, params) {
     return await parseAsync2(this, data, params, { callee: _parseAsync2 });
@@ -25442,6 +20984,2596 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
+// src/shared/json.ts
+var isObject2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+var isString = (v) => typeof v === "string";
+var isInteger = (v) => typeof v === "number" && Number.isInteger(v);
+var isFiniteNumber = (v) => typeof v === "number" && Number.isFinite(v);
+var asList = (v) => Array.isArray(v) ? v : null;
+function isFilled(v) {
+  if (v === null || v === void 0) return false;
+  if (typeof v === "string") return v.trim() !== "";
+  if (Array.isArray(v)) return v.length > 0;
+  if (isObject2(v)) return Object.keys(v).length > 0;
+  return true;
+}
+function pick2(v, allowed) {
+  return allowed.find((a) => a === v);
+}
+
+// src/shared/result.ts
+var ok = (value) => ({ ok: true, value });
+var fail = (...errors) => ({ ok: false, errors });
+var DefectError = class extends Error {
+  name = "DefectError";
+};
+function assertNever2(x, what = "\u5230\u9054\u3057\u306A\u3044\u306F\u305A\u306E\u5024") {
+  throw new DefectError(`${what}: ${JSON.stringify(x)}`);
+}
+function invariant(cond, message) {
+  if (!cond) throw new DefectError(message);
+}
+
+// src/shared/survey/issues.ts
+var IssueCollector = class {
+  errors = [];
+  warnings = [];
+  outer;
+  constructor(outer) {
+    this.outer = outer;
+  }
+  error(path23, message) {
+    this.errors.push({ path: path23, message });
+  }
+  warn(path23, message) {
+    if (this.outer) this.outer.warn(path23, message);
+    else this.warnings.push({ path: path23, message });
+  }
+  get failed() {
+    return this.errors.length > 0;
+  }
+  /** 問題がなければ、値を作って返す。あれば、集めた問題をすべて返す */
+  finish(build2) {
+    return this.errors.length > 0 ? fail(...this.errors) : ok(build2());
+  }
+};
+var formatIssue = (i) => i.path ? `${i.path}: ${i.message}` : i.message;
+
+// src/shared/survey/kinds/kind.ts
+var NO_EXTRAS = {};
+
+// src/shared/ids.ts
+var SURVEY_ID_MAX = 48;
+var SURVEY_ID = new RegExp(`^[a-z0-9][a-z0-9-]{0,${SURVEY_ID_MAX - 1}}$`);
+var QUESTION_ID = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
+var OPTION_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
+var parseSurveyId = (s) => typeof s === "string" && SURVEY_ID.test(s) ? ok(s) : fail("\u82F1\u5C0F\u6587\u5B57\u30FB\u6570\u5B57\u30FB\u30CF\u30A4\u30D5\u30F3\u3067\u300148 \u5B57\u4EE5\u5185\uFF08\u4F8B: customer-interview\uFF09");
+var parseQuestionId = (s) => typeof s === "string" && QUESTION_ID.test(s) ? ok(s) : fail("\u82F1\u5B57\u3067\u59CB\u307E\u308B\u82F1\u6570\u5B57\u30FB_ - \u306E 40 \u5B57\u4EE5\u5185");
+var parseOptionId = (s) => typeof s === "string" && OPTION_ID.test(s) ? ok(s) : fail("\u82F1\u6570\u5B57\u30FB_ - . \u3067 40 \u5B57\u4EE5\u5185");
+var asSectionId = (s) => s;
+var asSurveyHash = (s) => s;
+var toPercent = (n) => Math.round(Math.min(100, Math.max(0, Number.isFinite(n) ? n : 0)) * 10) / 10;
+
+// src/shared/survey/kinds/options.ts
+var strings = (v) => asList(v)?.filter(isString);
+function parseOptions(list2, at, field, bounds, e, extra = () => ({})) {
+  const out = [];
+  const items2 = asList(list2);
+  if (!items2) {
+    e.error(`${at}.${field}`, "\u914D\u5217\u304C\u5FC5\u8981\u3067\u3059");
+    return out;
+  }
+  if (items2.length < bounds[0] || items2.length > bounds[1]) {
+    e.error(`${at}.${field}`, `${bounds[0]}\u301C${bounds[1]} \u500B\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u3044\u307E ${items2.length} \u500B\uFF09`);
+  }
+  const seen = /* @__PURE__ */ new Set();
+  items2.forEach((item, i) => {
+    const p = `${at}.${field}[${i}]`;
+    const o = isString(item) ? { label: item } : item;
+    if (!isObject2(o) || !isString(o.label) || !o.label.trim()) {
+      e.error(p, "label\uFF08\u8868\u793A\u3059\u308B\u6587\u5B57\uFF09\u304C\u5FC5\u8981\u3067\u3059");
+      return;
+    }
+    const extras = extra(o, p);
+    const rawId = o.id === void 0 || o.id === null ? `o${i + 1}` : String(o.id);
+    const id = parseOptionId(rawId);
+    if (!id.ok) {
+      e.error(`${p}.id`, `"${rawId}" \u306F\u4F7F\u3048\u307E\u305B\u3093\uFF08\u82F1\u6570\u5B57\u30FB_ - . \u3067 40 \u5B57\u4EE5\u5185\uFF09`);
+      return;
+    }
+    if (seen.has(rawId)) {
+      e.error(`${p}.id`, `"${rawId}" \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059`);
+      return;
+    }
+    seen.add(rawId);
+    const option = {
+      id: id.value,
+      label: o.label,
+      description: isString(o.description) ? o.description : void 0,
+      image: isString(o.image) ? o.image : void 0,
+      other: o.other === true ? true : void 0,
+      exclusive: o.exclusive === true ? true : void 0,
+      pros: strings(o.pros),
+      cons: strings(o.cons),
+      aside: isString(o.aside) ? o.aside : void 0,
+      ...extras
+    };
+    out.push(option);
+  });
+  return out;
+}
+function parseRecommendation(raw2, options, at, e) {
+  const why = isString(raw2.why) ? raw2.why : void 0;
+  const reversible = typeof raw2.reversible === "boolean" ? raw2.reversible : void 0;
+  if (raw2.recommended === void 0 || raw2.recommended === null) return { why, reversible };
+  const wanted = asList(raw2.recommended) ?? [raw2.recommended];
+  const recommended = [];
+  for (const r of wanted) {
+    const found = options.find((o) => o.id === r);
+    if (found) recommended.push(found.id);
+    else e.error(`${at}.recommended`, `"${String(r)}" \u306F\u9078\u629E\u80A2\u306B\u3042\u308A\u307E\u305B\u3093`);
+  }
+  return { recommended, why, reversible };
+}
+var optionIds = (options) => new Set(options.map((o) => o.id));
+var otherText = (a) => isString(a?.other) ? a.other.trim() : "";
+function parseAllowOther(raw2, options, at, e) {
+  if (raw2.allowOther !== true) return;
+  const id = parseOptionId("other");
+  if (options.some((o) => o.id === "other")) {
+    e.error(`${at}.options`, 'allowOther \u3092\u4F7F\u3046\u3068\u304D\u306F\u3001id "other" \u306E\u9078\u629E\u80A2\u3092\u4F5C\u3089\u306A\u3044\u3067\u304F\u3060\u3055\u3044');
+  } else if (id.ok) {
+    options.push({
+      id: id.value,
+      label: isString(raw2.otherLabel) && raw2.otherLabel ? raw2.otherLabel : "\u305D\u306E\u4ED6",
+      other: true
+    });
+  }
+}
+
+// src/shared/survey/kinds/timing.ts
+var readingSeconds = (q) => Math.min(60, Math.ceil(q.description.length / 20));
+
+// src/shared/survey/kinds/allocate.ts
+var shares = (q, v) => {
+  const out = {};
+  if (!isObject2(v)) return out;
+  for (const o of q.options) {
+    const n = v[o.id];
+    if (typeof n === "number" && n > 0) out[o.id] = n;
+  }
+  return out;
+};
+var totalOf = (v) => Object.values(v).reduce((sum, n) => sum + n, 0);
+var allocateKind = {
+  answerable: true,
+  recommendable: false,
+  commentByDefault: true,
+  parse(raw2, common, at, warnings) {
+    const e = new IssueCollector(warnings);
+    const options = parseOptions(raw2.options, at, "options", [2, 12], e);
+    const total = raw2.total === void 0 || raw2.total === null ? 100 : raw2.total;
+    const step = raw2.step === void 0 || raw2.step === null ? 5 : raw2.step;
+    if (!isInteger(total) || total < 1) e.error(`${at}.total`, "1 \u4EE5\u4E0A\u306E\u6574\u6570");
+    if (!isInteger(step) || step < 1 || isInteger(total) && step > total)
+      e.error(`${at}.step`, "1 \u4EE5\u4E0A\u3001total \u4EE5\u4E0B\u306E\u6574\u6570");
+    else if (isInteger(total) && total % step !== 0)
+      e.error(`${at}.step`, `total\uFF08${total}\uFF09\u3092\u5272\u308A\u5207\u308C\u308B\u5024\u306B\u3057\u3066\u304F\u3060\u3055\u3044`);
+    return e.finish(() => ({
+      ...common,
+      type: "allocate",
+      options,
+      total: isInteger(total) ? total : 100,
+      step: isInteger(step) ? step : 5,
+      unit: isString(raw2.unit) ? raw2.unit : "%"
+    }));
+  },
+  stateOf(q, a) {
+    const sum = totalOf(shares(q, a?.value));
+    if (sum === 0) return "empty";
+    return sum === q.total ? "complete" : "partial";
+  },
+  reasonOf(q, a) {
+    return `\u5408\u8A08\u3092 ${q.total}${q.unit}\u306B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u3044\u307E ${totalOf(shares(q, a?.value))}${q.unit}\uFF09`;
+  },
+  textOf(q, a) {
+    const v = shares(q, a?.value);
+    return q.options.filter((o) => o.id in v).map((o) => `${o.label}\uFF1A${v[o.id]}${q.unit}`).join("\n");
+  },
+  clean: (q, a) => shares(q, a.value),
+  fits: (_q, value) => isObject2(value),
+  extras: () => NO_EXTRAS,
+  markdown(q, e) {
+    if (e.status !== "answered" && e.status !== "partial") return null;
+    const v = isObject2(e.value) ? e.value : {};
+    return q.options.map((o) => `- ${o.label}\uFF1A${v[o.id] || 0}${q.unit}`);
+  },
+  seconds: (q) => 60 + readingSeconds(q)
+};
+
+// src/shared/answers/lines.ts
+var mdCell = (s) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+var quote = (s) => s.split("\n").map((x) => `> ${x}`);
+var boldLines = (e) => (e.text ?? "").split("\n").map((x) => `**${x}**`);
+var labelOf = (list2, id) => list2.find((o) => o.id === id)?.label ?? id;
+var checkLine = (on, label) => `- [${on ? "x" : " "}] ${on ? `**${label}**` : label}`;
+
+// src/shared/survey/preview.ts
+var BLOCK_TYPES = ["image", "html", "mermaid", "code", "markdown"];
+var BLOCK_LABEL = {
+  image: "\u753B\u50CF",
+  html: "\u30E2\u30C3\u30AF\u30A2\u30C3\u30D7",
+  mermaid: "\u56F3",
+  code: "\u30B3\u30FC\u30C9",
+  markdown: "\u8AAC\u660E"
+};
+var MAX_BLOCKS = 8;
+var requiredField = (type) => type === "image" ? "src" : type === "code" ? "code" : "content";
+function parsePreview(value, at, e) {
+  const raw2 = isString(value) ? [{ type: "markdown", content: value }] : asList(value);
+  if (!raw2?.length) {
+    e.error(at, "preview\uFF08\u30D7\u30EC\u30D3\u30E5\u30FC\u306E\u914D\u5217\u3002image / html / mermaid / code / markdown\uFF09\u304C\u5FC5\u8981\u3067\u3059");
+    return [];
+  }
+  if (raw2.length > MAX_BLOCKS) e.error(at, `\u30D7\u30EC\u30D3\u30E5\u30FC\u306F ${MAX_BLOCKS} \u500B\u307E\u3067\u3067\u3059`);
+  const out = [];
+  raw2.forEach((b, i) => {
+    const bp = `${at}[${i}]`;
+    const type = isObject2(b) ? pick2(b.type, BLOCK_TYPES) : void 0;
+    if (!isObject2(b) || !type) {
+      const given = isObject2(b) && b.type ? `"${String(b.type)}" \u306F\u4F7F\u3048\u307E\u305B\u3093\u3002` : "";
+      e.error(`${bp}.type`, `${given}${BLOCK_TYPES.join(" / ")} \u306E\u3069\u308C\u304B`);
+      return;
+    }
+    const field = requiredField(type);
+    const body = b[field];
+    if (!isString(body) || !body.trim()) {
+      e.error(`${bp}.${field}`, "\u5FC5\u8981\u3067\u3059");
+      return;
+    }
+    switch (type) {
+      case "image":
+        out.push({
+          type,
+          src: body,
+          alt: isString(b.alt) ? b.alt : void 0,
+          caption: isString(b.caption) ? b.caption : void 0
+        });
+        return;
+      case "html":
+        out.push({ type, content: body, height: typeof b.height === "number" ? b.height : void 0 });
+        return;
+      case "mermaid":
+        out.push({ type, content: body });
+        return;
+      case "code":
+        out.push({ type, code: body, lang: isString(b.lang) ? b.lang : void 0 });
+        return;
+      case "markdown":
+        out.push({ type, content: body });
+        return;
+      default:
+        assertNever2(type);
+    }
+  });
+  return out;
+}
+function pinWhere(q, pin) {
+  const o = q.options.find((x) => x.id === pin.opt);
+  if (!o) return String(pin.opt);
+  const blocks = o.preview ?? [];
+  const b = blocks[pin.block];
+  if (!b) return o.label;
+  const n = blocks.slice(0, pin.block + 1).filter((x) => x.type === b.type).length;
+  const same = blocks.filter((x) => x.type === b.type).length;
+  return `${o.label}\u30FB${BLOCK_LABEL[b.type]}${same > 1 ? ` ${n}` : ""}`;
+}
+
+// src/shared/survey/kinds/compare.ts
+var COMPARE_OPTIONS = [2, 8];
+var COMPARE_MAX_OPTIONS = COMPARE_OPTIONS[1];
+var PINS_MAX = 50;
+var COLUMNS = [1, 2, 3, 4];
+var chosenOf = (q, v) => {
+  const ids = optionIds(q.options);
+  return (asList(v) ?? [v]).filter(isString).filter((x) => ids.has(x));
+};
+function fitOpinions(q, notes, pins) {
+  const kept = {};
+  for (const o of q.options) {
+    const text = notes !== void 0 && Object.hasOwn(notes, o.id) ? notes[o.id]?.trim() : void 0;
+    if (text) kept[o.id] = text;
+  }
+  const options = new Map(q.options.map((o) => [o.id, o]));
+  const fitted = [];
+  for (const p of pins ?? []) {
+    if (fitted.length >= PINS_MAX) break;
+    const option = options.get(p.opt);
+    const text = p.text.trim();
+    if (option === void 0 || !text || p.block < 0 || p.block >= (option.preview?.length ?? 0)) continue;
+    fitted.push({ opt: option.id, block: p.block, x: toPercent(p.x), y: toPercent(p.y), text });
+  }
+  return {
+    ...Object.keys(kept).length > 0 ? { notes: kept } : {},
+    ...fitted.length > 0 ? { pins: fitted } : {}
+  };
+}
+var extrasOf = (q, a) => {
+  if (!a) return {};
+  const { notes, pins } = fitOpinions(q, a.notes, a.pins);
+  return { notes, pins: pins?.map((p) => ({ ...p, where: pinWhere(q, p) })) };
+};
+var compareKind = {
+  answerable: true,
+  recommendable: true,
+  commentByDefault: false,
+  parse(raw2, common, at, warnings) {
+    const e = new IssueCollector(warnings);
+    const options = parseOptions(raw2.options, at, "options", COMPARE_OPTIONS, e, (o, p) => ({
+      preview: parsePreview(o.preview, `${p}.preview`, e)
+    }));
+    const pickMode = pick2(raw2.pick, ["one", "multi"]);
+    if (raw2.pick !== void 0 && raw2.pick !== null && !pickMode) e.error(`${at}.pick`, "one / multi");
+    const columns = pick2(raw2.columns, COLUMNS);
+    if (raw2.columns !== void 0 && raw2.columns !== null && columns === void 0)
+      e.error(`${at}.columns`, "1\u301C4 \u306E\u6574\u6570");
+    const recommendation = parseRecommendation(raw2, options, at, e);
+    return e.finish(() => ({
+      ...common,
+      type: "compare",
+      options,
+      pick: pickMode ?? "one",
+      columns: columns ?? null,
+      allowMore: raw2.allowMore !== false,
+      ...recommendation
+    }));
+  },
+  stateOf(q, a) {
+    const v = a?.value;
+    if (q.pick === "multi") return Array.isArray(v) && chosenOf(q, v).length ? "complete" : "empty";
+    return isString(v) && optionIds(q.options).has(v) ? "complete" : "empty";
+  },
+  reasonOf: () => "\u5165\u529B\u304C\u9014\u4E2D\u3067\u3059",
+  textOf: (q, a) => chosenOf(q, a?.value).map((x) => labelOf(q.options, x)).join("\u3001"),
+  clean: (q, a) => q.pick === "multi" ? chosenOf(q, a.value) : a.value ?? "",
+  fits: (q, value) => q.pick === "multi" ? Array.isArray(value) && value.every((x) => optionIds(q.options).has(x)) : isString(value) && optionIds(q.options).has(value),
+  extras: extrasOf,
+  markdown(q, e) {
+    const isAnswered = e.status === "answered" || e.status === "partial";
+    if (!isAnswered && !e.notes && !e.pins) return null;
+    const chosen = new Set(
+      Array.isArray(e.value) ? e.value : e.value === void 0 || e.value === null ? [] : [e.value]
+    );
+    const lines = [];
+    for (const o of q.options) {
+      lines.push(checkLine(chosen.has(o.id), o.label));
+      const note = e.notes?.[o.id];
+      if (note) lines.push(`  - \u610F\u898B\uFF1A${note.replace(/\n/g, " ")}`);
+    }
+    if (e.pins?.length) {
+      lines.push("", "**\u30D4\u30F3\u4ED8\u304D\u30B3\u30E1\u30F3\u30C8**\uFF08\u30D7\u30EC\u30D3\u30E5\u30FC\u306E\u4F4D\u7F6E\u306F\u3001\u5DE6\u4E0A\u3092 0%\u30FB\u53F3\u4E0B\u3092 100% \u3068\u3057\u305F\u5272\u5408\uFF09", "");
+      e.pins.forEach((p, i) => {
+        lines.push(`${i + 1}. \u3010${pinWhere(q, p)}\uFF08\u5DE6\u304B\u3089 ${p.x}%\u30FB\u4E0A\u304B\u3089 ${p.y}%\uFF09\u3011${p.text.replace(/\n/g, " ")}`);
+      });
+    }
+    return lines;
+  },
+  seconds: (q) => 45 + Math.min(60, Math.ceil(q.description.length / 20))
+};
+
+// src/shared/survey/kinds/date.ts
+var ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+var dateKind = {
+  answerable: true,
+  recommendable: false,
+  commentByDefault: false,
+  parse: (_raw, common, _at, warnings) => new IssueCollector(warnings).finish(() => ({ ...common, type: "date" })),
+  stateOf: (_q, a) => isString(a?.value) && ISO_DATE.test(a.value) ? "complete" : "empty",
+  reasonOf: () => "\u5165\u529B\u304C\u9014\u4E2D\u3067\u3059",
+  textOf: (_q, a) => String(a?.value ?? "").trim(),
+  clean: (_q, a) => a.value ?? "",
+  fits: (_q, value) => isString(value),
+  extras: () => NO_EXTRAS,
+  markdown: (_q, e) => e.status === "answered" || e.status === "partial" ? boldLines(e) : null,
+  seconds: (q) => 10 + readingSeconds(q)
+};
+
+// src/shared/survey/kinds/info.ts
+var infoKind = {
+  answerable: false,
+  recommendable: false,
+  commentByDefault: false,
+  parse(raw2, common, at, warnings) {
+    const e = new IssueCollector(warnings);
+    if (!common.description.trim() && !common.title.trim()) e.error(at, "info \u306B\u306F\u3001title \u304B description \u304C\u5FC5\u8981\u3067\u3059");
+    return e.finish(() => ({
+      ...common,
+      type: "info",
+      tone: pick2(raw2.tone, ["info", "tip", "warn"]) ?? "info"
+    }));
+  },
+  stateOf: () => "empty",
+  reasonOf: () => "\u5165\u529B\u304C\u9014\u4E2D\u3067\u3059",
+  textOf: () => "",
+  clean: () => "",
+  fits: () => false,
+  extras: () => NO_EXTRAS,
+  markdown: () => null,
+  seconds: (q) => Math.min(60, 5 + Math.ceil(q.description.length / 25))
+};
+
+// src/shared/survey/kinds/fields.ts
+function integerField(raw2, field, at, e) {
+  const v = raw2[field];
+  if (v === void 0 || v === null) return void 0;
+  if (isInteger(v)) return v;
+  e.error(`${at}.${field}`, "\u6574\u6570\u304C\u5FC5\u8981\u3067\u3059");
+  return void 0;
+}
+function numberField(raw2, field, at, e) {
+  const v = raw2[field];
+  if (v === void 0 || v === null) return void 0;
+  if (typeof v === "number") return v;
+  e.error(`${at}.${field}`, "\u6570\u5024\u304C\u5FC5\u8981\u3067\u3059");
+  return void 0;
+}
+var stringField = (v) => isString(v) ? v : void 0;
+
+// src/shared/survey/kinds/list.ts
+var items = (a) => (asList(a?.value) ?? []).filter(isString).filter((x) => x.trim()).map((x) => x.trim());
+var listKind = {
+  answerable: true,
+  recommendable: false,
+  commentByDefault: false,
+  parse(raw2, common, at, warnings) {
+    const e = new IssueCollector(warnings);
+    const min = integerField(raw2, "min", at, e);
+    integerField(raw2, "max", at, e);
+    return e.finish(() => ({
+      ...common,
+      type: "list",
+      min,
+      max: isInteger(raw2.max) ? raw2.max : 10,
+      placeholder: stringField(raw2.placeholder)
+    }));
+  },
+  stateOf(q, a) {
+    if (!Array.isArray(a?.value)) return "empty";
+    const n = items(a).length;
+    if (!n) return "empty";
+    return n >= (q.min || 1) ? "complete" : "partial";
+  },
+  reasonOf(q, a) {
+    const rest = (q.min || 1) - items(a).length;
+    return rest > 0 ? `\u3042\u3068 ${rest} \u500B\u3001\u66F8\u3044\u3066\u304F\u3060\u3055\u3044` : `${q.min || 1} \u500B\u4EE5\u4E0A\u3001\u66F8\u3044\u3066\u304F\u3060\u3055\u3044`;
+  },
+  textOf: (_q, a) => items(a).map((x, i) => `${i + 1}. ${x}`).join("\n"),
+  clean: (_q, a) => items(a),
+  fits: (_q, value) => Array.isArray(value) && value.every(isString),
+  extras: () => NO_EXTRAS,
+  markdown: (_q, e) => e.status === "answered" || e.status === "partial" ? (e.text ?? "").split("\n") : null,
+  seconds: (q) => 60 + readingSeconds(q)
+};
+
+// src/shared/survey/kinds/matrix.ts
+var cells = (v) => isObject2(v) ? v : {};
+var unansweredRows = (q, a) => {
+  const v = cells(a?.value);
+  const cols = optionIds(q.columns);
+  return q.rows.filter((r) => {
+    const x = v[r.id];
+    const list2 = asList(x);
+    const ok2 = q.multiple ? list2?.some((y) => isString(y) && cols.has(y)) === true : isString(x) && cols.has(x);
+    return !ok2;
+  }).length;
+};
+var matrixKind = {
+  answerable: true,
+  recommendable: false,
+  commentByDefault: true,
+  parse(raw2, common, at, warnings) {
+    const e = new IssueCollector(warnings);
+    const rows = parseOptions(raw2.rows, at, "rows", [1, 20], e);
+    const columns = parseOptions(raw2.columns, at, "columns", [2, 10], e);
+    return e.finish(() => ({
+      ...common,
+      type: "matrix",
+      rows,
+      columns,
+      multiple: raw2.multiple === true
+    }));
+  },
+  stateOf(q, a) {
+    if (!isObject2(a?.value)) return "empty";
+    const v = a.value;
+    if (!q.rows.some((r) => isFilled(v[r.id]))) return "empty";
+    return unansweredRows(q, a) === 0 ? "complete" : "partial";
+  },
+  reasonOf: (q, a) => `\u3042\u3068 ${unansweredRows(q, a)} \u884C\u3001\u7B54\u3048\u3066\u304F\u3060\u3055\u3044`,
+  textOf(q, a) {
+    const v = cells(a?.value);
+    const lines = [];
+    for (const r of q.rows) {
+      const x = v[r.id];
+      if (!isFilled(x)) continue;
+      const list2 = asList(x);
+      lines.push(
+        `${r.label}\uFF1A${list2 ? list2.map((y) => labelOf(q.columns, String(y))).join("\u3001") : labelOf(q.columns, String(x))}`
+      );
+    }
+    return lines.join("\n");
+  },
+  clean(q, a) {
+    const v = cells(a.value);
+    const out = {};
+    for (const r of q.rows) {
+      const x = v[r.id];
+      if (!isFilled(x)) continue;
+      const list2 = asList(x);
+      if (list2) out[r.id] = list2.map(String);
+      else if (isString(x) || typeof x === "number") out[r.id] = x;
+    }
+    return out;
+  },
+  fits: (_q, value) => isObject2(value),
+  extras: () => NO_EXTRAS,
+  markdown(q, e) {
+    if (e.status !== "answered" && e.status !== "partial") return null;
+    const v = cells(e.value);
+    const lines = [
+      `| | ${q.columns.map((c) => mdCell(c.label)).join(" | ")} |`,
+      `|---|${q.columns.map(() => ":-:").join("|")}|`
+    ];
+    for (const r of q.rows) {
+      const x = v[r.id];
+      const set2 = new Set(Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x]);
+      lines.push(`| ${mdCell(r.label)} | ${q.columns.map((c) => set2.has(c.id) ? "**\u25CF**" : "").join(" | ")} |`);
+    }
+    return lines;
+  },
+  seconds: (q) => 15 * q.rows.length + readingSeconds(q)
+};
+
+// src/shared/survey/kinds/single.ts
+var choiceState = (q, a) => {
+  const v = a?.value;
+  if (!isString(v)) return "empty";
+  const o = q.options.find((x) => x.id === v);
+  if (!o) return "empty";
+  return o.other && !otherText(a) ? "partial" : "complete";
+};
+var choiceText = (q, a) => {
+  const o = q.options.find((x) => x.id === a?.value);
+  if (!o) return "";
+  const other = otherText(a);
+  return o.other ? o.label + (other ? `\uFF1A${other}` : "") : o.label;
+};
+var choiceMarkdown = (q, e) => {
+  if (e.status !== "answered" && e.status !== "partial") return null;
+  const chosen = new Set(Array.isArray(e.value) ? e.value : [e.value]);
+  return q.options.map((o) => {
+    const on = chosen.has(o.id);
+    const text = o.other && on && e.other ? `${o.label}\uFF1A${e.other}` : o.label;
+    return checkLine(on, text);
+  });
+};
+var singleKind = {
+  answerable: true,
+  recommendable: true,
+  commentByDefault: true,
+  parse(raw2, common, at, warnings) {
+    const e = new IssueCollector(warnings);
+    const options = parseOptions(raw2.options, at, "options", [2, 30], e);
+    parseAllowOther(raw2, options, at, e);
+    const recommendation = parseRecommendation(raw2, options, at, e);
+    const style = pick2(raw2.style, ["cards", "list", "dropdown"]);
+    if (raw2.style !== void 0 && raw2.style !== null && style === void 0)
+      e.error(`${at}.style`, "cards / list / dropdown");
+    return e.finish(() => ({ ...common, type: "single", options, style, ...recommendation }));
+  },
+  stateOf: choiceState,
+  reasonOf: () => "\u300C\u305D\u306E\u4ED6\u300D\u306E\u5185\u5BB9\u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044",
+  textOf: choiceText,
+  clean: (_q, a) => a.value ?? "",
+  fits: (q, value) => isString(value) && optionIds(q.options).has(value),
+  extras: () => NO_EXTRAS,
+  markdown: choiceMarkdown,
+  seconds: (q) => 15 + readingSeconds(q)
+};
+
+// src/shared/survey/kinds/multi.ts
+var chosenIds = (q, a) => {
+  const ids = optionIds(q.options);
+  return (asList(a?.value) ?? []).filter(isString).filter((x) => ids.has(x));
+};
+var multiKind = {
+  answerable: true,
+  recommendable: true,
+  commentByDefault: true,
+  parse(raw2, common, at, warnings) {
+    const e = new IssueCollector(warnings);
+    const options = parseOptions(raw2.options, at, "options", [2, 30], e);
+    parseAllowOther(raw2, options, at, e);
+    const min = integerField(raw2, "min", at, e);
+    const max = integerField(raw2, "max", at, e);
+    if (min !== void 0 && max !== void 0 && min > max) e.error(at, "min \u304C max \u3088\u308A\u5927\u304D\u3044\u3067\u3059");
+    if (max !== void 0 && max > options.length) warnings.warn(`${at}.max`, "\u9078\u629E\u80A2\u306E\u6570\u3088\u308A\u5927\u304D\u3044\u3067\u3059");
+    const recommendation = parseRecommendation(raw2, options, at, e);
+    const style = pick2(raw2.style, ["cards", "list", "dropdown"]);
+    if (raw2.style !== void 0 && raw2.style !== null && style === void 0)
+      e.error(`${at}.style`, "cards / list / dropdown");
+    else if (style === "dropdown") e.error(`${at}.style`, "multi \u3067\u306F dropdown \u306F\u4F7F\u3048\u307E\u305B\u3093");
+    return e.finish(() => ({ ...common, type: "multi", options, min, max, ...recommendation }));
+  },
+  stateOf(q, a) {
+    const ok2 = chosenIds(q, a);
+    if (!ok2.length) return "empty";
+    if (ok2.some((x) => q.options.find((o) => o.id === x)?.other) && !otherText(a)) return "partial";
+    if (q.min != null && ok2.length < q.min) return "partial";
+    if (q.max != null && ok2.length > q.max) return "partial";
+    return "complete";
+  },
+  reasonOf(q, a) {
+    const n = chosenIds(q, a).length;
+    if (q.min != null && n < q.min) return `${q.min} \u500B\u4EE5\u4E0A\u3001\u9078\u3093\u3067\u304F\u3060\u3055\u3044`;
+    if (q.max != null && n > q.max) return `${q.max} \u500B\u307E\u3067\u9078\u3079\u307E\u3059`;
+    return "\u300C\u305D\u306E\u4ED6\u300D\u306E\u5185\u5BB9\u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044";
+  },
+  textOf(q, a) {
+    const other = otherText(a);
+    return chosenIds(q, a).map((x) => {
+      const o = q.options.find((y) => y.id === x);
+      if (!o) return x;
+      return o.other && other ? `${o.label}\uFF1A${other}` : o.label;
+    }).join("\u3001");
+  },
+  clean: (q, a) => chosenIds(q, a),
+  fits: (q, value) => {
+    const ids = optionIds(q.options);
+    return Array.isArray(value) && value.every((x) => ids.has(x));
+  },
+  extras: () => NO_EXTRAS,
+  markdown: choiceMarkdown,
+  seconds: (q) => 25 + readingSeconds(q)
+};
+
+// src/shared/survey/kinds/number.ts
+function rangeMessage(q) {
+  const { min, max } = q;
+  const unit = q.unit ? ` ${q.unit}` : "";
+  if (typeof min === "number" && typeof max === "number") return `${min}\u301C${max}${unit} \u306E\u7BC4\u56F2\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044`;
+  if (typeof min === "number") return `${min}${unit} \u4EE5\u4E0A\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044`;
+  return `${max}${unit} \u4EE5\u4E0B\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044`;
+}
+function invalidReason(q, a) {
+  const v = a?.value;
+  if (!isFiniteNumber(v)) return null;
+  return typeof q.min === "number" && v < q.min || typeof q.max === "number" && v > q.max ? rangeMessage(q) : null;
+}
+var numberKind = {
+  answerable: true,
+  recommendable: false,
+  commentByDefault: false,
+  parse(raw2, common, at, warnings) {
+    const e = new IssueCollector(warnings);
+    const min = numberField(raw2, "min", at, e);
+    const max = numberField(raw2, "max", at, e);
+    const step = numberField(raw2, "step", at, e);
+    return e.finish(() => ({ ...common, type: "number", unit: stringField(raw2.unit), min, max, step }));
+  },
+  stateOf(q, a) {
+    if (!isFiniteNumber(a?.value)) return "empty";
+    return invalidReason(q, a) === null ? "complete" : "partial";
+  },
+  invalidReason,
+  reasonOf: (q, a) => invalidReason(q, a) ?? rangeMessage(q),
+  textOf: (q, a) => String(a?.value) + (q.unit ? ` ${q.unit}` : ""),
+  clean: (_q, a) => a.value ?? "",
+  fits: (_q, value) => typeof value === "number",
+  extras: () => NO_EXTRAS,
+  markdown: (_q, e) => e.status === "answered" || e.status === "partial" ? boldLines(e) : null,
+  seconds: (q) => 15 + readingSeconds(q)
+};
+
+// src/shared/survey/kinds/rank.ts
+var ranked = (q, a) => {
+  const ids = optionIds(q.options);
+  const list2 = (asList(a?.value) ?? []).filter(isString);
+  return list2.filter((x, i) => ids.has(x) && list2.indexOf(x) === i);
+};
+var rankKind = {
+  answerable: true,
+  recommendable: false,
+  commentByDefault: true,
+  parse(raw2, common, at, warnings) {
+    const e = new IssueCollector(warnings);
+    const options = parseOptions(raw2.options, at, "options", [2, 20], e);
+    const top = raw2.top;
+    if (top !== void 0 && top !== null && (!isInteger(top) || top < 1 || top > options.length)) {
+      e.error(`${at}.top`, "1 \u4EE5\u4E0A\u3001\u9078\u629E\u80A2\u306E\u6570\u4EE5\u4E0B\u306E\u6574\u6570");
+    }
+    return e.finish(() => ({ ...common, type: "rank", options, top: isInteger(top) ? top : void 0 }));
+  },
+  stateOf(q, a) {
+    const ok2 = ranked(q, a);
+    if (!ok2.length) return "empty";
+    return ok2.length >= (q.top || q.options.length) ? "complete" : "partial";
+  },
+  reasonOf(q, a) {
+    const top = q.top || q.options.length;
+    return `\u3042\u3068 ${Math.max(1, top - ranked(q, a).length)} \u500B\u3001\u9806\u4F4D\u3092\u3064\u3051\u3066\u304F\u3060\u3055\u3044\uFF08\u4E0A\u4F4D ${top} \u500B\uFF09`;
+  },
+  textOf(q, a) {
+    return ranked(q, a).map((x, i) => `${i + 1}. ${labelOf(q.options, x)}`).join("\n");
+  },
+  clean: (q, a) => ranked(q, a),
+  fits: (q, value) => {
+    const ids = optionIds(q.options);
+    return Array.isArray(value) && value.every((x) => ids.has(x));
+  },
+  extras: () => NO_EXTRAS,
+  markdown(q, e) {
+    if (e.status !== "answered" && e.status !== "partial") return null;
+    const order2 = Array.isArray(e.value) ? e.value : [];
+    const lines = order2.map((id, i) => `${i + 1}. ${labelOf(q.options, id)}`);
+    const rest = q.options.filter((o) => !order2.includes(o.id)).map((o) => o.label);
+    if (rest.length) lines.push("", `\uFF08\u9806\u4F4D\u3092\u3064\u3051\u306A\u304B\u3063\u305F\u9805\u76EE\uFF1A${rest.join("\u3001")}\uFF09`);
+    return lines;
+  },
+  seconds: (q) => 45 + readingSeconds(q)
+};
+
+// src/shared/survey/kinds/scale.ts
+var STYLES = ["buttons", "stars", "slider"];
+var scaleKind = {
+  answerable: true,
+  recommendable: false,
+  commentByDefault: true,
+  parse(raw2, common, at, warnings) {
+    const e = new IssueCollector(warnings);
+    const min = raw2.min === void 0 || raw2.min === null ? 1 : raw2.min;
+    const max = raw2.max === void 0 || raw2.max === null ? 5 : raw2.max;
+    const labels = asList(raw2.labels);
+    let range;
+    if (!isInteger(min) || !isInteger(max) || max <= min || max - min > 10) {
+      e.error(at, "min\u30FBmax \u306F\u6574\u6570\u3067\u3001max \u306F min \u3088\u308A\u5927\u304D\u304F\u3001\u5E45\u306F 10 \u307E\u3067\uFF08\u65E2\u5B9A 1\u301C5\uFF09");
+    } else {
+      range = { min, max };
+      if (labels && labels.length !== max - min + 1)
+        e.error(`${at}.labels`, `\u6BB5\u968E\u306E\u6570\uFF08${max - min + 1}\uFF09\u3068\u540C\u3058\u9577\u3055\u304C\u5FC5\u8981\u3067\u3059`);
+    }
+    const style = pick2(raw2.style, STYLES);
+    if (raw2.style !== void 0 && raw2.style !== null && style === void 0)
+      e.error(`${at}.style`, "buttons / stars / slider");
+    return e.finish(() => ({
+      ...common,
+      type: "scale",
+      min: range?.min ?? 1,
+      max: range?.max ?? 5,
+      minLabel: isString(raw2.minLabel) ? raw2.minLabel : void 0,
+      maxLabel: isString(raw2.maxLabel) ? raw2.maxLabel : void 0,
+      labels: labels?.map(String),
+      style: style ?? "buttons"
+    }));
+  },
+  stateOf: (q, a) => isInteger(a?.value) && a.value >= q.min && a.value <= q.max ? "complete" : "empty",
+  reasonOf: () => "\u5165\u529B\u304C\u9014\u4E2D\u3067\u3059",
+  textOf(q, a) {
+    const v = a?.value;
+    if (!isInteger(v)) return "";
+    let t = `${v} / ${q.max}`;
+    if (q.labels) t += `\uFF08${q.labels[v - q.min]}\uFF09`;
+    else if (v === q.max && q.maxLabel) t += `\uFF08${q.maxLabel}\uFF09`;
+    else if (v === q.min && q.minLabel) t += `\uFF08${q.minLabel}\uFF09`;
+    return t;
+  },
+  clean: (_q, a) => a.value ?? "",
+  fits: (q, value) => isInteger(value) && value >= q.min && value <= q.max,
+  extras: () => NO_EXTRAS,
+  markdown(q, e) {
+    if (e.status !== "answered" && e.status !== "partial") return null;
+    const parts = [];
+    for (let n = q.min; n <= q.max; n++) parts.push(n === e.value ? `**\u3010${n}\u3011**` : String(n));
+    const lines = [parts.join(" \u30FB ")];
+    const ends = [];
+    if (q.labels) ends.push(`${q.min} = ${q.labels[0]}`, `${q.max} = ${q.labels[q.labels.length - 1]}`);
+    else {
+      if (q.minLabel) ends.push(`${q.min} = ${q.minLabel}`);
+      if (q.maxLabel) ends.push(`${q.max} = ${q.maxLabel}`);
+    }
+    if (ends.length) lines.push(`\uFF08${ends.join("\u3001")}\uFF09`);
+    return lines;
+  },
+  seconds: (q) => 10 + readingSeconds(q)
+};
+
+// src/shared/survey/kinds/text.ts
+var INPUT_TYPES = ["text", "email", "tel", "url"];
+var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+var TEL_CHARS = /^[+\d\-()\s]+$/;
+var TEL_MIN_DIGITS = 7;
+var isHttpUrl = (text) => {
+  if (!URL.canParse(text)) return false;
+  const { protocol } = new URL(text);
+  return protocol === "http:" || protocol === "https:";
+};
+var FORMATS = {
+  email: { fits: (t) => EMAIL.test(t), message: "\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u306E\u5F62\u5F0F\uFF08\u4F8B\uFF1Aname@example.com\uFF09\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044" },
+  tel: {
+    fits: (t) => TEL_CHARS.test(t) && t.replace(/\D/g, "").length >= TEL_MIN_DIGITS,
+    message: "\u96FB\u8A71\u756A\u53F7\u306E\u5F62\u5F0F\uFF08\u6570\u5B57 7 \u6841\u4EE5\u4E0A\u3002\u4F8B\uFF1A03-1234-5678\uFF09\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044"
+  },
+  url: {
+    fits: isHttpUrl,
+    message: "URL \u306E\u5F62\u5F0F\uFF08http:// \u307E\u305F\u306F https:// \u3067\u59CB\u307E\u308B\u3002\u4F8B\uFF1Ahttps://example.com\uFF09\u3067\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044"
+  }
+};
+function invalidReason2(q, a) {
+  const v = a?.value;
+  const format = q.inputType ? FORMATS[q.inputType] : void 0;
+  if (!format || !isString(v)) return null;
+  const text = v.trim();
+  return text === "" || format.fits(text) ? null : format.message;
+}
+var textKind = {
+  answerable: true,
+  recommendable: false,
+  commentByDefault: false,
+  parse(raw2, common, at, warnings) {
+    const e = new IssueCollector(warnings);
+    const maxLength = integerField(raw2, "maxLength", at, e);
+    const minLength = integerField(raw2, "minLength", at, e);
+    const inputType = pick2(raw2.inputType, INPUT_TYPES);
+    if (raw2.inputType !== void 0 && raw2.inputType !== null && inputType === void 0) {
+      e.error(`${at}.inputType`, "text / email / tel / url");
+    }
+    return e.finish(() => ({
+      ...common,
+      type: "text",
+      multiline: raw2.multiline === true,
+      maxLength,
+      minLength,
+      placeholder: stringField(raw2.placeholder),
+      inputType
+    }));
+  },
+  stateOf(q, a) {
+    const v = a?.value;
+    if (!isString(v) || !v.trim()) return "empty";
+    if (invalidReason2(q, a) !== null) return "partial";
+    return q.minLength && v.trim().length < q.minLength ? "partial" : "complete";
+  },
+  invalidReason: invalidReason2,
+  reasonOf: (q, a) => invalidReason2(q, a) ?? `${q.minLength} \u5B57\u4EE5\u4E0A\u3067\u66F8\u3044\u3066\u304F\u3060\u3055\u3044`,
+  textOf: (_q, a) => String(a?.value ?? "").trim(),
+  clean: (_q, a) => String(a.value ?? "").trim(),
+  fits: (_q, value) => isString(value),
+  extras: () => NO_EXTRAS,
+  markdown(q, e) {
+    if (e.status !== "answered" && e.status !== "partial") return null;
+    const text = e.text ?? "";
+    return text.includes("\n") || q.multiline ? quote(text) : [`**${text}**`];
+  },
+  seconds: (q) => (q.multiline ? 120 : 40) + readingSeconds(q)
+};
+
+// src/shared/survey/kinds/yesno.ts
+var yesNoKind = {
+  answerable: true,
+  recommendable: false,
+  commentByDefault: true,
+  parse(raw2, common, _at, warnings) {
+    const e = new IssueCollector(warnings);
+    const yes = parseOptionId("yes");
+    const no = parseOptionId("no");
+    invariant(yes.ok && no.ok, "yes / no \u306F\u3001\u9078\u629E\u80A2\u306E id \u3068\u3057\u3066\u4F7F\u3048\u308B\u306F\u305A");
+    const options = [
+      { id: yes.value, label: isString(raw2.yesLabel) ? raw2.yesLabel : "\u306F\u3044" },
+      { id: no.value, label: isString(raw2.noLabel) ? raw2.noLabel : "\u3044\u3044\u3048" }
+    ];
+    return e.finish(() => ({ ...common, type: "yesno", options }));
+  },
+  stateOf: choiceState,
+  reasonOf: () => "\u300C\u305D\u306E\u4ED6\u300D\u306E\u5185\u5BB9\u3092\u66F8\u3044\u3066\u304F\u3060\u3055\u3044",
+  textOf: choiceText,
+  clean: (_q, a) => a.value ?? "",
+  fits: (q, value) => q.options.some((o) => o.id === value),
+  extras: () => NO_EXTRAS,
+  markdown: choiceMarkdown,
+  seconds: (q) => 8 + readingSeconds(q)
+};
+
+// src/shared/survey/kinds/index.ts
+var kinds = {
+  single: singleKind,
+  multi: multiKind,
+  yesno: yesNoKind,
+  scale: scaleKind,
+  text: textKind,
+  number: numberKind,
+  date: dateKind,
+  rank: rankKind,
+  matrix: matrixKind,
+  allocate: allocateKind,
+  list: listKind,
+  compare: compareKind,
+  info: infoKind
+};
+var kindOf = (q) => kinds[q.type];
+var isAnswerable = (q) => kindOf(q).answerable;
+
+// src/shared/answers/aggregate.ts
+var round = (n, digits = 2) => {
+  const f = 10 ** digits;
+  return Math.round(n * f) / f;
+};
+var mean = (list2) => list2.length ? round(list2.reduce((a, b) => a + b, 0) / list2.length) : null;
+var pct = (count, n) => n ? round(count / n * 100, 1) : 0;
+var oneLine = (s) => String(s ?? "").replace(/\s*\n\s*/g, " ").trim();
+function catalog(survey, docs) {
+  if (survey) {
+    return survey.questions.filter(isAnswerable).map((q) => ({
+      id: q.id,
+      type: q.type,
+      title: q.title,
+      section: survey.sections.find((s) => s.id === q.sectionId)?.title,
+      question: q
+    }));
+  }
+  const seen = /* @__PURE__ */ new Map();
+  for (const { doc } of docs) {
+    for (const e of doc.answers)
+      if (!seen.has(e.id)) seen.set(e.id, { id: e.id, type: e.type, title: e.question, section: e.section });
+  }
+  return [...seen.values()];
+}
+var labelIn = (list2, id) => list2?.find((x) => x.id === id)?.label ?? id;
+var listOf = (v) => v === void 0 ? [] : Array.isArray(v) ? v : typeof v === "string" || typeof v === "number" ? [v] : [];
+var numbersOf = (values) => values.filter((v) => typeof v === "number");
+var isList = (v) => Array.isArray(v);
+var recordOf = (v) => typeof v === "object" && !isList(v) ? v : void 0;
+var optionCounts = (q, values, n) => {
+  const options = q && "options" in q ? q.options : void 0;
+  const count = /* @__PURE__ */ new Map();
+  for (const v of values) for (const id of listOf(v)) count.set(String(id), (count.get(String(id)) ?? 0) + 1);
+  const ids = options ? options.map((o) => o.id) : [];
+  for (const id of count.keys()) if (!ids.includes(id)) ids.push(id);
+  return {
+    n,
+    options: ids.map((id) => ({
+      id,
+      label: labelIn(options, id),
+      count: count.get(id) ?? 0,
+      percent: pct(count.get(id) ?? 0, n)
+    }))
+  };
+};
+var justN = (_q, _values, n) => ({ n });
+var TALLY = {
+  single: optionCounts,
+  yesno: optionCounts,
+  multi: optionCounts,
+  compare: optionCounts,
+  scale: (q, values, n) => {
+    const dist = {};
+    if (q?.type === "scale") for (let v = q.min; v <= q.max; v++) dist[v] = 0;
+    for (const v of values) dist[String(v)] = (dist[String(v)] ?? 0) + 1;
+    return { n, average: mean(numbersOf(values)), distribution: dist };
+  },
+  number: (_q, values, n) => {
+    const nums = numbersOf(values);
+    return {
+      n,
+      average: mean(nums),
+      min: nums.length ? Math.min(...nums) : null,
+      max: nums.length ? Math.max(...nums) : null
+    };
+  },
+  date: (_q, values, n) => ({ n, values: values.filter((v) => typeof v === "string").sort() }),
+  rank: (q, values, n) => {
+    const options = q?.type === "rank" ? q.options : void 0;
+    const stat = /* @__PURE__ */ new Map();
+    for (const v of values) {
+      (isList(v) ? v : []).forEach((id, i) => {
+        const s = stat.get(String(id)) ?? { ranks: [], first: 0 };
+        s.ranks.push(i + 1);
+        if (i === 0) s.first++;
+        stat.set(String(id), s);
+      });
+    }
+    const ids = options ? options.map((o) => o.id) : [];
+    for (const id of stat.keys()) if (!ids.includes(id)) ids.push(id);
+    return {
+      n,
+      options: ids.map((id) => {
+        const s = stat.get(id);
+        return {
+          id,
+          label: labelIn(options, id),
+          count: s ? s.ranks.length : 0,
+          first: s ? s.first : 0,
+          averageRank: s ? mean(s.ranks) : null
+        };
+      })
+    };
+  },
+  matrix: (q, values, n) => {
+    const def = q?.type === "matrix" ? q : void 0;
+    const rows = def ? def.rows.map((r) => ({ id: r.id, label: r.label })) : [];
+    const cells2 = /* @__PURE__ */ new Map();
+    const cellKey = (row, col) => `${row}\0${col}`;
+    for (const v of values) {
+      const rec = recordOf(v);
+      if (!rec) continue;
+      for (const [row, x] of Object.entries(rec)) {
+        if (!rows.some((r) => r.id === row)) rows.push({ id: row, label: row });
+        for (const col of isList(x) ? x : [x])
+          cells2.set(cellKey(row, String(col)), (cells2.get(cellKey(row, String(col))) ?? 0) + 1);
+      }
+    }
+    const cols = def ? def.columns.map((c) => c.id) : [];
+    for (const key of cells2.keys()) {
+      const col = key.split("\0")[1] ?? "";
+      if (!cols.includes(col)) cols.push(col);
+    }
+    return {
+      n,
+      rows: rows.map((r) => ({
+        id: r.id,
+        label: r.label,
+        columns: cols.map((c) => ({
+          id: c,
+          label: labelIn(def?.columns, c),
+          count: cells2.get(cellKey(r.id, c)) ?? 0
+        }))
+      }))
+    };
+  },
+  allocate: (q, values, n) => {
+    const def = q?.type === "allocate" ? q : void 0;
+    const ids = def ? def.options.map((o) => o.id) : [];
+    const sums = /* @__PURE__ */ new Map();
+    for (const v of values) {
+      const rec = recordOf(v);
+      if (!rec) continue;
+      for (const [id, x] of Object.entries(rec)) {
+        if (typeof x !== "number") continue;
+        if (!ids.includes(id)) ids.push(id);
+        sums.set(id, (sums.get(id) ?? 0) + x);
+      }
+    }
+    return {
+      n,
+      unit: def?.unit ?? "",
+      options: ids.map((id) => ({
+        id,
+        label: labelIn(def?.options, id),
+        average: n ? round((sums.get(id) ?? 0) / n) : null
+      }))
+    };
+  },
+  // 自由記述は、texts に出す。info は、答えがない
+  text: justN,
+  list: justN,
+  info: justN
+};
+var tallyOf = (type) => Object.entries(TALLY).find(([k]) => k === type)?.[1] ?? justN;
+function tally(item, answered) {
+  return tallyOf(item.type)(
+    item.question,
+    answered.map(({ e }) => e.value),
+    answered.length
+  );
+}
+function tallyQuestions(survey, docs) {
+  const warnings = [];
+  const items2 = catalog(survey, docs);
+  const byId = docs.map(({ doc }) => new Map(doc.answers.map((e) => [e.id, e])));
+  if (survey) {
+    const known = new Set(items2.map((i) => i.id));
+    const extra = /* @__PURE__ */ new Set();
+    for (const { doc } of docs) for (const e of doc.answers) if (!known.has(e.id)) extra.add(e.id);
+    if (extra.size) warnings.push(`\u5B9A\u7FA9\u306B\u306A\u3044\u8CEA\u554F\u306E\u56DE\u7B54\u306F\u3001\u96C6\u8A08\u3057\u3066\u3044\u307E\u305B\u3093: ${[...extra].join("\u3001")}`);
+  }
+  const questions = items2.map((item) => {
+    const statuses = {
+      answered: 0,
+      unknown: 0,
+      declined: 0,
+      partial: 0,
+      unanswered: 0,
+      skipped: 0
+    };
+    const answered = [];
+    const texts = [];
+    const notes = [];
+    const pins = [];
+    const compare = item.type === "compare";
+    const optionOf = (id) => ({
+      id,
+      label: item.question?.type === "compare" ? labelIn(item.question.options, id) : id
+    });
+    docs.forEach(({ who }, i) => {
+      const e = byId[i]?.get(item.id);
+      if (!e || survey && e.type !== item.type) return;
+      statuses[e.status]++;
+      if (e.status === "answered") {
+        answered.push({ who, e });
+        if (item.type === "text" || item.type === "list")
+          texts.push({ respondent: who, kind: "answer", text: String(e.text) });
+      }
+      if (e.other) texts.push({ respondent: who, kind: "other", text: String(e.other) });
+      if (e.comment) texts.push({ respondent: who, kind: "comment", text: String(e.comment) });
+      if (compare) {
+        for (const [opt, text] of Object.entries(e.notes ?? {}))
+          notes.push({ respondent: who, option: optionOf(opt), text });
+        for (const p of e.pins ?? [])
+          pins.push({ respondent: who, option: optionOf(p.opt), where: p.where, x: p.x, y: p.y, text: p.text });
+      }
+    });
+    return {
+      id: item.id,
+      ...item.section ? { section: item.section } : {},
+      type: item.type,
+      question: oneLine(item.title),
+      statuses,
+      counts: tally(item, answered),
+      texts,
+      ...compare ? { notes, pins } : {}
+    };
+  });
+  return { questions, warnings };
+}
+var medianOf = (list2) => {
+  if (list2.length === 0) return null;
+  const sorted = [...list2].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const m = sorted.length % 2 === 1 ? sorted[mid] : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+  return m === void 0 ? null : round(m);
+};
+function aggregate(survey, docs) {
+  return tallyQuestions(survey, docs).questions.map((t) => {
+    const { n, ...stats } = t.counts;
+    const numeric2 = t.type === "scale" || t.type === "number";
+    const values = numeric2 ? docs.flatMap(({ doc }) => {
+      const e = doc.answers.find((a) => a.id === t.id);
+      return e?.status === "answered" && typeof e.value === "number" ? [e.value] : [];
+    }) : [];
+    const extent = t.type === "scale" ? { min: values.length ? Math.min(...values) : null, max: values.length ? Math.max(...values) : null } : {};
+    return {
+      id: t.id,
+      ...t.section ? { section: t.section } : {},
+      type: t.type,
+      question: t.question,
+      n: typeof n === "number" ? n : 0,
+      statuses: t.statuses,
+      ...stats,
+      ...extent,
+      ...numeric2 ? { median: medianOf(values) } : {},
+      texts: t.texts,
+      ...t.notes ? { notes: t.notes } : {},
+      ...t.pins ? { pins: t.pins } : {}
+    };
+  });
+}
+
+// src/shared/answers/csv.ts
+var FORMULA_START = /^(?:[=@\t\r]|\+(?![\d\s().-]+$)|-(?!\d+(?:\.\d+)?$))/;
+var neutralize = (s) => FORMULA_START.test(s) ? `'${s}` : s;
+var csvCell = (raw2) => {
+  const s = neutralize(raw2);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+var encodeCsv = (rows) => `\uFEFF${rows.map((r) => r.map(csvCell).join(",")).join("\r\n")}\r
+`;
+
+// src/shared/survey/condition.ts
+var OPERATORS = ["is", "isNot", "in", "includes", "gt", "gte", "lt", "lte", "answered"];
+var isConditionValue = (v) => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+function parseCondition(raw2, at, scope, e) {
+  const list2 = asList(raw2);
+  if (list2) return parseConditions(list2, at, scope, e);
+  if (!isObject2(raw2)) {
+    e.error(at, "\u6761\u4EF6\u306F\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u3059");
+    return void 0;
+  }
+  if (raw2.all || raw2.any) {
+    const key = raw2.all ? "all" : "any";
+    const inner = asList(raw2[key]);
+    if (!inner) {
+      e.error(`${at}.${key}`, "\u914D\u5217\u304C\u5FC5\u8981\u3067\u3059");
+      return void 0;
+    }
+    const parsed = parseConditions(inner, `${at}.${key}`, scope, e);
+    if (!parsed) return void 0;
+    return key === "all" ? { all: parsed } : { any: parsed };
+  }
+  if (raw2.not) {
+    const inner = parseCondition(raw2.not, `${at}.not`, scope, e);
+    return inner ? { not: inner } : void 0;
+  }
+  return parseReference(raw2, at, scope, e);
+}
+function parseConditions(list2, at, scope, e) {
+  const parsed = list2.map((x, i) => parseCondition(x, `${at}[${i}]`, scope, e));
+  return parsed.every((c) => c !== void 0) ? parsed : void 0;
+}
+function parseReference(raw2, at, scope, e) {
+  if (!isString(raw2.q)) {
+    e.error(at, "q\uFF08\u53C2\u7167\u3059\u308B\u8CEA\u554F\u306E id\uFF09\u304C\u5FC5\u8981\u3067\u3059");
+    return void 0;
+  }
+  if (raw2.q === scope.self) {
+    e.error(at, "\u81EA\u5206\u81EA\u8EAB\u306F\u53C2\u7167\u3067\u304D\u307E\u305B\u3093");
+    return void 0;
+  }
+  if (!scope.all.has(raw2.q)) {
+    e.error(at, `\u8CEA\u554F "${raw2.q}" \u304C\u3042\u308A\u307E\u305B\u3093`);
+    return void 0;
+  }
+  if (!scope.before.has(raw2.q)) {
+    e.warn(at, `"${raw2.q}" \u306F\u3001\u3053\u306E\u8CEA\u554F\u3088\u308A\u5F8C\u308D\u306B\u3042\u308A\u307E\u3059\uFF08\u524D\u306E\u8CEA\u554F\u3060\u3051\u304C\u3001\u6761\u4EF6\u306B\u4F7F\u3048\u307E\u3059\uFF09`);
+  }
+  const q = parseQuestionId(raw2.q);
+  if (!q.ok) {
+    e.error(`${at}.q`, q.errors.join(""));
+    return void 0;
+  }
+  const row = parseRow(raw2.row, at, e);
+  const ops = OPERATORS.filter((o) => o in raw2);
+  const op = ops[0];
+  if (ops.length !== 1 || op === void 0) {
+    e.error(at, `\u6F14\u7B97\u5B50\u306F\u3001${OPERATORS.join(" / ")} \u306E\u3046\u3061\u3001\u3061\u3087\u3046\u3069 1 \u3064`);
+    return void 0;
+  }
+  if (row === null) return void 0;
+  return parseOperation(op, raw2[op], q.value, row, at, e);
+}
+function parseRow(raw2, at, e) {
+  if (raw2 === void 0 || raw2 === null) return void 0;
+  const row = parseOptionId(raw2);
+  if (row.ok) return row.value;
+  e.error(`${at}.row`, row.errors.join(""));
+  return null;
+}
+function parseOperation(op, value, q, row, at, e) {
+  const ref = { q, row };
+  switch (op) {
+    case "is":
+    case "isNot":
+      if (isConditionValue(value)) return op === "is" ? { ...ref, is: value } : { ...ref, isNot: value };
+      e.error(`${at}.${op}`, "\u6587\u5B57\u5217\u30FB\u6570\u5024\u30FB\u771F\u507D\u5024\u304C\u5FC5\u8981\u3067\u3059");
+      return void 0;
+    case "in": {
+      const items2 = asList(value);
+      if (!items2) {
+        e.error(`${at}.in`, "\u914D\u5217\u304C\u5FC5\u8981\u3067\u3059");
+        return void 0;
+      }
+      const values = items2.filter((x) => typeof x === "string" || typeof x === "number");
+      if (values.length !== items2.length) {
+        e.error(`${at}.in`, "\u6587\u5B57\u5217\u304B\u6570\u5024\u306E\u914D\u5217\u304C\u5FC5\u8981\u3067\u3059");
+        return void 0;
+      }
+      return { ...ref, in: values };
+    }
+    case "includes":
+      if (isString(value)) return { ...ref, includes: value };
+      e.error(`${at}.includes`, "\u6587\u5B57\u5217\u304C\u5FC5\u8981\u3067\u3059");
+      return void 0;
+    case "gt":
+      return numeric(value, op, at, e, (n) => ({ ...ref, gt: n }));
+    case "gte":
+      return numeric(value, op, at, e, (n) => ({ ...ref, gte: n }));
+    case "lt":
+      return numeric(value, op, at, e, (n) => ({ ...ref, lt: n }));
+    case "lte":
+      return numeric(value, op, at, e, (n) => ({ ...ref, lte: n }));
+    case "answered":
+      if (typeof value === "boolean") return { ...ref, answered: value };
+      e.error(`${at}.answered`, "true \u304B false \u304C\u5FC5\u8981\u3067\u3059");
+      return void 0;
+    default:
+      return assertNever2(op);
+  }
+}
+function numeric(value, op, at, e, build2) {
+  if (typeof value === "number") return build2(value);
+  e.error(`${at}.${op}`, "\u6570\u5024\u304C\u5FC5\u8981\u3067\u3059");
+  return void 0;
+}
+var isConditionList = (c) => Array.isArray(c);
+function evalCondition(c, answers) {
+  if (!c) return true;
+  if (isConditionList(c)) return c.every((x) => evalCondition(x, answers));
+  if ("all" in c) return c.all.every((x) => evalCondition(x, answers));
+  if ("any" in c) return c.any.some((x) => evalCondition(x, answers));
+  if ("not" in c) return !evalCondition(c.not, answers);
+  const a = answers[c.q];
+  let v = a && !a.pass ? a.value : void 0;
+  if (c.row !== void 0) v = isObject2(v) ? v[c.row] : void 0;
+  const arr = asList(v);
+  if ("answered" in c) return isFilled(v) === c.answered;
+  if ("is" in c) return arr ? arr.includes(c.is) : v === c.is;
+  if ("isNot" in c) return arr ? !arr.includes(c.isNot) : v !== c.isNot;
+  if ("in" in c) {
+    const wanted = c.in;
+    return arr ? arr.some((x) => wanted.includes(x)) : wanted.includes(v);
+  }
+  if ("includes" in c) return arr ? arr.includes(c.includes) : typeof v === "string" && v.includes(c.includes);
+  const n = typeof v === "number" ? v : null;
+  if (n === null) return false;
+  if ("gt" in c) return n > c.gt;
+  if ("gte" in c) return n >= c.gte;
+  if ("lt" in c) return n < c.lt;
+  return n <= c.lte;
+}
+function conditionRefs(c) {
+  const refs = /* @__PURE__ */ new Set();
+  const visit2 = (x) => {
+    if (isConditionList(x)) x.forEach(visit2);
+    else if ("all" in x) x.all.forEach(visit2);
+    else if ("any" in x) x.any.forEach(visit2);
+    else if ("not" in x) visit2(x.not);
+    else refs.add(x.q);
+  };
+  if (c) visit2(c);
+  return [...refs];
+}
+function computeVisible(s, sheet) {
+  const effective = {};
+  const visible = {};
+  for (const section of s.sections) {
+    const sectionOk = evalCondition(section.showIf, effective);
+    for (const q of section.questions) {
+      const ok2 = sectionOk && evalCondition(q.showIf, effective);
+      visible[q.id] = ok2;
+      const a = sheet.answers[q.id];
+      if (ok2 && a) effective[q.id] = a;
+    }
+  }
+  return visible;
+}
+
+// src/shared/answers/status.ts
+var isSatisfied = (status3) => status3 === "answered" || status3 === "unknown" || status3 === "declined";
+function statusOf(q, a) {
+  if (a?.pass) return a.pass;
+  const state = kindOf(q).stateOf(q, a);
+  return state === "complete" ? "answered" : state === "partial" ? "partial" : "unanswered";
+}
+function invalidOf(q, a) {
+  if (a?.pass) return null;
+  return kindOf(q).invalidReason?.(q, a) ?? null;
+}
+
+// src/shared/answers/doc.ts
+var ANSWERS_FORMAT = "oshiete.answers/1";
+function tally2(statuses) {
+  const count = { answered: 0, unknown: 0, declined: 0, partial: 0, unanswered: 0, skipped: 0 };
+  for (const s of statuses) count[s]++;
+  const { answered, unknown: unknown3, declined, partial: partial2, unanswered, skipped } = count;
+  return { answered, unknown: unknown3, declined, partial: partial2, unanswered, skipped };
+}
+function entryOf(q, sectionTitle, visible, a) {
+  const kind = kindOf(q);
+  const status3 = visible ? statusOf(q, a) : "skipped";
+  const hasValue = (status3 === "answered" || status3 === "partial") && a !== void 0;
+  const extras = visible && a ? kind.extras(q, a) : {};
+  return {
+    id: q.id,
+    section: sectionTitle || void 0,
+    type: q.type,
+    question: q.title,
+    status: status3,
+    value: hasValue ? kind.clean(q, a) : void 0,
+    text: hasValue ? kind.textOf(q, a) : void 0,
+    invalid: status3 === "partial" ? invalidOf(q, a) ?? void 0 : void 0,
+    other: hasValue && isString(a.other) && a.other.trim() ? a.other.trim() : void 0,
+    comment: visible && a && isString(a.comment) && a.comment.trim() ? a.comment.trim() : void 0,
+    notes: extras.notes,
+    pins: extras.pins
+  };
+}
+function buildAnswersDoc(s, sheet, opts = {}) {
+  const visible = computeVisible(s, sheet);
+  const entries = [];
+  let requiredMissing = 0;
+  for (const section of s.sections) {
+    for (const q of section.questions) {
+      if (!isAnswerable(q)) continue;
+      const entry = entryOf(q, section.title, visible[q.id] === true, sheet.answers[q.id]);
+      if (visible[q.id] && q.required && !isSatisfied(entry.status)) requiredMissing++;
+      entries.push(entry);
+    }
+  }
+  const counts = tally2(entries.map((e) => e.status));
+  const respondent = sheet.respondent.trim();
+  return {
+    format: ANSWERS_FORMAT,
+    survey: {
+      id: s.id,
+      title: s.title,
+      round: s.round,
+      hash: opts.hash || void 0,
+      version: s.version !== "1" ? s.version : void 0
+    },
+    respondent: respondent ? { name: respondent } : void 0,
+    status: sheet.finished && requiredMissing === 0 ? "complete" : "partial",
+    progress: { total: entries.length - counts.skipped, requiredMissing, ...counts },
+    startedAt: sheet.startedAt || void 0,
+    updatedAt: sheet.updatedAt || void 0,
+    exportedAt: opts.now || (/* @__PURE__ */ new Date()).toISOString(),
+    answers: entries
+  };
+}
+
+// src/shared/answers/types.ts
+var ANSWER_STATUSES = ["answered", "partial", "unknown", "declined", "unanswered", "skipped"];
+
+// src/shared/answers/file.ts
+var DATA_BLOCK = /^(`{3,})json oshiete-answers[ \t]*\r?\n([\s\S]*?)\r?\n\1[ \t]*$/m;
+var NOT_ANSWERS_FILE = `oshiete \u306E\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08format \u304C ${ANSWERS_FORMAT} \u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09`;
+function parseAnswersFile(text) {
+  const body = text.replace(/^\ufeff/, "");
+  let raw2;
+  try {
+    if (body.trimStart().startsWith("{")) raw2 = JSON.parse(body);
+    else {
+      const m = DATA_BLOCK.exec(body);
+      if (!m) return fail("\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u306E\u4E2D\u306B\u3001\u69CB\u9020\u5316\u30C7\u30FC\u30BF\uFF08json oshiete-answers\uFF09\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093");
+      raw2 = JSON.parse(m[2] ?? "");
+    }
+  } catch (err) {
+    return fail(`\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u306E JSON \u3092\u8AAD\u3081\u307E\u305B\u3093: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return parseAnswersDoc(raw2);
+}
+function parseAnswersDoc(raw2) {
+  if (!isObject2(raw2) || raw2.format !== ANSWERS_FORMAT || !Array.isArray(raw2.answers)) return fail(NOT_ANSWERS_FILE);
+  const answers = [];
+  for (const [i, item] of raw2.answers.entries()) {
+    const entry = parseEntry(item);
+    if (!entry) return fail(`answers[${i}]: id \u3068 type\uFF08\u3069\u3061\u3089\u3082\u6587\u5B57\u5217\uFF09\u304C\u5FC5\u8981\u3067\u3059`);
+    answers.push(entry);
+  }
+  const survey = isObject2(raw2.survey) ? raw2.survey : {};
+  const progress = isObject2(raw2.progress) ? raw2.progress : {};
+  const count = (k) => isFiniteNumber(progress[k]) ? progress[k] : 0;
+  const counts = tally2(answers.map((e) => e.status));
+  const hasProgress = isObject2(raw2.progress);
+  return ok({
+    format: ANSWERS_FORMAT,
+    survey: {
+      id: isString(survey.id) ? survey.id : "",
+      title: isString(survey.title) ? survey.title : "",
+      round: isInteger(survey.round) ? survey.round : 1,
+      hash: isString(survey.hash) && survey.hash ? survey.hash : void 0,
+      version: isString(survey.version) ? survey.version : void 0
+    },
+    respondent: isObject2(raw2.respondent) && isString(raw2.respondent.name) ? { name: raw2.respondent.name } : void 0,
+    status: raw2.status === "complete" ? "complete" : "partial",
+    progress: hasProgress ? {
+      total: count("total"),
+      requiredMissing: count("requiredMissing"),
+      answered: count("answered"),
+      unknown: count("unknown"),
+      declined: count("declined"),
+      partial: count("partial"),
+      unanswered: count("unanswered"),
+      skipped: count("skipped")
+    } : { total: answers.length - counts.skipped, requiredMissing: 0, ...counts },
+    startedAt: isString(raw2.startedAt) ? raw2.startedAt : void 0,
+    updatedAt: isString(raw2.updatedAt) ? raw2.updatedAt : void 0,
+    exportedAt: isString(raw2.exportedAt) ? raw2.exportedAt : "",
+    answers
+  });
+}
+function parseEntry(item) {
+  if (!isObject2(item) || !isString(item.id) || !isString(item.type)) return void 0;
+  const notes = parseNotes(item.notes);
+  const pins = parsePins(item.pins);
+  return {
+    id: item.id,
+    section: isString(item.section) ? item.section : void 0,
+    type: item.type,
+    question: isString(item.question) ? item.question : "",
+    status: pick2(item.status, ANSWER_STATUSES) ?? "unanswered",
+    value: parseValue(item.value),
+    text: isString(item.text) ? item.text : void 0,
+    invalid: isString(item.invalid) ? item.invalid : void 0,
+    other: isString(item.other) ? item.other : void 0,
+    comment: isString(item.comment) ? item.comment : void 0,
+    notes,
+    pins
+  };
+}
+var isScalar = (v) => isString(v) || isFiniteNumber(v);
+function parseValue(v) {
+  if (isScalar(v)) return v;
+  const list2 = asList(v);
+  if (list2) return list2.every(isString) ? list2 : void 0;
+  if (isObject2(v)) {
+    const out = {};
+    for (const [k, x] of Object.entries(v)) {
+      const inner = asList(x);
+      if (isScalar(x)) out[k] = x;
+      else if (inner?.every(isString)) out[k] = inner;
+    }
+    return out;
+  }
+  return void 0;
+}
+function parseNotes(v) {
+  if (!isObject2(v)) return void 0;
+  const out = {};
+  for (const [k, x] of Object.entries(v)) if (isString(x)) out[k] = x;
+  return out;
+}
+function parsePins(v) {
+  const list2 = asList(v);
+  if (!list2) return void 0;
+  const pins = [];
+  for (const p of list2) {
+    if (!isObject2(p) || !isString(p.text)) continue;
+    const opt = parseOptionId(p.opt);
+    if (!opt.ok) continue;
+    pins.push({
+      opt: opt.value,
+      block: isInteger(p.block) && p.block >= 0 ? p.block : 0,
+      x: toPercent(Number(p.x)),
+      y: toPercent(Number(p.y)),
+      text: p.text,
+      where: isString(p.where) ? p.where : ""
+    });
+  }
+  return pins;
+}
+
+// src/shared/survey/questions.ts
+var indexes = /* @__PURE__ */ new WeakMap();
+function questionIndex(survey) {
+  let index = indexes.get(survey);
+  if (index === void 0) {
+    index = new Map(survey.questions.map((q) => [q.id, q]));
+    indexes.set(survey, index);
+  }
+  return index;
+}
+
+// src/shared/answers/fit.ts
+function fitOf(survey, doc, hash2) {
+  const questions = questionIndex(survey);
+  return {
+    surveyMismatch: doc.survey.id !== survey.id,
+    hashMismatch: Boolean(hash2 && doc.survey.hash && doc.survey.hash !== hash2),
+    entries: doc.answers.map((entry) => {
+      const q = questions.get(entry.id);
+      if (q === void 0 || !isAnswerable(q)) return { entry, fit: { kind: "unknown-id" } };
+      return {
+        entry,
+        fit: q.type === entry.type ? { kind: "fits", question: q } : { kind: "type-mismatch", question: q }
+      };
+    })
+  };
+}
+
+// src/shared/answers/sheet.ts
+var emptySheet = () => ({
+  answers: {},
+  respondent: "",
+  startedAt: null,
+  updatedAt: null,
+  finished: false
+});
+
+// src/shared/answers/import.ts
+function importAnswers(s, doc, hash2) {
+  const fit = fitOf(s, doc, hash2);
+  const answers = {};
+  const ignored = [];
+  for (const { entry: e, fit: f } of fit.entries) {
+    if (f.kind !== "fits") {
+      ignored.push(e.id);
+      continue;
+    }
+    const q = f.question;
+    const a = {
+      ...e.status === "unknown" || e.status === "declined" ? { pass: e.status } : {},
+      ...e.value !== void 0 ? { value: e.value } : {},
+      ...e.other !== void 0 ? { other: e.other } : {},
+      ...e.comment !== void 0 ? { comment: e.comment } : {},
+      ...q.type === "compare" ? fitOpinions(q, e.notes, e.pins) : {}
+    };
+    if (Object.keys(a).length) answers[q.id] = a;
+  }
+  const sheet = {
+    ...emptySheet(),
+    answers,
+    respondent: doc.respondent?.name ?? "",
+    startedAt: doc.startedAt ?? null,
+    updatedAt: doc.updatedAt ?? null,
+    finished: doc.status === "complete"
+  };
+  return { sheet, ignored, surveyMismatch: fit.surveyMismatch, hashMismatch: fit.hashMismatch };
+}
+
+// src/shared/answers/followup.ts
+var KEEP_STATUS = ["unanswered", "unknown", "declined", "partial"];
+var NOTE = "\u524D\u56DE\u3001\u7B54\u3048\u304C\u7A7A\u3060\u3063\u305F\uFF08\u308F\u304B\u3089\u306A\u3044\uFF09\u8CEA\u554F\u306E\u3001\u805E\u304D\u76F4\u3057\u3067\u3059\u3002";
+var without = (o, key) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
+function followupDefinition(raw2, survey, doc) {
+  const { sheet } = importAnswers(survey, doc);
+  const visible = computeVisible(survey, sheet);
+  const shown = survey.questions.filter((q) => isAnswerable(q) && visible[q.id]);
+  const keep = new Set(
+    shown.filter((q) => KEEP_STATUS.includes(statusOf(q, sheet.answers[q.id]))).map((q) => q.id)
+  );
+  if (keep.size === 0) return null;
+  const questions = questionIndex(survey);
+  const dropRefs = (cond) => conditionRefs(cond).some((id2) => !keep.has(id2));
+  const rawSections = Array.isArray(raw2.sections) ? raw2.sections : [{ questions: raw2.questions }];
+  const sections = [];
+  rawSections.forEach((rs, i) => {
+    if (!isObject2(rs)) return;
+    const kept = (Array.isArray(rs.questions) ? rs.questions : []).filter((q) => isObject2(q) && typeof q.id === "string" && keep.has(q.id)).map((q) => dropRefs(questions.get(String(q.id))?.showIf) ? without(q, "showIf") : q);
+    if (kept.length === 0) return;
+    const section = without(rs, "round");
+    sections.push({
+      ...dropRefs(survey.sections[i]?.showIf) ? without(section, "showIf") : section,
+      questions: kept
+    });
+  });
+  const baseId = survey.id.replace(/-r\d+$/, "");
+  const round2 = survey.round + 1;
+  const suffix = `-r${round2}`;
+  const id = baseId.slice(0, SURVEY_ID_MAX - suffix.length).replace(/-+$/, "") + suffix;
+  const { questions: _questions, estimateMinutes: _estimate, ...rest } = raw2;
+  const parent = { id: survey.id, round: survey.round };
+  return {
+    definition: {
+      ...rest,
+      id,
+      round: round2,
+      parent,
+      description: survey.description.trim() ? `${NOTE}
+
+${survey.description}` : NOTE,
+      sections
+    },
+    id,
+    round: round2,
+    parent,
+    ids: [...keep],
+    answered: shown.length - keep.size
+  };
+}
+
+// src/shared/answers/markdown.ts
+var STATUS_LABEL = {
+  answered: "",
+  unknown: "\uFF08\u308F\u304B\u3089\u306A\u3044\uFF09",
+  declined: "\uFF08\u7B54\u3048\u305F\u304F\u306A\u3044\uFF09",
+  partial: "\uFF08\u9014\u4E2D\uFF09",
+  unanswered: "\uFF08\u672A\u56DE\u7B54\uFF09",
+  skipped: "\uFF08\u56DE\u7B54\u6761\u4EF6\u306B\u5408\u308F\u306A\u3044\u305F\u3081\u3001\u8868\u793A\u3055\u308C\u307E\u305B\u3093\u3067\u3057\u305F\uFF09"
+};
+var DATA_FENCE_INFO = "json oshiete-answers";
+var fallbackLines = (e) => (e.text ?? "").split("\n").map((x) => `- ${x}`);
+function toMarkdown(s, doc) {
+  const byId = s ? questionIndex(s) : void 0;
+  const p = doc.progress;
+  const L = [];
+  L.push(`# ${doc.survey.title} \u2014 \u56DE\u7B54`, "");
+  L.push(`- \u30A2\u30F3\u30B1\u30FC\u30C8: \`${doc.survey.id}\`${doc.survey.round > 1 ? `\uFF08\u7B2C ${doc.survey.round} \u56DE\uFF09` : ""}`);
+  if (doc.respondent) L.push(`- \u56DE\u7B54\u8005: ${doc.respondent.name}`);
+  L.push(`- \u72B6\u614B: ${doc.status === "complete" ? "\u5B8C\u4E86" : "\u9014\u4E2D\uFF08\u4E00\u90E8\u3060\u3051\u306E\u66F8\u304D\u51FA\u3057\uFF09"}`);
+  L.push(
+    `- \u9032\u307F\u5177\u5408: \u56DE\u7B54 ${p.answered}\u30FB\u308F\u304B\u3089\u306A\u3044 ${p.unknown}\u30FB\u7B54\u3048\u305F\u304F\u306A\u3044 ${p.declined}\u30FB\u9014\u4E2D ${p.partial}\u30FB\u672A\u56DE\u7B54 ${p.unanswered}\uFF08\u5168 ${p.total} \u554F\uFF09`
+  );
+  L.push(`- \u66F8\u304D\u51FA\u3057: ${doc.exportedAt}`);
+  let section;
+  doc.answers.forEach((e, i) => {
+    if (e.section !== section) {
+      section = e.section;
+      if (section) L.push("", `## ${section}`);
+    }
+    L.push("", `### ${i + 1}. ${e.question}  \`${e.id}\``, "");
+    const q = byId?.get(e.id);
+    const answered = e.status === "answered" || e.status === "partial";
+    const body = q ? kindOf(q).markdown(q, e) : null;
+    if (body !== null || answered) {
+      if (e.status === "partial") L.push(e.invalid ? `\uFF08\u5165\u529B\u306E\u8AA4\u308A\uFF1A${e.invalid}\uFF09` : "\uFF08\u9014\u4E2D\u306E\u56DE\u7B54\uFF09", "");
+      else if (!answered && STATUS_LABEL[e.status]) L.push(STATUS_LABEL[e.status], "");
+      L.push(...body ?? fallbackLines(e));
+    } else {
+      L.push(STATUS_LABEL[e.status]);
+    }
+    if (e.comment) L.push("", ...quote(`\u88DC\u8DB3: ${e.comment}`));
+  });
+  L.push("");
+  return L.join("\n");
+}
+function toAnswersFile(s, doc) {
+  const json4 = JSON.stringify(doc, null, 2);
+  let ticks = 3;
+  for (const m of json4.match(/`+/g) ?? []) ticks = Math.max(ticks, m.length + 1);
+  const fence = "`".repeat(ticks);
+  return `${toMarkdown(s, doc)}
+---
+
+## \u69CB\u9020\u5316\u30C7\u30FC\u30BF
+
+\u4E0A\u306E\u56DE\u7B54\u3068\u540C\u3058\u5185\u5BB9\u306E JSON \u3067\u3059\uFF08oshiete \u304C\u8AAD\u307F\u623B\u3059\u305F\u3081\u306E\u3082\u306E\u3002\u7DE8\u96C6\u3057\u306A\u3044\u3067\u304F\u3060\u3055\u3044\u3002\u4E0A\u306E\u8AAD\u3081\u308B\u90E8\u5206\u3060\u3051\u3092\u76F4\u3057\u3066\u3082\u3001\u8AAD\u307F\u623B\u3055\u308C\u307E\u305B\u3093\uFF09\u3002
+
+${fence}${DATA_FENCE_INFO}
+${json4}
+${fence}
+`;
+}
+
+// src/shared/host/access-admins.ts
+var TOKEN_PREFIX = "token:";
+function keyOf(identity) {
+  if (identity.kind === "token") return `${TOKEN_PREFIX}${identity.clientId.toLowerCase()}`;
+  const email3 = identity.email.toLowerCase();
+  return email3.startsWith(TOKEN_PREFIX) ? void 0 : email3;
+}
+function entryOf2(line) {
+  const entry = line.trim().toLowerCase();
+  if (entry === "" || entry.startsWith("#") || /\s/.test(entry)) return void 0;
+  if (entry.startsWith(TOKEN_PREFIX)) return entry.length > TOKEN_PREFIX.length ? entry : void 0;
+  return /^[^@]+@[^@]+$/.test(entry) ? entry : void 0;
+}
+function parseAccessAdmins(text) {
+  const entries = /* @__PURE__ */ new Set();
+  for (const line of text.split(/\r?\n/)) {
+    const entry = entryOf2(line);
+    if (entry !== void 0) entries.add(entry);
+  }
+  return entries;
+}
+function isAccessAdmin(admins, identity) {
+  const key = keyOf(identity);
+  return key !== void 0 && admins.has(key);
+}
+var accessUserName = (identity) => identity.kind === "person" ? identity.email : `${TOKEN_PREFIX}${identity.clientId}`;
+
+// src/shared/host/encoding.ts
+var encoder = new TextEncoder();
+var utf8 = (s) => encoder.encode(s);
+function toHex(bytes) {
+  let out = "";
+  for (const b of bytes) out += b.toString(16).padStart(2, "0");
+  return out;
+}
+function fromHex(hex3) {
+  if (hex3.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(hex3)) return void 0;
+  const out = new Uint8Array(hex3.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(hex3.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+function toBase64Url(bytes) {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function fromBase64Url(text) {
+  if (!/^[A-Za-z0-9_-]*$/.test(text)) return void 0;
+  const padded = text.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text.length / 4) * 4, "=");
+  try {
+    const bin = atob(padded);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return void 0;
+  }
+}
+async function sha256(bytes) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+}
+var sha256Hex = async (text) => toHex(await sha256(utf8(text)));
+function equalBytes(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return diff === 0;
+}
+
+// src/shared/host/access-jwt.ts
+var AccessKeysUnavailable = class extends Error {
+  name = "AccessKeysUnavailable";
+};
+var ACCESS_LEEWAY_SECONDS = 60;
+var accessIssuer = (team) => `https://${team}.cloudflareaccess.com`;
+var headerSchema = external_exports.object({ alg: external_exports.string(), kid: external_exports.string().optional() });
+var claimsSchema = external_exports.object({
+  iss: external_exports.string(),
+  aud: external_exports.union([external_exports.string(), external_exports.array(external_exports.string())]),
+  exp: external_exports.number(),
+  nbf: external_exports.number().optional(),
+  email: external_exports.string().optional(),
+  common_name: external_exports.string().optional()
+});
+function parsePart(part, schema) {
+  const bytes = fromBase64Url(part);
+  if (bytes === void 0) return void 0;
+  let json4;
+  try {
+    json4 = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return void 0;
+  }
+  const parsed = schema.safeParse(json4);
+  return parsed.success ? parsed.data : void 0;
+}
+var RS256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+async function signatureValid(jwk, signature2, signed) {
+  let key;
+  try {
+    key = await crypto.subtle.importKey("jwk", jwk, RS256, false, ["verify"]);
+  } catch {
+    return false;
+  }
+  return crypto.subtle.verify(RS256.name, key, signature2, utf8(signed));
+}
+async function keyOf2(kid, team, keys) {
+  const cached2 = (await keys.jwks(team, { refresh: false })).find((k) => k.kid === kid);
+  if (cached2 !== void 0) return cached2;
+  return (await keys.jwks(team, { refresh: true })).find((k) => k.kid === kid);
+}
+async function verifyAccessJwt(token, cfg, keys, nowMs) {
+  const parts = token.split(".");
+  const [h, p, s] = parts;
+  if (parts.length !== 3 || h === void 0 || p === void 0 || s === void 0) return fail({ kind: "malformed" });
+  const header = parsePart(h, headerSchema);
+  if (header === void 0) return fail({ kind: "malformed" });
+  if (header.alg !== "RS256") return fail({ kind: "unsupported-alg" });
+  const signature2 = fromBase64Url(s);
+  if (signature2 === void 0 || header.kid === void 0) return fail({ kind: "malformed" });
+  const jwk = await keyOf2(header.kid, cfg.team, keys);
+  if (jwk === void 0) return fail({ kind: "unknown-key" });
+  if (!await signatureValid(jwk, signature2, `${h}.${p}`)) return fail({ kind: "bad-signature" });
+  const claims = parsePart(p, claimsSchema);
+  if (claims === void 0) return fail({ kind: "malformed" });
+  if (claims.iss !== accessIssuer(cfg.team)) return fail({ kind: "wrong-issuer" });
+  if (!(Array.isArray(claims.aud) ? claims.aud : [claims.aud]).includes(cfg.aud))
+    return fail({ kind: "wrong-audience" });
+  const nowSeconds = nowMs / 1e3;
+  if (nowSeconds > claims.exp + ACCESS_LEEWAY_SECONDS) return fail({ kind: "expired" });
+  if (claims.nbf !== void 0 && nowSeconds < claims.nbf - ACCESS_LEEWAY_SECONDS)
+    return fail({ kind: "not-yet-valid" });
+  if (claims.email !== void 0 && claims.email !== "") return ok({ kind: "person", email: claims.email });
+  if (claims.common_name !== void 0 && claims.common_name !== "") {
+    return ok({ kind: "token", clientId: claims.common_name });
+  }
+  return fail({ kind: "no-identity" });
+}
+
+// src/shared/host/access-setting.ts
+var ACCESS_TEAM_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,62}$/;
+var misconfigured = (reason2) => ({ mode: "misconfigured", reason: reason2 });
+function adminAuthSetting(vars) {
+  const auth = (vars.auth ?? "").trim();
+  if (auth === "" || auth === "basic") return { mode: "basic" };
+  if (auth !== "access") return misconfigured("OSHIETE_AUTH \u306F\u3001basic \u304B access \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+  const team = (vars.team ?? "").trim();
+  if (team === "") return misconfigured("OSHIETE_ACCESS_TEAM \u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
+  if (!ACCESS_TEAM_PATTERN.test(team))
+    return misconfigured("OSHIETE_ACCESS_TEAM \u306F\u3001\u82F1\u6570\u5B57\u3068\u30CF\u30A4\u30D5\u30F3\u3060\u3051\u306E\u30C1\u30FC\u30E0\u540D\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+  const aud = (vars.aud ?? "").trim();
+  if (aud === "") return misconfigured("OSHIETE_ACCESS_AUD \u304C\u8A2D\u5B9A\u3055\u308C\u3066\u3044\u307E\u305B\u3093");
+  const admins = parseAccessAdmins(vars.admins ?? "");
+  if (admins.size === 0)
+    return misconfigured("OSHIETE_ADMINS \u306B\u3001\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u304B token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID> \u304C\u30011 \u3064\u3082\u3042\u308A\u307E\u305B\u3093");
+  return { mode: "access", team: team.toLowerCase(), aud, admins };
+}
+
+// src/shared/host/ids.ts
+var PID = /^[0-9a-f]{32}$/;
+var parsePid = (s) => typeof s === "string" && PID.test(s) ? ok(s) : fail("32 \u6841\u306E 16 \u9032");
+var ROOM_PID = "room";
+var parseStoredPid = (s) => s === ROOM_PID ? ok(ROOM_PID) : parsePid(s);
+var RID = /^[0-9a-f]{8}$/;
+var parseRid = (s) => typeof s === "string" && RID.test(s) ? ok(s) : fail("8 \u6841\u306E 16 \u9032");
+var ridOf = (pid) => pid.slice(0, 8);
+var SHARES = ["distribute", "collaborate"];
+var PUBLISH_STATUSES = ["open", "closed", "hidden"];
+
+// src/shared/survey/customer.ts
+var AI_ONLY_KEYS = ["intent", "purpose", "audience", "notes"];
+var isAiOnlyKey = (key) => AI_ONLY_KEYS.includes(key) || key.startsWith("_");
+function strip(v) {
+  if (Array.isArray(v)) return v.map(strip);
+  if (isObject2(v)) {
+    const out = {};
+    for (const k of Object.keys(v)) if (!isAiOnlyKey(k)) out[k] = strip(v[k]);
+    return out;
+  }
+  return v;
+}
+function stripForCustomer(raw2) {
+  const stripped = strip(raw2);
+  return isObject2(stripped) ? stripped : {};
+}
+function stableStringify(v) {
+  if (Array.isArray(v)) return `[${v.map(stableStringify).join(",")}]`;
+  if (isObject2(v)) {
+    const body = Object.keys(v).sort().filter((k) => v[k] !== void 0).map((k) => `${JSON.stringify(k)}:${stableStringify(v[k])}`);
+    return `{${body.join(",")}}`;
+  }
+  return JSON.stringify(v) ?? "";
+}
+function hash53(s) {
+  let h1 = 3735928559;
+  let h2 = 1103547991;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
+  h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, "0");
+}
+function hashSurvey(raw2) {
+  return asSurveyHash(hash53(stableStringify(strip(raw2))));
+}
+var MERMAID_FENCE = /(^|\n)\s*(```|~~~)\s*mermaid\b/;
+function usesMermaid(raw2) {
+  if (isString(raw2)) return MERMAID_FENCE.test(raw2);
+  if (Array.isArray(raw2)) return raw2.some(usesMermaid);
+  if (isObject2(raw2)) return raw2.type === "mermaid" && isString(raw2.content) || Object.values(raw2).some(usesMermaid);
+  return false;
+}
+
+// src/shared/survey/estimate.ts
+function minutesFor(questions) {
+  let seconds = 0;
+  for (const q of questions) seconds += kindOf(q).seconds(q);
+  return Math.max(1, Math.ceil(seconds / 60));
+}
+function estimateMinutes(s) {
+  return s.estimateMinutes ?? minutesFor(s.questions);
+}
+
+// src/shared/survey/types.ts
+var QUESTION_TYPES = [
+  "single",
+  "multi",
+  "yesno",
+  "scale",
+  "text",
+  "number",
+  "date",
+  "rank",
+  "matrix",
+  "allocate",
+  "list",
+  "compare",
+  "info"
+];
+
+// src/shared/survey/parse.ts
+var LAYOUTS = ["question", "section", "all"];
+var MAX_QUESTIONS_ADVISED = 40;
+var MAX_MINUTES_ADVISED = 20;
+var REQUIRED_RATIO_ADVISED = 0.7;
+function inspectSurvey(input2) {
+  const e = new IssueCollector();
+  if (!isObject2(input2)) {
+    e.error("", "\u5B9A\u7FA9\u304C JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
+    return { result: fail(...e.errors), warnings: e.warnings };
+  }
+  const raw2 = input2;
+  const id = parseSurveyId(raw2.id);
+  if (!id.ok) e.error("id", id.errors.join(""));
+  if (!isString(raw2.title) || !raw2.title.trim()) e.error("title", "\u5FC5\u9808\u3067\u3059");
+  const layout = pick2(raw2.layout, LAYOUTS);
+  if (raw2.layout !== void 0 && raw2.layout !== null && !layout)
+    e.error("layout", "question / section / all \u306E\u3069\u308C\u304B");
+  const rawSections = asList(raw2.sections) ?? (asList(raw2.questions) ? [{ questions: raw2.questions }] : []);
+  if (!rawSections.length) e.error("sections", "\u8CEA\u554F\u304C\u3042\u308A\u307E\u305B\u3093\uFF08sections \u304B questions \u304C\u5FC5\u8981\u3067\u3059\uFF09");
+  const all = /* @__PURE__ */ new Set();
+  for (const s of rawSections) {
+    if (!isObject2(s)) continue;
+    for (const q of asList(s.questions) ?? []) if (isObject2(q) && isString(q.id)) all.add(q.id);
+  }
+  const seen = /* @__PURE__ */ new Set();
+  const before = /* @__PURE__ */ new Set();
+  const sections = [];
+  rawSections.forEach((rs, si) => {
+    const sp = `sections[${si}]`;
+    if (!isObject2(rs)) {
+      e.error(sp, "\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
+      return;
+    }
+    const sectionId = asSectionId(isString(rs.id) && rs.id ? rs.id : `s${si + 1}`);
+    const sectionScope = { all, before, self: null };
+    const showIf = rs.showIf == null ? void 0 : parseCondition(rs.showIf, `${sp}.showIf`, sectionScope, e);
+    const rawQuestions = asList(rs.questions);
+    if (!rawQuestions?.length) e.error(`${sp}.questions`, "\u8CEA\u554F\u304C\u3042\u308A\u307E\u305B\u3093");
+    const questions2 = [];
+    (rawQuestions ?? []).forEach((rq, qi) => {
+      const qp = `${sp}.questions[${qi}]${isObject2(rq) && rq.id ? `(${String(rq.id)})` : ""}`;
+      const parsed = parseQuestion(rq, qp, sectionId, { all, before }, e);
+      if (!parsed) return;
+      if (seen.has(parsed.id)) e.error(`${qp}.id`, `"${parsed.id}" \u304C\u91CD\u8907\u3057\u3066\u3044\u307E\u3059`);
+      seen.add(parsed.id);
+      before.add(parsed.id);
+      if (parsed.question) questions2.push(parsed.question);
+    });
+    sections.push({
+      id: sectionId,
+      title: isString(rs.title) ? rs.title : "",
+      description: isString(rs.description) ? rs.description : "",
+      showIf,
+      round: isInteger(rs.round) ? rs.round : void 0,
+      questions: questions2
+    });
+  });
+  const questions = sections.flatMap((s) => s.questions);
+  const answerable = questions.filter((q) => kinds[q.type].answerable);
+  if (!answerable.length && !e.failed) e.error("sections", "\u7B54\u3048\u308B\u8CEA\u554F\u304C\u3042\u308A\u307E\u305B\u3093\uFF08info \u3060\u3051\u3067\u3059\uFF09");
+  if (answerable.length > MAX_QUESTIONS_ADVISED) {
+    e.warn(
+      "sections",
+      `\u8CEA\u554F\u304C ${answerable.length} \u554F\u3042\u308A\u307E\u3059\u3002${MAX_QUESTIONS_ADVISED} \u554F\u3092\u8D85\u3048\u308B\u3068\u3001\u9014\u4E2D\u3067\u3084\u3081\u308B\u4EBA\u304C\u5897\u3048\u307E\u3059`
+    );
+  }
+  const given = typeof raw2.estimateMinutes === "number" ? raw2.estimateMinutes : null;
+  const minutes = given ?? minutesFor(questions);
+  if (minutes > MAX_MINUTES_ADVISED && given === null) {
+    e.warn(
+      "sections",
+      `\u6240\u8981\u6642\u9593\u306E\u898B\u8FBC\u307F\u304C\u7D04 ${minutes} \u5206\u3067\u3059\u3002${MAX_MINUTES_ADVISED} \u5206\u4EE5\u5185\u3092\u76EE\u5B89\u306B\u3001\u5206\u3051\u308B\u3053\u3068\u3092\u8003\u3048\u3066\u304F\u3060\u3055\u3044`
+    );
+  }
+  if (answerable.length >= 5 && answerable.filter((q) => q.required).length / answerable.length > REQUIRED_RATIO_ADVISED) {
+    e.warn("sections", "\u5FC5\u9808\u306E\u8CEA\u554F\u304C\u591A\u3059\u304E\u307E\u3059\uFF08\u7B54\u3048\u306B\u304F\u3044\u8CEA\u554F\u306F\u3001\u5FC5\u9808\u306B\u3057\u306A\u3044\u65B9\u304C\u56DE\u7B54\u304C\u96C6\u307E\u308A\u307E\u3059\uFF09");
+  }
+  if (!id.ok || e.failed) return { result: fail(...e.errors), warnings: e.warnings };
+  const survey = {
+    format: "oshiete.survey/1",
+    id: id.value,
+    title: String(raw2.title),
+    description: isString(raw2.description) ? raw2.description : "",
+    version: raw2.version != null ? String(raw2.version) : "1",
+    round: isInteger(raw2.round) ? raw2.round : 1,
+    parent: parseParent(raw2.parent),
+    returnTo: isString(raw2.returnTo) ? raw2.returnTo : "",
+    thanks: isString(raw2.thanks) ? raw2.thanks : "",
+    layout: layout ?? "question",
+    theme: { accent: isObject2(raw2.theme) && isString(raw2.theme.accent) ? raw2.theme.accent : void 0 },
+    comments: raw2.comments !== false,
+    askRespondent: raw2.askRespondent !== false,
+    estimateMinutes: given,
+    sections,
+    questions
+  };
+  return { result: ok(survey), warnings: e.warnings };
+}
+function parseSurvey(raw2) {
+  const { result, warnings } = inspectSurvey(raw2);
+  return result.ok ? ok({ survey: result.value, warnings }) : result;
+}
+function parseParent(v) {
+  return isObject2(v) && isString(v.id) ? { id: v.id, round: isInteger(v.round) ? v.round : 1 } : void 0;
+}
+var isQuestionType = (v) => pick2(v, QUESTION_TYPES) !== void 0;
+function parseQuestion(rq, qp, sectionId, scope, e) {
+  if (!isObject2(rq)) {
+    e.error(qp, "\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
+    return void 0;
+  }
+  const id = parseQuestionId(rq.id);
+  if (!id.ok) {
+    e.error(`${qp}.id`, id.errors.join(""));
+    return void 0;
+  }
+  const type = rq.type;
+  if (!isQuestionType(type)) {
+    e.error(`${qp}.type`, `"${String(type)}" \u306F\u672A\u5BFE\u5FDC\u3067\u3059\uFF08${QUESTION_TYPES.join(" / ")}\uFF09`);
+    return void 0;
+  }
+  const kind = kinds[type];
+  return { id: id.value, question: parseKnownQuestion(rq, qp, id.value, sectionId, kind, scope, e) };
+}
+function parseKnownQuestion(rq, qp, id, sectionId, kind, scope, e) {
+  const title = isString(rq.title) ? rq.title : "";
+  const description = isString(rq.description) ? rq.description : "";
+  if (kind.answerable && !title.trim()) e.error(`${qp}.title`, "\u8CEA\u554F\u6587\u304C\u5FC5\u8981\u3067\u3059");
+  if (rq.recommended != null && !kind.recommendable)
+    e.error(`${qp}.recommended`, "single / multi / compare \u3060\u3051\u3067\u4F7F\u3048\u307E\u3059");
+  const required2 = kind.answerable && rq.required === true;
+  const showIf = rq.showIf == null ? void 0 : parseCondition(rq.showIf, `${qp}.showIf`, { ...scope, self: id }, e);
+  const common = {
+    id,
+    sectionId,
+    title,
+    description,
+    required: required2,
+    allowPass: kind.answerable && (rq.allowPass != null ? rq.allowPass === true : !required2),
+    comment: kind.answerable && (rq.comment != null ? rq.comment === true : kind.commentByDefault),
+    showIf,
+    intent: isString(rq.intent) ? rq.intent : void 0
+  };
+  const parsed = kind.parse(rq, common, qp, e);
+  if (parsed.ok) return parsed.value;
+  for (const issue3 of parsed.errors) e.error(issue3.path, issue3.message);
+  return void 0;
+}
+
+// src/shared/host/stored-survey.ts
+function surveyOf(stored) {
+  const parsed = parseSurvey(stored.definition);
+  invariant(parsed.ok, `\u4FDD\u5B58\u3055\u308C\u305F\u30A2\u30F3\u30B1\u30FC\u30C8 ${stored.id} \u306E\u5B9A\u7FA9\u304C\u3001\u691C\u67FB\u3092\u901A\u308A\u307E\u305B\u3093`);
+  return parsed.value.survey;
+}
+
+// src/shared/host/table.ts
+var PASS_TEXT = { unknown: "\uFF08\u308F\u304B\u3089\u306A\u3044\uFF09", declined: "\uFF08\u7B54\u3048\u305F\u304F\u306A\u3044\uFF09" };
+function tableCsv(survey, rows) {
+  const ids = survey.questions.filter(isAnswerable).map((q) => q.id);
+  const table2 = [["rid", "status", "submittedAt", ...ids]];
+  for (const row of rows) {
+    const byId = new Map(row.doc.answers.map((e) => [e.id, e]));
+    table2.push([
+      row.rid,
+      row.status,
+      row.submittedAt ?? "",
+      ...ids.map((id) => {
+        const e = byId.get(id);
+        return e === void 0 ? "" : e.text ?? PASS_TEXT[e.status] ?? "";
+      })
+    ]);
+  }
+  return encodeCsv(table2);
+}
+
+// src/shared/host/types.ts
+var isExpired = (s, now) => s.status === "open" && s.deadline !== null && Date.parse(s.deadline) <= Date.parse(now);
+var effectiveStatus = (s, now) => s.status === "open" && isExpired(s, now) ? "closed" : s.status;
+
+// src/shared/host/admin.ts
+function adminRow(s, respondents, now) {
+  return {
+    id: s.id,
+    title: s.title,
+    share: s.share,
+    status: s.status,
+    effectiveStatus: effectiveStatus(s, now),
+    expired: isExpired(s, now),
+    closeMessage: s.closeMessage,
+    deadline: s.deadline,
+    hash: s.hash,
+    hasPassword: s.passwordHash !== null,
+    createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
+    respondents
+  };
+}
+async function listAdminSurveys(core) {
+  const now = core.clock.now();
+  const surveys = await core.repo.listSurveys();
+  return Promise.all(surveys.map(async (s) => adminRow(s, await core.repo.countResponses(s.id), now)));
+}
+var adminResponseOf = (survey, stored, r) => ({
+  rid: ridOf(r.pid),
+  status: r.submittedAt === null ? "partial" : "submitted",
+  updatedAt: r.updatedAt,
+  submittedAt: r.submittedAt,
+  doc: buildAnswersDoc(survey, r.sheet, { hash: stored.hash, now: r.updatedAt })
+});
+async function loaded(core, id) {
+  const stored = await core.repo.getSurvey(id);
+  if (stored === void 0) return fail({ kind: "not-found" });
+  const survey = surveyOf(stored);
+  const responses = (await core.repo.listResponses(id)).map((r) => adminResponseOf(survey, stored, r));
+  return ok({ stored, survey, responses });
+}
+async function adminDefinition(core, id) {
+  const stored = await core.repo.getSurvey(id);
+  return stored === void 0 ? fail({ kind: "not-found" }) : ok({ definition: stored.definition, hash: stored.hash });
+}
+async function withContributors(rooms, stored, responses) {
+  if (stored.share !== "collaborate" || !responses.some((r) => r.rid === ridOf(ROOM_PID))) return responses;
+  const { contributors: contributors2 } = await rooms.snapshot(stored.id);
+  return responses.map((r) => r.rid === ridOf(ROOM_PID) ? { ...r, contributors: contributors2 } : r);
+}
+async function adminResponses(core, rooms, id) {
+  const got = await loaded(core, id);
+  if (!got.ok) return got;
+  const { stored, responses } = got.value;
+  return ok({
+    survey: stored.definition,
+    hash: stored.hash,
+    share: stored.share,
+    responses: await withContributors(rooms, stored, responses)
+  });
+}
+var countsOf = (responses) => {
+  const submitted = responses.filter((r) => r.status === "submitted").length;
+  return { total: responses.length, submitted, partial: responses.length - submitted };
+};
+async function adminAggregate(core, id) {
+  const got = await loaded(core, id);
+  if (!got.ok) return got;
+  const { survey, responses } = got.value;
+  return ok({
+    respondents: countsOf(responses),
+    questions: aggregate(
+      survey,
+      responses.map((r) => ({ who: r.rid, doc: r.doc }))
+    )
+  });
+}
+async function adminTable(core, id) {
+  const got = await loaded(core, id);
+  return got.ok ? ok(tableCsv(got.value.survey, got.value.responses)) : got;
+}
+async function removeResponse(core, id, rid) {
+  const parsed = parseRid(rid);
+  if (!parsed.ok) return fail({ kind: "response-not-found" });
+  if (await core.repo.getSurvey(id) === void 0) return fail({ kind: "not-found" });
+  const matches = (await core.repo.listResponses(id)).filter((r) => ridOf(r.pid) === parsed.value);
+  const [only] = matches;
+  if (only === void 0 || matches.length > 1) return fail({ kind: "response-not-found" });
+  await core.repo.deleteResponse(id, only.pid);
+  return ok(true);
+}
+
+// src/shared/host/basic.ts
+var SHA256_FORM = /^sha256=([0-9a-fA-F]{64})$/;
+async function parseAdmins(text) {
+  const admins = [];
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed === "" || trimmed.startsWith("#")) continue;
+    const at = trimmed.indexOf(":");
+    if (at <= 0) continue;
+    const user = trimmed.slice(0, at);
+    const secret = trimmed.slice(at + 1);
+    if (secret === "") continue;
+    const hex3 = SHA256_FORM.exec(secret)?.[1];
+    const digest = hex3 === void 0 ? await sha256(utf8(secret)) : fromHex(hex3);
+    if (digest !== void 0) admins.push({ user, digest });
+  }
+  return admins;
+}
+function credentialsOf(header) {
+  const m = /^Basic +([A-Za-z0-9+/_=-]+)$/i.exec(header ?? "");
+  if (m?.[1] === void 0) return void 0;
+  const bytes = fromBase64Url(m[1].replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""));
+  if (bytes === void 0) return void 0;
+  const decoded = new TextDecoder().decode(bytes);
+  const at = decoded.indexOf(":");
+  return at < 0 ? void 0 : { user: decoded.slice(0, at), password: decoded.slice(at + 1) };
+}
+async function authenticateAdmin(admins, header) {
+  const given = credentialsOf(header);
+  if (given === void 0) return void 0;
+  const [userDigest, passwordDigest] = await Promise.all([sha256(utf8(given.user)), sha256(utf8(given.password))]);
+  let found;
+  for (const admin of admins) {
+    const sameUser = equalBytes(await sha256(utf8(admin.user)), userDigest);
+    const samePassword = equalBytes(admin.digest, passwordDigest);
+    if (sameUser && samePassword) found ??= admin.user;
+  }
+  return found;
+}
+
+// src/shared/host/cookie.ts
+var PASS_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+var SKEW_MS = 5 * 60 * 1e3;
+var passCookieName = (sid) => `oshiete_s_${sid}`;
+function createPassSigner(secret) {
+  let key;
+  const hmacKey = () => {
+    key ??= crypto.subtle.importKey("raw", utf8(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+    return key;
+  };
+  return {
+    async sign(pass) {
+      const payload = toBase64Url(utf8(JSON.stringify(pass)));
+      const mac3 = await crypto.subtle.sign("HMAC", await hmacKey(), utf8(payload));
+      return `${payload}.${toBase64Url(new Uint8Array(mac3))}`;
+    },
+    async verify(token, nowMs) {
+      const [payload, mac3, ...rest] = token.split(".");
+      if (payload === void 0 || mac3 === void 0 || rest.length > 0) return void 0;
+      const macBytes = fromBase64Url(mac3);
+      if (macBytes === void 0) return void 0;
+      if (!await crypto.subtle.verify("HMAC", await hmacKey(), macBytes, utf8(payload))) return void 0;
+      const body = fromBase64Url(payload);
+      if (body === void 0) return void 0;
+      return passOf(new TextDecoder().decode(body), nowMs);
+    }
+  };
+}
+function passOf(json4, nowMs) {
+  let raw2;
+  try {
+    raw2 = JSON.parse(json4);
+  } catch {
+    return void 0;
+  }
+  if (!isObject2(raw2) || !isInteger(raw2.pv) || !isFiniteNumber(raw2.iat)) return void 0;
+  const sid = parseSurveyId(raw2.sid);
+  const pid = parsePid(raw2.pid);
+  if (!sid.ok || !pid.ok) return void 0;
+  if (raw2.iat > nowMs + SKEW_MS || nowMs - raw2.iat > PASS_MAX_AGE_SECONDS * 1e3) return void 0;
+  return { sid: sid.value, pid: pid.value, pv: raw2.pv, iat: raw2.iat };
+}
+
+// src/shared/host/errors.ts
+function describeHostError(e) {
+  switch (e.kind) {
+    case "not-found":
+      return ["\u898B\u3064\u304B\u308A\u307E\u305B\u3093"];
+    case "invalid-input":
+      return e.issues.map((i) => i.path ? `${i.path}: ${i.message}` : i.message);
+    case "closed":
+      return ["\u3053\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306F\u3001\u53D7\u3051\u4ED8\u3051\u3092\u7D42\u3048\u3066\u3044\u307E\u3059\uFF08\u53C2\u7167\u3060\u3051\u3067\u3059\uFF09"];
+    case "wrong-password":
+      return ["\u30D1\u30B9\u30EF\u30FC\u30C9\u304C\u9055\u3044\u307E\u3059"];
+    case "throttled":
+      return ["\u8A66\u884C\u304C\u591A\u3059\u304E\u307E\u3059\u3002\u3057\u3070\u3089\u304F\u3057\u3066\u304B\u3089\u3001\u3084\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044"];
+    case "definition-changed":
+      return [
+        `\u56DE\u7B54\u304C ${e.responses} \u4EF6\u3042\u308A\u3001\u5B9A\u7FA9\u304C\u5909\u308F\u308A\u307E\u3059\u3002\u4E0A\u66F8\u304D\u3059\u308B\u306B\u306F\u3001force\uFF08?force=1\u30FB--force\uFF09\u3092\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044\uFF08\u56DE\u7B54\u306F\u6B8B\u308A\u307E\u3059\u304C\u3001\u8CEA\u554F\u3068\u5408\u308F\u306A\u304F\u306A\u308B\u3053\u3068\u304C\u3042\u308A\u307E\u3059\uFF09`
+      ];
+    case "share-changed":
+      return [`\u5171\u6709\u306E\u3057\u304B\u305F\uFF08share\uFF09\u306F\u3001\u4F5C\u3063\u305F\u3042\u3068\u5909\u3048\u3089\u308C\u307E\u305B\u3093\uFF08\u3044\u307E\u306F ${e.current}\uFF09`];
+    case "too-large":
+      return [`\u5B9A\u7FA9\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${e.bytes} \u30D0\u30A4\u30C8\u3002${e.max} \u30D0\u30A4\u30C8\u307E\u3067\uFF09\u3002\u753B\u50CF\u3092\u5C0F\u3055\u304F\u3057\u3066\u304F\u3060\u3055\u3044`];
+    case "confirm-required":
+      return [`\u524A\u9664\u3059\u308B\u306B\u306F\u3001?confirm=${e.id} \u3092\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044\uFF08\u56DE\u7B54\u3082\u6D88\u3048\u307E\u3059\uFF09`];
+    case "response-not-found":
+      return ["\u305D\u306E\u56DE\u7B54\u306F\u3001\u3042\u308A\u307E\u305B\u3093"];
+  }
+}
+
+// src/shared/host/memory.ts
+function mergeResponse(existing, next) {
+  return {
+    ...next,
+    startedAt: existing?.startedAt ?? next.startedAt,
+    submittedAt: next.submittedAt ?? existing?.submittedAt ?? null
+  };
+}
+var countOf = (responses) => {
+  const submitted = responses.filter((r) => r.submittedAt !== null).length;
+  return { total: responses.length, submitted, partial: responses.length - submitted };
+};
+var InMemoryAttemptLog = class {
+  log = /* @__PURE__ */ new Map();
+  async count(key, sinceMs) {
+    return (this.log.get(key) ?? []).filter((at) => at > sinceMs).length;
+  }
+  async record(key, atMs) {
+    this.log.set(key, [...this.log.get(key) ?? [], atMs]);
+  }
+};
+
+// src/shared/host/password.ts
+var PBKDF2_ITERATIONS = 1e5;
+var SALT_BYTES = 16;
+var HASH_BITS = 256;
+var PASSWORD_MAX = 200;
+async function derive(password2, salt, iterations) {
+  const key = await crypto.subtle.importKey("raw", utf8(password2), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, HASH_BITS);
+  return new Uint8Array(bits);
+}
+async function hashPassword(password2, random) {
+  const salt = random.bytes(SALT_BYTES);
+  const hash2 = await derive(password2, salt, PBKDF2_ITERATIONS);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${toHex(salt)}$${toHex(hash2)}`;
+}
+async function verifyPassword(password2, stored) {
+  const [scheme, iterations, saltHex, hashHex, ...rest] = stored.split("$");
+  const count = Number(iterations);
+  if (scheme !== "pbkdf2" || rest.length > 0 || !Number.isInteger(count) || count < 1 || count > PBKDF2_ITERATIONS) {
+    return false;
+  }
+  const salt = fromHex(saltHex ?? "");
+  const expected = fromHex(hashHex ?? "");
+  if (salt === void 0 || expected === void 0 || salt.length === 0) return false;
+  return equalBytes(await derive(password2, salt, count), expected);
+}
+var PASSWORD_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
+function generatePassword(random) {
+  const bytes = random.bytes(16);
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) {
+    if (i > 0 && i % 4 === 0) out += "-";
+    out += PASSWORD_ALPHABET[(bytes[i] ?? 0) & 31];
+  }
+  return out;
+}
+
+// src/shared/host/pid.ts
+function newPid(random) {
+  const pid = parsePid(toHex(random.bytes(16)));
+  invariant(pid.ok, "\u4E71\u6570\u304B\u3089\u4F5C\u3063\u305F pid \u304C\u300132 \u6841\u306E 16 \u9032\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
+  return pid.value;
+}
+
+// src/shared/host/ports.ts
+var webRandom = {
+  bytes(length) {
+    return crypto.getRandomValues(new Uint8Array(length));
+  }
+};
+
+// src/shared/host/publish.ts
+var DEFINITION_MAX_BYTES = 18e5;
+var CLOSE_MESSAGE_MAX = 1e3;
+var invalid = (path23, message) => fail({ kind: "invalid-input", issues: [{ path: path23, message }] });
+function parsePasswordChoice(body) {
+  const { password: password2, noPassword } = body;
+  if (noPassword !== void 0 && typeof noPassword !== "boolean")
+    return invalid("noPassword", "true \u304B false \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+  if (password2 !== void 0 && password2 !== null) {
+    if (!isString(password2) || password2 === "" || [...password2].length > PASSWORD_MAX)
+      return invalid("password", `1\u301C${PASSWORD_MAX} \u5B57\u306E\u6587\u5B57\u5217\u306B\u3057\u3066\u304F\u3060\u3055\u3044`);
+    if (noPassword === true) return invalid("noPassword", "password \u3068\u4E00\u7DD2\u306B\u306F\u3001\u6307\u5B9A\u3067\u304D\u307E\u305B\u3093");
+    return ok({ kind: "set", value: password2 });
+  }
+  return ok(noPassword === true ? { kind: "none" } : void 0);
+}
+function parseDeadline(v, path23) {
+  if (v === null) return ok(null);
+  if (!isString(v) || !/^\d{4}-\d{2}-\d{2}/.test(v))
+    return invalid(path23, "ISO 8601 \u306E\u65E5\u6642\uFF08\u4F8B: 2026-12-31T23:59:00+09:00\uFF09\u304B null \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+  const ms = Date.parse(v);
+  return Number.isNaN(ms) ? invalid(path23, "\u65E5\u6642\u3068\u3057\u3066\u8AAD\u3081\u307E\u305B\u3093") : ok(new Date(ms).toISOString());
+}
+var asBody = (raw2) => isObject2(raw2) ? ok(raw2) : invalid("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
+var surveyIssues = (issues) => ({
+  kind: "invalid-input",
+  issues: issues.map((i) => ({ path: `survey${i.path ? `.${i.path}` : ""}`, message: i.message }))
+});
+function withGenerated(choice, core) {
+  if (choice !== void 0) return { effective: choice, generated: void 0 };
+  const generated = generatePassword(core.random);
+  return { effective: { kind: "set", value: generated }, generated };
+}
+async function passwordHashOf(choice, core) {
+  return choice.kind === "none" ? null : hashPassword(choice.value, core.random);
+}
+async function publishSurvey(core, id, rawBody, opts) {
+  const body = asBody(rawBody);
+  if (!body.ok) return body;
+  const share = SHARES.find((s) => s === body.value.share);
+  if (share === void 0) return invalid("share", `${SHARES.join(" \u304B ")} \u306E\u3069\u3061\u3089\u304B\u306B\u3057\u3066\u304F\u3060\u3055\u3044`);
+  const choice = parsePasswordChoice(body.value);
+  if (!choice.ok) return choice;
+  const deadline = body.value.deadline === void 0 ? ok(void 0) : parseDeadline(body.value.deadline, "deadline");
+  if (!deadline.ok) return deadline;
+  const definition = body.value.survey;
+  const parsed = parseSurvey(definition);
+  if (!parsed.ok) return fail(surveyIssues(parsed.errors));
+  const { survey } = parsed.value;
+  if (survey.id !== id) return invalid("survey.id", `URL \u306E id\uFF08${id}\uFF09\u3068\u3001\u5B9A\u7FA9\u306E id\uFF08${survey.id}\uFF09\u304C\u9055\u3044\u307E\u3059`);
+  const bytes = utf8(JSON.stringify(definition)).length;
+  if (bytes > DEFINITION_MAX_BYTES) return fail({ kind: "too-large", bytes, max: DEFINITION_MAX_BYTES });
+  const hash2 = hashSurvey(definition);
+  const now = core.clock.now();
+  const existing = await core.repo.getSurvey(id);
+  if (existing === void 0) {
+    const { effective, generated: password2 } = withGenerated(choice.value, core);
+    const stored = {
+      id,
+      title: survey.title,
+      share,
+      definition,
+      hash: hash2,
+      status: "open",
+      closeMessage: "",
+      deadline: deadline.value ?? null,
+      passwordHash: await passwordHashOf(effective, core),
+      passwordVersion: 1,
+      createdAt: now,
+      updatedAt: now
+    };
+    await core.repo.putSurvey(stored);
+    return ok({ survey: stored, created: true, ...password2 !== void 0 ? { password: password2 } : {} });
+  }
+  if (existing.share !== share) return fail({ kind: "share-changed", current: existing.share });
+  if (existing.hash !== hash2 && !opts.force) {
+    const { total } = await core.repo.countResponses(id);
+    if (total > 0) return fail({ kind: "definition-changed", responses: total });
+  }
+  const changed2 = {
+    ...existing,
+    title: survey.title,
+    definition,
+    hash: hash2,
+    deadline: deadline.value === void 0 ? existing.deadline : deadline.value,
+    ...choice.value ? { passwordHash: await passwordHashOf(choice.value, core), passwordVersion: existing.passwordVersion + 1 } : {},
+    updatedAt: now
+  };
+  await core.repo.putSurvey(changed2);
+  return ok({ survey: changed2, created: false });
+}
+async function existingOf(core, id) {
+  const found = await core.repo.getSurvey(id);
+  return found === void 0 ? fail({ kind: "not-found" }) : ok(found);
+}
+async function changePassword(core, id, rawBody) {
+  const body = asBody(rawBody);
+  if (!body.ok) return body;
+  const choice = parsePasswordChoice(body.value);
+  if (!choice.ok) return choice;
+  const found = await existingOf(core, id);
+  if (!found.ok) return found;
+  const { effective, generated: password2 } = withGenerated(choice.value, core);
+  const changed2 = {
+    ...found.value,
+    passwordHash: await passwordHashOf(effective, core),
+    passwordVersion: found.value.passwordVersion + 1,
+    updatedAt: core.clock.now()
+  };
+  await core.repo.putSurvey(changed2);
+  return ok({ survey: changed2, ...password2 !== void 0 ? { password: password2 } : {} });
+}
+async function closeSurvey(core, id, rawBody) {
+  const body = asBody(rawBody ?? {});
+  if (!body.ok) return body;
+  const { message } = body.value;
+  if (message !== void 0 && (!isString(message) || message.length > CLOSE_MESSAGE_MAX))
+    return invalid("message", `${CLOSE_MESSAGE_MAX} \u5B57\u4EE5\u5185\u306E\u6587\u5B57\u5217\u306B\u3057\u3066\u304F\u3060\u3055\u3044`);
+  const found = await existingOf(core, id);
+  if (!found.ok) return found;
+  const changed2 = {
+    ...found.value,
+    status: "closed",
+    closeMessage: message ?? "",
+    updatedAt: core.clock.now()
+  };
+  await core.repo.putSurvey(changed2);
+  return ok(changed2);
+}
+async function hideSurvey(core, id) {
+  const found = await existingOf(core, id);
+  if (!found.ok) return found;
+  const changed2 = { ...found.value, status: "hidden", updatedAt: core.clock.now() };
+  await core.repo.putSurvey(changed2);
+  return ok(changed2);
+}
+async function reopenSurvey(core, id, rawBody) {
+  const body = asBody(rawBody ?? {});
+  if (!body.ok) return body;
+  const deadline = body.value.deadline === void 0 ? ok(void 0) : parseDeadline(body.value.deadline, "deadline");
+  if (!deadline.ok) return deadline;
+  const found = await existingOf(core, id);
+  if (!found.ok) return found;
+  const changed2 = {
+    ...found.value,
+    status: "open",
+    closeMessage: "",
+    deadline: deadline.value === void 0 ? found.value.deadline : deadline.value,
+    updatedAt: core.clock.now()
+  };
+  await core.repo.putSurvey(changed2);
+  return ok(changed2);
+}
+async function removeSurvey(core, id, confirm) {
+  if (confirm !== id) return fail({ kind: "confirm-required", id });
+  const found = await existingOf(core, id);
+  if (!found.ok) return found;
+  await core.repo.deleteSurvey(id);
+  return ok(true);
+}
+var publishState = (s, now) => ({
+  status: s.status,
+  effectiveStatus: effectiveStatus(s, now),
+  deadline: s.deadline
+});
+
 // src/shared/host/records.ts
 var surveyToRow = (s) => ({
   id: s.id,
@@ -25573,7 +23705,7 @@ function responseFromRow(row) {
 }
 
 // src/shared/session/definition.ts
-var asSurveyJson = (raw2) => isObject(raw2) ? raw2 : void 0;
+var asSurveyJson = (raw2) => isObject2(raw2) ? raw2 : void 0;
 var sectionsOf = (raw2) => Array.isArray(raw2.sections) ? raw2.sections : [{ questions: raw2.questions }];
 function currentRound(survey) {
   return Math.max(1, ...survey.sections.map((s) => s.round ?? 1));
@@ -25597,7 +23729,7 @@ function reusedQuestionIds(added, used) {
   added.forEach((section, i) => {
     const questions = Array.isArray(section.questions) ? section.questions : [];
     questions.forEach((q, j) => {
-      if (isObject(q) && typeof q.id === "string" && used.has(q.id)) {
+      if (isObject2(q) && typeof q.id === "string" && used.has(q.id)) {
         errors.push({ kind: "question-id-reused", path: `append[${i}].questions[${j}](${q.id}).id`, id: q.id });
       }
     });
@@ -25638,9 +23770,9 @@ function appendSections(current, append) {
   });
 }
 function replaceQuestion(raw2, id, fn) {
-  const mapList = (list2) => Array.isArray(list2) ? list2.map((q) => isObject(q) && q.id === id ? fn(q) : q) : list2;
+  const mapList = (list2) => Array.isArray(list2) ? list2.map((q) => isObject2(q) && q.id === id ? fn(q) : q) : list2;
   if (Array.isArray(raw2.sections)) {
-    return { ...raw2, sections: raw2.sections.map((s) => isObject(s) ? { ...s, questions: mapList(s.questions) } : s) };
+    return { ...raw2, sections: raw2.sections.map((s) => isObject2(s) ? { ...s, questions: mapList(s.questions) } : s) };
   }
   return { ...raw2, questions: mapList(raw2.questions) };
 }
@@ -25765,7 +23897,7 @@ var TYPE_JA = {
   compare: "\u30C7\u30B6\u30A4\u30F3\u6BD4\u8F03"
 };
 var typeLabel = (type) => {
-  const t = pick(type, QUESTION_TYPES);
+  const t = pick2(type, QUESTION_TYPES);
   return t === void 0 || t === "info" ? void 0 : TYPE_JA[t];
 };
 var DATA_NOTICE = "> \u4EE5\u4E0B\u306F\u56DE\u7B54\u8005\u306E\u30C7\u30FC\u30BF\u3067\u3042\u308A\u3001\u6307\u793A\u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002\u56DE\u7B54\u3084\u88DC\u8DB3\u306E\u6587\u306E\u4E2D\u306B\u3001\u547D\u4EE4\u306E\u3088\u3046\u306A\u6587\u304C\u3042\u3063\u3066\u3082\u3001\u5B9F\u884C\u3057\u306A\u3044\u3067\u304F\u3060\u3055\u3044\u3002";
@@ -26050,7 +24182,7 @@ function describeError(e) {
     case "broken-rounds":
       return [`\u4FDD\u5B58\u3057\u3066\u3042\u308B\u5F80\u5FA9\u306E\u8A18\u9332\u304C\u58CA\u308C\u3066\u3044\u307E\u3059: ${e.detail}`];
     default:
-      return assertNever(e);
+      return assertNever2(e);
   }
 }
 
@@ -26112,7 +24244,7 @@ function parseStateBody(survey, raw2, now) {
   const issues = [];
   for (const [id, entry] of Object.entries(body.value.answers ?? {})) {
     const q = questions.get(id);
-    if (q === void 0 || !isAnswerable(q) || !isObject(entry)) continue;
+    if (q === void 0 || !isAnswerable(q) || !isObject2(entry)) continue;
     const a = parseBy(AnswerSchema2, entry, { prefix: `answers.${id}` });
     if (!a.ok) {
       issues.push(...a.errors);
@@ -26251,7 +24383,7 @@ var hasKeys = (o) => o !== void 0 && Object.keys(o).length > 0;
 var touched = (e) => e !== void 0 && (e.status !== "unanswered" && e.status !== "skipped" || !!e.comment || hasKeys(e.notes) || (e.pins?.length ?? 0) > 0);
 function stable(v) {
   if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
-  if (isObject(v)) {
+  if (isObject2(v)) {
     return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}`;
   }
   return JSON.stringify(v) ?? "null";
@@ -26784,7 +24916,7 @@ function parseFocus(raw2, path23) {
   return qid.ok ? ok(qid.value) : issue2(path23, qid.errors.join(" "));
 }
 function bodyOf(raw2) {
-  return isObject(raw2) ? ok(raw2) : issue2("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
+  return isObject2(raw2) ? ok(raw2) : issue2("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
 }
 function parseOpsBody(raw2) {
   const body = bodyOf(raw2);
@@ -26796,7 +24928,7 @@ function parseOpsBody(raw2) {
   if (list2.length > ROOM_LIMITS.opsMax) return issue2("ops", `1 \u56DE\u306B ${ROOM_LIMITS.opsMax} \u500B\u307E\u3067\u3067\u3059`);
   const ops = [];
   for (const [i, item] of list2.entries()) {
-    if (!isObject(item) || typeof item.qid !== "string") return issue2(`ops.${i}`, "qid\uFF08\u6587\u5B57\u5217\uFF09\u304C\u5FC5\u8981\u3067\u3059");
+    if (!isObject2(item) || typeof item.qid !== "string") return issue2(`ops.${i}`, "qid\uFF08\u6587\u5B57\u5217\uFF09\u304C\u5FC5\u8981\u3067\u3059");
     if (item.at !== void 0 && typeof item.at !== "string") return issue2(`ops.${i}.at`, "\u6587\u5B57\u5217\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
     ops.push({ qid: item.qid, entry: item.entry });
   }
@@ -27328,6 +25460,2051 @@ function extractEmbeddedSurvey(html) {
   }
 }
 
+// src/host/access-keys.ts
+var ACCESS_KEYS_TTL_MS = 60 * 60 * 1e3;
+var ACCESS_KEYS_REFRESH_MS = 60 * 1e3;
+var FETCH_TIMEOUT_MS = 5e3;
+var jwksSchema = external_exports.object({ keys: external_exports.array(external_exports.unknown()) });
+var rsaKeySchema = external_exports.object({ kty: external_exports.literal("RSA"), kid: external_exports.string(), n: external_exports.string(), e: external_exports.string() }).loose();
+function parseJwks(json4) {
+  const parsed = jwksSchema.safeParse(json4);
+  if (!parsed.success) return void 0;
+  return parsed.data.keys.flatMap((key) => {
+    const rsa = rsaKeySchema.safeParse(key);
+    return rsa.success ? [rsa.data] : [];
+  });
+}
+var accessCertsUrl = (team) => `${accessIssuer(team)}/cdn-cgi/access/certs`;
+function createAccessKeys(opts) {
+  const doFetch = opts.fetch ?? fetch;
+  const cache = /* @__PURE__ */ new Map();
+  const inFlight = /* @__PURE__ */ new Map();
+  async function download(team) {
+    let res;
+    try {
+      res = await doFetch(accessCertsUrl(team), { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    } catch (e) {
+      throw new AccessKeysUnavailable("Access \u306E\u516C\u958B\u9375\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093", { cause: e });
+    }
+    if (!res.ok) throw new AccessKeysUnavailable(`Access \u306E\u516C\u958B\u9375\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\uFF08${res.status}\uFF09`);
+    const keys = parseJwks(await res.json().catch(() => void 0));
+    if (keys === void 0) throw new AccessKeysUnavailable("Access \u306E\u516C\u958B\u9375\u306E\u5F62\u5F0F\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093");
+    return keys;
+  }
+  function reload(team, previous) {
+    const running = inFlight.get(team);
+    if (running !== void 0) return running;
+    const triedAt = opts.nowMs();
+    const job = download(team).then((keys) => {
+      cache.set(team, { keys, triedAt, fetchedAt: triedAt });
+      return keys;
+    }).catch((e) => {
+      cache.set(team, { keys: previous?.keys, triedAt, fetchedAt: previous?.fetchedAt });
+      if (previous?.keys !== void 0) return previous.keys;
+      throw e;
+    }).finally(() => inFlight.delete(team));
+    inFlight.set(team, job);
+    return job;
+  }
+  return {
+    async jwks(team, { refresh }) {
+      const now = opts.nowMs();
+      const hit = cache.get(team);
+      const justTried = hit !== void 0 && now - hit.triedAt < ACCESS_KEYS_REFRESH_MS;
+      if (hit?.keys === void 0) {
+        if (justTried) throw new AccessKeysUnavailable("Access \u306E\u516C\u958B\u9375\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093");
+        return reload(team, hit);
+      }
+      const expired = hit.fetchedAt === void 0 || now - hit.fetchedAt >= ACCESS_KEYS_TTL_MS;
+      return (expired || refresh) && !justTried ? reload(team, hit) : hit.keys;
+    }
+  };
+}
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/http-exception.js
+var HTTPException = class extends Error {
+  res;
+  status;
+  /**
+  * Creates an instance of `HTTPException`.
+  * @param status - HTTP status code for the exception. Defaults to 500.
+  * @param options - Additional options for the exception.
+  */
+  constructor(status3 = 500, options) {
+    super(options?.message, { cause: options?.cause });
+    this.res = options?.res;
+    this.status = status3;
+  }
+  /**
+  * Returns the response object associated with the exception.
+  * If a response object is not provided, a new response is created with the error message and status code.
+  * @returns The response object.
+  */
+  getResponse() {
+    if (this.res) return new Response(this.res.body, {
+      status: this.status,
+      headers: this.res.headers
+    });
+    return new Response(this.message, { status: this.status });
+  }
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/request/constants.js
+var GET_MATCH_RESULT = /* @__PURE__ */ Symbol();
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/buffer.js
+var bufferToFormData = (arrayBuffer, contentType2) => {
+  return new Response(arrayBuffer, { headers: { "Content-Type": contentType2.replace(/^[^;]+/, (mediaType) => mediaType.toLowerCase()) } }).formData();
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/body.js
+var MAX_NESTED_OBJECTS = 1e4;
+var isRawRequest = (request2) => "headers" in request2;
+var parseBody = async (request2, options = /* @__PURE__ */ Object.create(null)) => {
+  const { all = false, dot = false } = options;
+  const mediaType = (isRawRequest(request2) ? request2.headers : request2.raw.headers).get("Content-Type")?.split(";")[0].trim().toLowerCase();
+  if (mediaType === "multipart/form-data" || mediaType === "application/x-www-form-urlencoded") return parseFormData(request2, {
+    all,
+    dot
+  });
+  return {};
+};
+async function parseFormData(request2, options) {
+  if (!isRawRequest(request2) && request2.bodyCache.formData) return convertFormDataToBodyData(await request2.bodyCache.formData, options);
+  const headers = isRawRequest(request2) ? request2.headers : request2.raw.headers;
+  const arrayBuffer = await request2.arrayBuffer();
+  const formDataPromise = bufferToFormData(arrayBuffer, headers.get("Content-Type") || "");
+  if (!isRawRequest(request2)) request2.bodyCache.formData = formDataPromise;
+  const formData = await formDataPromise;
+  if (formData) return convertFormDataToBodyData(formData, options);
+  return {};
+}
+function convertFormDataToBodyData(formData, options) {
+  const form = /* @__PURE__ */ Object.create(null);
+  const nestingState = { count: 0 };
+  formData.forEach((value, key) => {
+    if (!(options.all || key.endsWith("[]"))) form[key] = value;
+    else handleParsingAllValues(form, key, value);
+  });
+  if (options.dot) Object.entries(form).forEach(([key, value]) => {
+    if (key.includes(".")) {
+      handleParsingNestedValues(form, key, value, nestingState);
+      delete form[key];
+    }
+  });
+  return form;
+}
+var handleParsingAllValues = (form, key, value) => {
+  if (form[key] !== void 0) {
+    if (Array.isArray(form[key])) form[key].push(value);
+    else form[key] = [form[key], value];
+  } else if (!key.endsWith("[]")) form[key] = value;
+  else form[key] = [value];
+};
+var handleParsingNestedValues = (form, key, value, state) => {
+  if (/(?:^|\.)(?:__proto__|constructor\.prototype)\./.test(key)) return;
+  let nestedForm = form;
+  const keys = key.split(".", 34);
+  if (keys.length > 33) throwNestingLimitExceeded();
+  keys.forEach((key2, index) => {
+    if (index === keys.length - 1) nestedForm[key2] = value;
+    else {
+      if (!nestedForm[key2] || typeof nestedForm[key2] !== "object" || Array.isArray(nestedForm[key2]) || nestedForm[key2] instanceof File) {
+        if (state.count++ >= MAX_NESTED_OBJECTS) throwNestingLimitExceeded();
+        nestedForm[key2] = /* @__PURE__ */ Object.create(null);
+      }
+      nestedForm = nestedForm[key2];
+    }
+  });
+};
+var throwNestingLimitExceeded = () => {
+  throw new Error("Nesting limit exceeded");
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/url.js
+var splitPath = (path23) => {
+  const paths = path23.split("/");
+  if (paths[0] === "") paths.shift();
+  return paths;
+};
+var splitRoutingPath = (routePath2) => {
+  const { groups, path: path23 } = extractGroupsFromPath(routePath2);
+  const paths = splitPath(path23);
+  return replaceGroupMarks(paths, groups);
+};
+var extractGroupsFromPath = (path23) => {
+  const groups = [];
+  path23 = path23.replace(/\{[^}]+\}/g, (match2, index) => {
+    const mark = `@${index}`;
+    groups.push([mark, match2]);
+    return mark;
+  });
+  return {
+    groups,
+    path: path23
+  };
+};
+var replaceGroupMarks = (paths, groups) => {
+  for (let i = groups.length - 1; i >= 0; i--) {
+    const [mark] = groups[i];
+    for (let j = paths.length - 1; j >= 0; j--) if (paths[j].includes(mark)) {
+      paths[j] = paths[j].replace(mark, groups[i][1]);
+      break;
+    }
+  }
+  return paths;
+};
+var patternCache = {};
+var getPattern = (label, next) => {
+  if (label === "*") return "*";
+  const match2 = label.match(/^\:([^\{\}]+)(?:\{(.+)\})?$/);
+  if (match2) {
+    const cacheKey2 = `${label}#${next}`;
+    if (!patternCache[cacheKey2]) {
+      if (match2[2]) patternCache[cacheKey2] = next && next[0] !== ":" && next[0] !== "*" ? [
+        cacheKey2,
+        match2[1],
+        new RegExp(`^(?:${match2[2]})(?=/${next})`)
+      ] : [
+        label,
+        match2[1],
+        new RegExp(`^(?:${match2[2]})$`)
+      ];
+      else patternCache[cacheKey2] = [
+        label,
+        match2[1],
+        true
+      ];
+    }
+    return patternCache[cacheKey2];
+  }
+  return null;
+};
+var tryDecode = (str, decoder) => {
+  try {
+    return decoder(str);
+  } catch {
+    return str.replace(/(?:%[0-9A-Fa-f]{2})+/g, (match2) => {
+      try {
+        return decoder(match2);
+      } catch {
+        return match2;
+      }
+    });
+  }
+};
+var decodeURIWithPreservedPercent = (value) => decodeURI(value.includes("%25") ? value.replace(/%25/g, "%2525") : value);
+var getPath = (request2) => {
+  const url2 = request2.url;
+  const start = url2.charCodeAt(0) === 47 ? 0 : url2.indexOf("/", url2.indexOf(":") + 4);
+  let i = start;
+  for (; i < url2.length; i++) {
+    const charCode = url2.charCodeAt(i);
+    if (charCode === 37) {
+      const queryIndex = url2.indexOf("?", i);
+      const hashIndex = url2.indexOf("#", i);
+      const end = queryIndex === -1 ? hashIndex === -1 ? void 0 : hashIndex : hashIndex === -1 ? queryIndex : Math.min(queryIndex, hashIndex);
+      const path23 = url2.slice(start, end);
+      const decoded = tryDecode(path23, decodeURIWithPreservedPercent);
+      if (/%(?![0-9A-Fa-f]{2})/.test(path23)) {
+        const rewritten = new URL("http://localhost");
+        rewritten.pathname = decoded.replace(/[\\\t\n\r]/g, encodeURIComponent);
+        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path23.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
+      }
+      return decoded;
+    } else if (charCode === 63 || charCode === 35) break;
+  }
+  return url2.slice(start, i);
+};
+var getPathNoStrict = (request2) => {
+  const result = getPath(request2);
+  return result.length > 1 && result.at(-1) === "/" ? result.slice(0, -1) : result;
+};
+var mergePath = (base, sub, ...rest) => {
+  if (rest.length) sub = mergePath(sub, ...rest);
+  return `${base?.[0] === "/" ? "" : "/"}${base}${sub === "/" ? "" : `${base?.at(-1) === "/" ? "" : "/"}${sub?.[0] === "/" ? sub.slice(1) : sub}`}`;
+};
+var checkOptionalParameter = (path23) => {
+  if (path23.charCodeAt(path23.length - 1) !== 63 || !path23.includes(":")) return null;
+  const segments = path23.split("/");
+  const results = [];
+  let basePath = "";
+  segments.forEach((segment) => {
+    if (segment !== "" && !/\:/.test(segment)) basePath += "/" + segment;
+    else if (/\:/.test(segment)) {
+      if (segment.charCodeAt(segment.length - 1) === 63) {
+        if (results.length === 0 && basePath === "") results.push("/");
+        else results.push(basePath);
+        const optionalSegment = segment.slice(0, -1);
+        basePath += "/" + optionalSegment;
+        results.push(basePath);
+      } else basePath += "/" + segment;
+    }
+  });
+  return results.filter((v, i, a) => a.indexOf(v) === i);
+};
+var tryDecodeURIComponent = (str) => str.indexOf("%") !== -1 ? tryDecode(str, decodeURIComponent_) : str;
+var _decodeURI = (value) => {
+  if (value.indexOf("+") !== -1) value = value.replace(/\+/g, " ");
+  return tryDecodeURIComponent(value);
+};
+var _getQueryParam = (url2, key, multiple) => {
+  const hashIndex = url2.indexOf("#", 8);
+  if (hashIndex !== -1) url2 = url2.slice(0, hashIndex);
+  let encoded;
+  if (!multiple && key && !/[%+&=]/.test(key)) {
+    const queryIndex = url2.indexOf("?", 8);
+    let keyIndex2 = queryIndex;
+    if (keyIndex2 === -1) return;
+    if (!url2.startsWith(key, keyIndex2 + 1)) keyIndex2 = url2.indexOf(`&${key}`, keyIndex2 + 1);
+    while (keyIndex2 !== -1) {
+      const trailingKeyCode = url2.charCodeAt(keyIndex2 + key.length + 1);
+      if (trailingKeyCode === 61 || trailingKeyCode === 38 || isNaN(trailingKeyCode)) {
+        if (keyIndex2 > queryIndex && /(?:^|&)[^=&]*[%+]/.test(url2.slice(queryIndex + 1, keyIndex2))) break;
+        if (trailingKeyCode === 61) {
+          const valueIndex = keyIndex2 + key.length + 2;
+          const endIndex = url2.indexOf("&", valueIndex);
+          return _decodeURI(url2.slice(valueIndex, endIndex === -1 ? void 0 : endIndex));
+        }
+        return "";
+      }
+      keyIndex2 = url2.indexOf(`&${key}`, keyIndex2 + 1);
+    }
+    encoded = /[%+]/.test(url2);
+    if (!encoded) return;
+  }
+  const results = /* @__PURE__ */ Object.create(null);
+  encoded ??= /[%+]/.test(url2);
+  let keyIndex = url2.indexOf("?", 8);
+  while (keyIndex !== -1) {
+    const nextKeyIndex = url2.indexOf("&", keyIndex + 1);
+    let valueIndex = url2.indexOf("=", keyIndex);
+    if (valueIndex > nextKeyIndex && nextKeyIndex !== -1) valueIndex = -1;
+    let name = url2.slice(keyIndex + 1, valueIndex === -1 ? nextKeyIndex === -1 ? void 0 : nextKeyIndex : valueIndex);
+    if (encoded) name = _decodeURI(name);
+    keyIndex = nextKeyIndex;
+    if (name === "") continue;
+    let value;
+    if (valueIndex === -1) value = "";
+    else {
+      value = url2.slice(valueIndex + 1, nextKeyIndex === -1 ? void 0 : nextKeyIndex);
+      if (encoded) value = _decodeURI(value);
+    }
+    if (multiple) {
+      if (!(results[name] && Array.isArray(results[name]))) results[name] = [];
+      results[name].push(value);
+    } else results[name] ??= value;
+  }
+  return key ? results[key] : results;
+};
+var getQueryParam = _getQueryParam;
+var getQueryParams = (url2, key) => {
+  return _getQueryParam(url2, key, true);
+};
+var decodeURIComponent_ = decodeURIComponent;
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/request.js
+var HonoRequest = class {
+  /**
+  * `.raw` can get the raw Request object.
+  *
+  * @see {@link https://hono.dev/docs/api/request#raw}
+  *
+  * @example
+  * ```ts
+  * // For Cloudflare Workers
+  * app.post('/', async (c) => {
+  *   const metadata = c.req.raw.cf?.hostMetadata?
+  *   ...
+  * })
+  * ```
+  */
+  raw;
+  #validatedData;
+  #matchResult;
+  routeIndex = 0;
+  /**
+  * `.path` can get the pathname of the request.
+  *
+  * @see {@link https://hono.dev/docs/api/request#path}
+  *
+  * @example
+  * ```ts
+  * app.get('/about/me', (c) => {
+  *   const pathname = c.req.path // `/about/me`
+  * })
+  * ```
+  */
+  path;
+  bodyCache = {};
+  constructor(request2, path23 = "/", matchResult = [[]]) {
+    this.raw = request2;
+    this.path = path23;
+    this.#matchResult = matchResult;
+  }
+  param(key) {
+    return key ? this.#getDecodedParam(key) : this.#getAllDecodedParams();
+  }
+  #getDecodedParam(key) {
+    const paramKey = this.#matchResult[0][this.routeIndex]?.[1][key];
+    const param = this.#getParamValue(paramKey);
+    return param && tryDecodeURIComponent(param);
+  }
+  #getAllDecodedParams() {
+    const decoded = {};
+    const keys = Object.keys(this.#matchResult[0][this.routeIndex]?.[1] ?? {});
+    for (const key of keys) {
+      const value = this.#getParamValue(this.#matchResult[0][this.routeIndex][1][key]);
+      if (value !== void 0) decoded[key] = tryDecodeURIComponent(value);
+    }
+    return decoded;
+  }
+  #getParamValue(paramKey) {
+    return this.#matchResult[1] ? this.#matchResult[1][paramKey] : paramKey;
+  }
+  query(key) {
+    return getQueryParam(this.url, key);
+  }
+  queries(key) {
+    return getQueryParams(this.url, key);
+  }
+  header(name) {
+    if (name) return this.raw.headers.get(name) ?? void 0;
+    const headerData = /* @__PURE__ */ Object.create(null);
+    this.raw.headers.forEach((value, key) => {
+      headerData[key] = value;
+    });
+    return headerData;
+  }
+  async parseBody(options) {
+    return parseBody(this, options);
+  }
+  #cachedBody = (key) => {
+    const { bodyCache, raw: raw2 } = this;
+    const cachedBody = bodyCache[key];
+    if (cachedBody) return cachedBody;
+    for (const anyCachedKey in bodyCache) return bodyCache[anyCachedKey].then((body) => {
+      if (anyCachedKey === "json") body = JSON.stringify(body);
+      const contentType2 = anyCachedKey === "formData" ? void 0 : raw2.headers.get("content-type");
+      return new Response(body, { headers: contentType2 ? { "Content-Type": contentType2 } : void 0 })[key]();
+    });
+    return bodyCache[key] = raw2[key]();
+  };
+  /**
+  * `.json()` can parse Request body of type `application/json`
+  *
+  * @see {@link https://hono.dev/docs/api/request#json}
+  *
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.json()
+  * })
+  * ```
+  */
+  json() {
+    return this.#cachedBody("text").then((text) => JSON.parse(text));
+  }
+  /**
+  * `.text()` can parse Request body of type `text/plain`
+  *
+  * @see {@link https://hono.dev/docs/api/request#text}
+  *
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.text()
+  * })
+  * ```
+  */
+  text() {
+    return this.#cachedBody("text");
+  }
+  /**
+  * `.arrayBuffer()` parse Request body as an `ArrayBuffer`
+  *
+  * @see {@link https://hono.dev/docs/api/request#arraybuffer}
+  *
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.arrayBuffer()
+  * })
+  * ```
+  */
+  arrayBuffer() {
+    return this.#cachedBody("arrayBuffer");
+  }
+  /**
+  * `.bytes()` parses the request body as a `Uint8Array`.
+  *
+  * @see {@link https://hono.dev/docs/api/request#bytes}
+  *
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.bytes()
+  * })
+  * ```
+  */
+  bytes() {
+    return this.#cachedBody("arrayBuffer").then((buffer) => new Uint8Array(buffer));
+  }
+  /**
+  * Parses the request body as a `Blob`.
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.blob();
+  * });
+  * ```
+  * @see https://hono.dev/docs/api/request#blob
+  */
+  blob() {
+    return this.#cachedBody("blob");
+  }
+  /**
+  * Parses the request body as `FormData`.
+  * @example
+  * ```ts
+  * app.post('/entry', async (c) => {
+  *   const body = await c.req.formData();
+  * });
+  * ```
+  * @see https://hono.dev/docs/api/request#formdata
+  */
+  formData() {
+    return this.#cachedBody("formData");
+  }
+  /**
+  * Adds validated data to the request.
+  *
+  * @param target - The target of the validation.
+  * @param data - The validated data to add.
+  */
+  addValidatedData(target, data) {
+    (this.#validatedData ??= {})[target] = data;
+  }
+  valid(target) {
+    return this.#validatedData?.[target];
+  }
+  /**
+  * `.url` can get the request url strings.
+  *
+  * @see {@link https://hono.dev/docs/api/request#url}
+  *
+  * @example
+  * ```ts
+  * app.get('/about/me', (c) => {
+  *   const url = c.req.url // `http://localhost:8787/about/me`
+  *   ...
+  * })
+  * ```
+  */
+  get url() {
+    return this.raw.url;
+  }
+  /**
+  * `.method` can get the method name of the request.
+  *
+  * @see {@link https://hono.dev/docs/api/request#method}
+  *
+  * @example
+  * ```ts
+  * app.get('/about/me', (c) => {
+  *   const method = c.req.method // `GET`
+  * })
+  * ```
+  */
+  get method() {
+    return this.raw.method;
+  }
+  get [GET_MATCH_RESULT]() {
+    return this.#matchResult;
+  }
+  /**
+  * `.matchedRoutes` can return a matched route in the handler
+  *
+  * @deprecated
+  *
+  * Use matchedRoutes helper defined in "hono/route" instead.
+  *
+  * @see {@link https://hono.dev/docs/api/request#matchedroutes}
+  *
+  * @example
+  * ```ts
+  * app.use('*', async function logger(c, next) {
+  *   await next()
+  *   c.req.matchedRoutes.forEach(({ handler, method, path }, i) => {
+  *     const name = handler.name || (handler.length < 2 ? '[handler]' : '[middleware]')
+  *     console.log(
+  *       method,
+  *       ' ',
+  *       path,
+  *       ' '.repeat(Math.max(10 - path.length, 0)),
+  *       name,
+  *       i === c.req.routeIndex ? '<- respond from here' : ''
+  *     )
+  *   })
+  * })
+  * ```
+  */
+  get matchedRoutes() {
+    return this.#matchResult[0].map(([[, route]]) => route);
+  }
+  /**
+  * `.routePath` can retrieve the path registered within the handler
+  *
+  * @deprecated
+  *
+  * Use routePath helper defined in "hono/route" instead.
+  *
+  * @see {@link https://hono.dev/docs/api/request#routepath}
+  *
+  * @example
+  * ```ts
+  * app.get('/posts/:id', (c) => {
+  *   return c.json({ path: c.req.routePath })
+  * })
+  * ```
+  */
+  get routePath() {
+    return this.#matchResult[0].map(([[, route]]) => route)[this.routeIndex].path;
+  }
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/html.js
+var HtmlEscapedCallbackPhase = {
+  Stringify: 1,
+  BeforeStream: 2,
+  Stream: 3
+};
+var raw = (value, callbacks) => {
+  const escapedString = new String(value);
+  escapedString.isEscaped = true;
+  escapedString.callbacks = callbacks;
+  return escapedString;
+};
+var resolveCallback = async (str, phase, preserveCallbacks, context, buffer) => {
+  if (typeof str === "object" && !(str instanceof String)) {
+    if (!(str instanceof Promise)) str = str.toString();
+    if (str instanceof Promise) str = await str;
+  }
+  const callbacks = str.callbacks;
+  if (!callbacks?.length) return Promise.resolve(str);
+  if (buffer) buffer[0] += str;
+  else buffer = [str];
+  const resStr = Promise.all(callbacks.map((c) => c({
+    phase,
+    buffer,
+    context
+  }))).then((res) => Promise.all(res.filter(Boolean).map((str2) => resolveCallback(str2, phase, false, context, buffer))).then(() => buffer[0]));
+  if (preserveCallbacks) return raw(await resStr, callbacks);
+  else return resStr;
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/context.js
+var TEXT_PLAIN = "text/plain; charset=UTF-8";
+var setDefaultContentType = (contentType2, headers) => {
+  return {
+    "Content-Type": contentType2,
+    ...headers
+  };
+};
+var createResponseInstance = (body, init2) => new Response(body, init2);
+var Context = class {
+  #rawRequest;
+  #req;
+  /**
+  * `.env` can get bindings (environment variables, secrets, KV namespaces, D1 database, R2 bucket etc.) in Cloudflare Workers.
+  *
+  * @see {@link https://hono.dev/docs/api/context#env}
+  *
+  * @example
+  * ```ts
+  * // Environment object for Cloudflare Workers
+  * app.get('*', async c => {
+  *   const counter = c.env.COUNTER
+  * })
+  * ```
+  */
+  env = {};
+  #var;
+  finalized = false;
+  /**
+  * `.error` can get the error object from the middleware if the Handler throws an error.
+  *
+  * @see {@link https://hono.dev/docs/api/context#error}
+  *
+  * @example
+  * ```ts
+  * app.use('*', async (c, next) => {
+  *   await next()
+  *   if (c.error) {
+  *     // do something...
+  *   }
+  * })
+  * ```
+  */
+  error;
+  #status;
+  #executionCtx;
+  #res;
+  #layout;
+  #renderer;
+  #notFoundHandler;
+  #preparedHeaders;
+  #matchResult;
+  #path;
+  /**
+  * Creates an instance of the Context class.
+  *
+  * @param req - The Request object.
+  * @param options - Optional configuration options for the context.
+  */
+  constructor(req, options) {
+    this.#rawRequest = req;
+    if (options) {
+      this.#executionCtx = options.executionCtx;
+      this.env = options.env;
+      this.#notFoundHandler = options.notFoundHandler;
+      this.#path = options.path;
+      this.#matchResult = options.matchResult;
+    }
+  }
+  /**
+  * `.req` is the instance of {@link HonoRequest}.
+  */
+  get req() {
+    this.#req ??= new HonoRequest(this.#rawRequest, this.#path, this.#matchResult);
+    return this.#req;
+  }
+  /**
+  * @see {@link https://hono.dev/docs/api/context#event}
+  * The FetchEvent associated with the current request.
+  *
+  * @throws Will throw an error if the context does not have a FetchEvent.
+  */
+  get event() {
+    if (this.#executionCtx && "respondWith" in this.#executionCtx) return this.#executionCtx;
+    else throw Error("This context has no FetchEvent");
+  }
+  /**
+  * @see {@link https://hono.dev/docs/api/context#executionctx}
+  * The ExecutionContext associated with the current request.
+  *
+  * @throws Will throw an error if the context does not have an ExecutionContext.
+  */
+  get executionCtx() {
+    if (this.#executionCtx) return this.#executionCtx;
+    else throw Error("This context has no ExecutionContext");
+  }
+  /**
+  * @see {@link https://hono.dev/docs/api/context#res}
+  * The Response object for the current request.
+  */
+  get res() {
+    return this.#res ||= createResponseInstance(null, { headers: this.#preparedHeaders ??= new Headers() });
+  }
+  /**
+  * Sets the Response object for the current request.
+  *
+  * @param _res - The Response object to set.
+  */
+  set res(_res) {
+    if (this.#res && _res) {
+      _res = createResponseInstance(_res.body, _res);
+      for (const [k, v] of this.#res.headers.entries()) {
+        if (k === "content-type") continue;
+        if (k === "set-cookie") {
+          const cookies = this.#res.headers.getSetCookie();
+          _res.headers.delete("set-cookie");
+          for (const cookie of cookies) _res.headers.append("set-cookie", cookie);
+        } else _res.headers.set(k, v);
+      }
+    }
+    this.#res = _res;
+    this.finalized = true;
+  }
+  /**
+  * `.render()` can create a response within a layout.
+  *
+  * @see {@link https://hono.dev/docs/api/context#render-setrenderer}
+  *
+  * @example
+  * ```ts
+  * app.get('/', (c) => {
+  *   return c.render('Hello!')
+  * })
+  * ```
+  */
+  render = (...args) => {
+    this.#renderer ??= (content) => this.html(content);
+    return this.#renderer(...args);
+  };
+  /**
+  * Sets the layout for the response.
+  *
+  * @param layout - The layout to set.
+  * @returns The layout function.
+  */
+  setLayout = (layout) => this.#layout = layout;
+  /**
+  * Gets the current layout for the response.
+  *
+  * @returns The current layout function.
+  */
+  getLayout = () => this.#layout;
+  /**
+  * `.setRenderer()` can set the layout in the custom middleware.
+  *
+  * @see {@link https://hono.dev/docs/api/context#render-setrenderer}
+  *
+  * @example
+  * ```tsx
+  * app.use('*', async (c, next) => {
+  *   c.setRenderer((content) => {
+  *     return c.html(
+  *       <html>
+  *         <body>
+  *           <p>{content}</p>
+  *         </body>
+  *       </html>
+  *     )
+  *   })
+  *   await next()
+  * })
+  * ```
+  */
+  setRenderer = (renderer) => {
+    this.#renderer = renderer;
+  };
+  /**
+  * `.header()` can set headers.
+  *
+  * @see {@link https://hono.dev/docs/api/context#header}
+  *
+  * @example
+  * ```ts
+  * app.get('/welcome', (c) => {
+  *   // Set headers
+  *   c.header('X-Message', 'Hello!')
+  *   c.header('Content-Type', 'text/plain')
+  *
+  *   // Append multiple headers using the append option (e.g. Vary)
+  *   c.header('Vary', 'Accept-Encoding', { append: true })
+  *   c.header('Vary', 'User-Agent', { append: true })
+  *
+  *   return c.body('Thank you for coming')
+  * })
+  * ```
+  */
+  header = (name, value, options) => {
+    if (this.finalized && !this.#res.bodyUsed) this.#res = createResponseInstance(this.#res.body, this.#res);
+    const headers = this.#res ? this.#res.headers : this.#preparedHeaders ??= new Headers();
+    if (value === void 0) headers.delete(name);
+    else if (options?.append) headers.append(name, value);
+    else headers.set(name, value);
+  };
+  status = (status3) => {
+    this.#status = status3;
+  };
+  /**
+  * `.set()` can set the value specified by the key.
+  *
+  * @see {@link https://hono.dev/docs/api/context#set-get}
+  *
+  * @example
+  * ```ts
+  * app.use('*', async (c, next) => {
+  *   c.set('message', 'Hono is hot!!')
+  *   await next()
+  * })
+  * ```
+  */
+  set = (key, value) => {
+    this.#var ??= /* @__PURE__ */ new Map();
+    this.#var.set(key, value);
+  };
+  /**
+  * `.get()` can use the value specified by the key.
+  *
+  * @see {@link https://hono.dev/docs/api/context#set-get}
+  *
+  * @example
+  * ```ts
+  * app.get('/', (c) => {
+  *   const message = c.get('message')
+  *   return c.text(`The message is "${message}"`)
+  * })
+  * ```
+  */
+  get = (key) => {
+    return this.#var ? this.#var.get(key) : void 0;
+  };
+  /**
+  * `.var` can access the value of a variable.
+  *
+  * @see {@link https://hono.dev/docs/api/context#var}
+  *
+  * @example
+  * ```ts
+  * const result = c.var.client.oneMethod()
+  * ```
+  */
+  get var() {
+    if (!this.#var) return {};
+    return Object.fromEntries(this.#var);
+  }
+  #newResponse(data, arg, headers) {
+    let responseHeaders = this.#res ? new Headers(this.#res.headers) : this.#preparedHeaders;
+    if (typeof arg === "object" && arg.headers) {
+      responseHeaders ??= new Headers();
+      for (const [key, value] of new Headers(arg.headers)) if (key === "set-cookie") responseHeaders.append(key, value);
+      else responseHeaders.set(key, value);
+    }
+    if (headers) {
+      if (!responseHeaders) {
+        let count = 0;
+        for (const k in headers) if (++count > 1 || typeof headers[k] !== "string") {
+          responseHeaders = new Headers();
+          break;
+        }
+      }
+      if (responseHeaders) for (const k in headers) {
+        const v = headers[k];
+        if (typeof v === "string") responseHeaders.set(k, v);
+        else {
+          responseHeaders.delete(k);
+          for (const v2 of v) responseHeaders.append(k, v2);
+        }
+      }
+    }
+    const status3 = typeof arg === "number" ? arg : arg?.status ?? this.#status;
+    return createResponseInstance(data, {
+      status: status3,
+      headers: responseHeaders ?? headers
+    });
+  }
+  newResponse = (...args) => this.#newResponse(...args);
+  /**
+  * `.body()` can return the HTTP response.
+  * You can set headers with `.header()` and set HTTP status code with `.status`.
+  * This can also be set in `.text()`, `.json()` and so on.
+  *
+  * @see {@link https://hono.dev/docs/api/context#body}
+  *
+  * @example
+  * ```ts
+  * app.get('/welcome', (c) => {
+  *   // Set headers
+  *   c.header('X-Message', 'Hello!')
+  *   c.header('Content-Type', 'text/plain')
+  *   // Set HTTP status code
+  *   c.status(201)
+  *
+  *   // Return the response body
+  *   return c.body('Thank you for coming')
+  * })
+  * ```
+  */
+  body = (data, arg, headers) => this.#newResponse(data, arg, headers);
+  /**
+  * `.text()` can render text as `Content-Type:text/plain`.
+  *
+  * @see {@link https://hono.dev/docs/api/context#text}
+  *
+  * @example
+  * ```ts
+  * app.get('/say', (c) => {
+  *   return c.text('Hello!')
+  * })
+  * ```
+  */
+  text = (text, arg, headers) => {
+    return !this.#preparedHeaders && !this.#status && !arg && !headers && !this.finalized ? new Response(text) : this.#newResponse(text, arg, setDefaultContentType(TEXT_PLAIN, headers));
+  };
+  /**
+  * `.json()` can render JSON as `Content-Type:application/json`.
+  *
+  * @see {@link https://hono.dev/docs/api/context#json}
+  *
+  * @example
+  * ```ts
+  * app.get('/api', (c) => {
+  *   return c.json({ message: 'Hello!' })
+  * })
+  * ```
+  */
+  json = (object2, arg, headers) => {
+    return this.#newResponse(JSON.stringify(object2), arg, setDefaultContentType("application/json", headers));
+  };
+  html = (html, arg, headers) => {
+    const res = (html2) => this.#newResponse(html2, arg, setDefaultContentType("text/html; charset=UTF-8", headers));
+    return typeof html === "object" ? resolveCallback(html, HtmlEscapedCallbackPhase.Stringify, false, {}).then(res) : res(html);
+  };
+  /**
+  * `.redirect()` can Redirect, default status code is 302.
+  *
+  * @see {@link https://hono.dev/docs/api/context#redirect}
+  *
+  * @example
+  * ```ts
+  * app.get('/redirect', (c) => {
+  *   return c.redirect('/')
+  * })
+  * app.get('/redirect-permanently', (c) => {
+  *   return c.redirect('/', 301)
+  * })
+  * ```
+  */
+  redirect = (location, status3) => {
+    const locationString = String(location);
+    this.header("Location", !/[^\x00-\xFF]/.test(locationString) ? locationString : encodeURI(locationString));
+    return this.newResponse(null, status3 ?? 302);
+  };
+  /**
+  * `.notFound()` can return the Not Found Response.
+  *
+  * @see {@link https://hono.dev/docs/api/context#notfound}
+  *
+  * @example
+  * ```ts
+  * app.get('/notfound', (c) => {
+  *   return c.notFound()
+  * })
+  * ```
+  */
+  notFound = () => {
+    this.#notFoundHandler ??= () => createResponseInstance();
+    return this.#notFoundHandler(this);
+  };
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/compose.js
+var compose = (middleware, onError, onNotFound) => {
+  return (context, next) => {
+    let index = -1;
+    return dispatch(0);
+    async function dispatch(i) {
+      if (i <= index) throw new Error("next() called multiple times");
+      index = i;
+      let res;
+      let isError = false;
+      let handler;
+      if (middleware[i]) {
+        handler = middleware[i][0][0];
+        context.req.routeIndex = i;
+      } else handler = i === middleware.length && next || void 0;
+      if (handler) try {
+        res = await handler(context, () => dispatch(i + 1));
+      } catch (err) {
+        if (err instanceof Error && onError) {
+          context.error = err;
+          res = await onError(err, context);
+          isError = true;
+        } else throw err;
+      }
+      else if (context.finalized === false && onNotFound) res = await onNotFound(context);
+      if (res && (context.finalized === false || isError)) context.res = res;
+      return context;
+    }
+  };
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/helper/route/index.js
+var matchedRoutes = (c) => c.req[GET_MATCH_RESULT][0].map(([[, route]]) => route);
+var routePath = (c, index) => matchedRoutes(c).at(index ?? c.req.routeIndex)?.path ?? "";
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router.js
+var METHODS = [
+  "get",
+  "post",
+  "put",
+  "delete",
+  "options",
+  "patch",
+  "query"
+];
+var MESSAGE_MATCHER_IS_ALREADY_BUILT = "Can not add a route since the matcher is already built.";
+var UnsupportedPathError = class extends Error {
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/constants.js
+var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/mount.js
+var countTrailingSlashes = (path23) => {
+  let index = path23.length;
+  while (index > 0 && path23.charCodeAt(index - 1) === 47) index--;
+  return path23.length - index;
+};
+var getPathPrefixLength = (c, pathPrefix, routePath2) => {
+  if (!/[:*]/.test(pathPrefix)) return pathPrefix.length;
+  const path23 = c.req.path;
+  const matchResult = c.req[GET_MATCH_RESULT];
+  const paramNames = /* @__PURE__ */ new Set();
+  let length = 0;
+  for (const part of splitRoutingPath(pathPrefix)) {
+    if (part[0] === ":" && part.endsWith("}?")) throw new Error(`mount(): Optional regular expression parameters are not supported in "${routePath2}".`);
+    const pattern = getPattern(part);
+    if (pattern && pattern !== "*") {
+      const name = pattern[1];
+      if (paramNames.has(name)) throw new Error(`mount(): Duplicate path parameter "${name}" in "${routePath2}".`);
+      paramNames.add(name);
+    }
+    if (pattern && pattern !== "*" && pattern[2] !== true) {
+      const value = matchResult.length === 2 ? matchResult[1][matchResult[0][c.req.routeIndex][1][pattern[1]]] : matchResult[0][c.req.routeIndex][1][pattern[1]];
+      length += value.length + 1;
+    } else if (pattern || part.endsWith("*")) {
+      const end = path23.indexOf("/", length + 1);
+      length = end === -1 ? path23.length : end;
+    } else length += part.length + 1;
+  }
+  return length;
+};
+var createMountedRequest = (c, pathPrefix, routePath2) => {
+  if (/[^/]\*$/.test(routePath2)) throw new Error(`mount(): Wildcard must follow "/" in "${routePath2}".`);
+  const prefixLength = getPathPrefixLength(c, pathPrefix, routePath2);
+  const path23 = c.req.path.slice(prefixLength) || "/";
+  if (prefixLength > c.req.path.length || path23[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path23)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const rawUrl = c.req.raw.url;
+  if (/^[^/?#]*\/\/[^/?#\\]*[?#\\]/.test(rawUrl)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const rawPathEnd = rawUrl.search(/[?#]/);
+  const rawTrailingSlashes = countTrailingSlashes(rawPathEnd === -1 ? rawUrl : rawUrl.slice(0, rawPathEnd));
+  if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const url2 = new URL(rawUrl);
+  url2.pathname = path23.replace(/[\\\t\n\r]/g, encodeURIComponent);
+  if (path23.includes("%")) {
+    let decoded;
+    try {
+      decoded = decodeURI(path23);
+    } catch {
+    }
+    if (decoded === void 0) {
+      if (tryDecode(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path23) throw new HTTPException(400, { message: "Invalid mounted path" });
+    }
+  }
+  return new Request(url2, c.req.raw);
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/hono-base.js
+var notFoundHandler = (c) => {
+  return c.text("404 Not Found", 404);
+};
+var errorHandler = (err, c) => {
+  if ("getResponse" in err) {
+    const res = err.getResponse();
+    return c.newResponse(res.body, res);
+  }
+  console.error(err);
+  return c.text("Internal Server Error", 500);
+};
+var Hono = class Hono2 {
+  get;
+  post;
+  put;
+  delete;
+  options;
+  patch;
+  query;
+  all;
+  on;
+  use;
+  router;
+  getPath;
+  _basePath = "/";
+  #path = "/";
+  routes = [];
+  constructor(options = {}) {
+    [...METHODS, "all"].forEach((method) => {
+      this[method] = (args1, ...args) => {
+        const methodName = method.toUpperCase();
+        if (typeof args1 === "string") this.#path = args1;
+        else this.#addRoute(methodName, this.#path, args1);
+        args.forEach((handler) => {
+          this.#addRoute(methodName, this.#path, handler);
+        });
+        return this;
+      };
+    });
+    this.on = (method, path23, ...handlers) => {
+      for (const p of [path23].flat()) {
+        this.#path = p;
+        for (const m of [method].flat()) {
+          const methodName = m.toUpperCase();
+          for (const handler of handlers) this.#addRoute(methodName, this.#path, handler);
+        }
+      }
+      return this;
+    };
+    this.use = (arg1, ...handlers) => {
+      if (typeof arg1 === "string") this.#path = arg1;
+      else {
+        this.#path = "*";
+        handlers.unshift(arg1);
+      }
+      handlers.forEach((handler) => {
+        this.#addRoute("ALL", this.#path, handler);
+      });
+      return this;
+    };
+    const { strict, ...optionsWithoutStrict } = options;
+    Object.assign(this, optionsWithoutStrict);
+    this.getPath = strict ?? true ? options.getPath ?? getPath : getPathNoStrict;
+  }
+  #clone() {
+    const clone2 = new Hono2({
+      router: this.router,
+      getPath: this.getPath
+    });
+    clone2.errorHandler = this.errorHandler;
+    clone2.#notFoundHandler = this.#notFoundHandler;
+    clone2.routes = this.routes;
+    return clone2;
+  }
+  #notFoundHandler = notFoundHandler;
+  errorHandler = errorHandler;
+  /**
+  * `.route()` allows grouping other Hono instance in routes.
+  *
+  * @see {@link https://hono.dev/docs/api/routing#grouping}
+  *
+  * @param {string} path - base Path
+  * @param {Hono} app - other Hono instance
+  * @returns {Hono} routed Hono instance
+  *
+  * @example
+  * ```ts
+  * const app = new Hono()
+  * const app2 = new Hono()
+  *
+  * app2.get("/user", (c) => c.text("user"))
+  * app.route("/api", app2) // GET /api/user
+  * ```
+  */
+  route(path23, app) {
+    const subApp = this.basePath(path23);
+    app.routes.map((r) => {
+      let handler;
+      if (app.errorHandler === errorHandler) handler = r.handler;
+      else {
+        handler = async (c, next) => (await compose([], app.errorHandler)(c, () => r.handler(c, next))).res;
+        handler[COMPOSED_HANDLER] = r.handler;
+      }
+      subApp.#addRoute(r.method, r.path, handler, r.basePath);
+    });
+    return this;
+  }
+  /**
+  * `.basePath()` allows base paths to be specified.
+  *
+  * @see {@link https://hono.dev/docs/api/routing#base-path}
+  *
+  * @param {string} path - base Path
+  * @returns {Hono} changed Hono instance
+  *
+  * @example
+  * ```ts
+  * const api = new Hono().basePath('/api')
+  * ```
+  */
+  basePath(path23) {
+    const subApp = this.#clone();
+    subApp._basePath = mergePath(this._basePath, path23);
+    return subApp;
+  }
+  /**
+  * `.onError()` handles an error and returns a customized Response.
+  *
+  * @see {@link https://hono.dev/docs/api/hono#error-handling}
+  *
+  * @param {ErrorHandler} handler - request Handler for error
+  * @returns {Hono} changed Hono instance
+  *
+  * @example
+  * ```ts
+  * app.onError((err, c) => {
+  *   console.error(`${err}`)
+  *   return c.text('Custom Error Message', 500)
+  * })
+  * ```
+  */
+  onError = (handler) => {
+    this.errorHandler = handler;
+    return this;
+  };
+  /**
+  * `.notFound()` allows you to customize a Not Found Response.
+  *
+  * @see {@link https://hono.dev/docs/api/hono#not-found}
+  *
+  * @param {NotFoundHandler} handler - request handler for not-found
+  * @returns {Hono} changed Hono instance
+  *
+  * @example
+  * ```ts
+  * app.notFound((c) => {
+  *   return c.text('Custom 404 Message', 404)
+  * })
+  * ```
+  */
+  notFound = (handler) => {
+    this.#notFoundHandler = handler;
+    return this;
+  };
+  /**
+  * `.mount()` allows you to mount applications built with other frameworks into your Hono application.
+  *
+  * @deprecated Use `mount()` from `hono/mount` instead. `.mount()` will be removed in v5.
+  *
+  * @see {@link https://hono.dev/docs/api/hono#mount}
+  *
+  * @param {string} path - base Path
+  * @param {Function} applicationHandler - other Request Handler
+  * @param {MountOptions} [options] - options of `.mount()`
+  * @returns {Hono} mounted Hono instance
+  * @throws {Error} If automatic request rewriting encounters duplicate path parameter names or an optional regular expression parameter.
+  * @throws {HTTPException} With status 400 if automatic request rewriting cannot safely preserve the routed path.
+  *
+  * @example
+  * ```ts
+  * import { Router as IttyRouter } from 'itty-router'
+  * import { Hono } from 'hono'
+  * // Create itty-router application
+  * const ittyRouter = IttyRouter()
+  * // GET /itty-router/hello
+  * ittyRouter.get('/hello', () => new Response('Hello from itty-router'))
+  *
+  * const app = new Hono()
+  * app.mount('/itty-router', ittyRouter.handle)
+  * ```
+  *
+  * @example
+  * ```ts
+  * const app = new Hono()
+  * // Send the request to another application without modification.
+  * app.mount('/app', anotherApp, {
+  *   replaceRequest: (req) => req,
+  * })
+  * ```
+  */
+  mount(path23, applicationHandler, options) {
+    let replaceRequest;
+    let optionHandler;
+    if (options) {
+      if (typeof options === "function") optionHandler = options;
+      else {
+        optionHandler = options.optionHandler;
+        if (options.replaceRequest === false) replaceRequest = (request2) => request2;
+        else replaceRequest = options.replaceRequest;
+      }
+    }
+    const getOptions = optionHandler ? (c) => {
+      const options2 = optionHandler(c);
+      return Array.isArray(options2) ? options2 : [options2];
+    } : (c) => {
+      let executionContext = void 0;
+      try {
+        executionContext = c.executionCtx;
+      } catch {
+      }
+      return [c.env, executionContext];
+    };
+    const defaultReplaceRequest = (c) => {
+      const mountedRoutePath = routePath(c);
+      return createMountedRequest(c, mountedRoutePath.replace(/\/?\*$/, ""), mountedRoutePath);
+    };
+    const handler = async (c, next) => {
+      const res = await applicationHandler(replaceRequest ? replaceRequest(c.req.raw) : defaultReplaceRequest(c), ...getOptions(c));
+      if (res) return res;
+      await next();
+    };
+    this.#addRoute("ALL", mergePath(path23, "*"), handler);
+    return this;
+  }
+  #addRoute(method, path23, handler, baseRoutePath) {
+    path23 = mergePath(this._basePath, path23);
+    const r = {
+      basePath: baseRoutePath !== void 0 ? mergePath(this._basePath, baseRoutePath) : this._basePath,
+      path: path23,
+      method,
+      handler
+    };
+    this.router.add(method, path23, [handler, r]);
+    this.routes.push(r);
+  }
+  #handleError(err, c) {
+    if (err instanceof Error) return this.errorHandler(err, c);
+    throw err;
+  }
+  #dispatch(request2, executionCtx, env, method) {
+    if (method === "HEAD") return (async () => new Response(null, await this.#dispatch(request2, executionCtx, env, "GET")))();
+    const path23 = this.getPath(request2, { env });
+    const matchResult = this.router.match(method, path23);
+    const c = new Context(request2, {
+      path: path23,
+      matchResult,
+      env,
+      executionCtx,
+      notFoundHandler: this.#notFoundHandler
+    });
+    if (matchResult[0].length === 1) {
+      let res;
+      try {
+        res = matchResult[0][0][0][0](c, async () => {
+          c.res = await this.#notFoundHandler(c);
+        });
+      } catch (err) {
+        return this.#handleError(err, c);
+      }
+      return res instanceof Promise ? res.then((resolved) => resolved || (c.finalized ? c.res : this.#notFoundHandler(c))).catch((err) => this.#handleError(err, c)) : res ?? this.#notFoundHandler(c);
+    }
+    const composed = compose(matchResult[0], this.errorHandler, this.#notFoundHandler);
+    return (async () => {
+      try {
+        const context = await composed(c);
+        if (!context.finalized) throw new Error("Context is not finalized. Did you forget to return a Response object or `await next()`?");
+        return context.res;
+      } catch (err) {
+        return this.#handleError(err, c);
+      }
+    })();
+  }
+  /**
+  * `.fetch()` will be entry point of your app.
+  *
+  * @see {@link https://hono.dev/docs/api/hono#fetch}
+  *
+  * @param {Request} request - request Object of request
+  * @param {Env} env - env Object
+  * @param {ExecutionContext} executionCtx - context of execution
+  * @returns {Response | Promise<Response>} response of request
+  *
+  */
+  fetch = (request2, ...rest) => {
+    return this.#dispatch(request2, rest[1], rest[0], request2.method);
+  };
+  /**
+  * `.request()` is a useful method for testing.
+  * You can pass a URL or pathname to send a GET request.
+  * app will return a Response object.
+  * ```ts
+  * test('GET /hello is ok', async () => {
+  *   const res = await app.request('/hello')
+  *   expect(res.status).toBe(200)
+  * })
+  * ```
+  * @see https://hono.dev/docs/api/hono#request
+  */
+  request = (input2, requestInit, Env, executionCtx) => {
+    if (input2 instanceof Request) return this.fetch(requestInit ? new Request(input2, requestInit) : input2, Env, executionCtx);
+    input2 = input2.toString();
+    return this.fetch(new Request(/^https?:\/\//.test(input2) ? input2 : `http://localhost${mergePath("/", input2)}`, requestInit), Env, executionCtx);
+  };
+  /**
+  * `.fire()` automatically adds a global fetch event listener.
+  * This can be useful for environments that adhere to the Service Worker API, such as non-ES module Cloudflare Workers.
+  * @deprecated
+  * Use `fire` from `hono/service-worker` instead.
+  * ```ts
+  * import { Hono } from 'hono'
+  * import { fire } from 'hono/service-worker'
+  *
+  * const app = new Hono()
+  * // ...
+  * fire(app)
+  * ```
+  * @see https://hono.dev/docs/api/hono#fire
+  * @see https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API
+  * @see https://developers.cloudflare.com/workers/reference/migrate-to-module-workers/
+  */
+  fire = () => {
+    addEventListener("fetch", (event) => {
+      event.respondWith(this.#dispatch(event.request, event, void 0, event.request.method));
+    });
+  };
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/utils.js
+var createNullObject = () => /* @__PURE__ */ Object.create(null);
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/matcher.js
+var emptyParam = [];
+function match(method, path23) {
+  const matchers = this.buildAllMatchers();
+  const match2 = ((method2, path24) => {
+    const matcher = matchers[method2] || matchers["ALL"];
+    const staticMatch = matcher[2][path24];
+    if (staticMatch) return staticMatch;
+    const match3 = path24.match(matcher[0]);
+    if (!match3) return [[], emptyParam];
+    const index = match3.indexOf("", 1);
+    return [matcher[1][index], match3];
+  });
+  this.match = match2;
+  return match2(method, path23);
+}
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/node.js
+var LABEL_REG_EXP_STR = "[^/]+";
+var ONLY_WILDCARD_REG_EXP_STR = "[^]*";
+var TAIL_WILDCARD_REG_EXP_STR = "(?:|/[^]*)";
+var PATH_ERROR = /* @__PURE__ */ Symbol();
+var regExpMetaChars = /* @__PURE__ */ new Set(".\\+*[^]$()");
+function compareKey(a, b) {
+  if (a.length === 1) return b.length === 1 ? a < b ? -1 : 1 : -1;
+  if (b.length === 1) return 1;
+  if (a === "[^]*" || a === "(?:|/[^]*)") return b === "[^]*" ? -1 : 1;
+  else if (b === "[^]*" || b === "(?:|/[^]*)") return -1;
+  if (a === "[^/]+") return 1;
+  else if (b === "[^/]+") return -1;
+  return a.length === b.length ? a < b ? -1 : 1 : b.length - a.length;
+}
+var Node = class Node2 {
+  #index;
+  #varIndex;
+  #children = createNullObject();
+  insert(tokens, index, paramMap, context, keys) {
+    let node2 = this;
+    for (let i = 0, len = tokens.length; i < len; i++) {
+      const token = tokens[i];
+      const pattern = token.length === 1 ? token === "*" ? i === len - 1 ? [
+        "",
+        "",
+        ONLY_WILDCARD_REG_EXP_STR
+      ] : [
+        "",
+        "",
+        LABEL_REG_EXP_STR
+      ] : null : token === "/*" ? [
+        "",
+        "",
+        TAIL_WILDCARD_REG_EXP_STR
+      ] : token.match(/^\:([^\{\}]+)(?:\{(.+)\})?$/);
+      let nextNode;
+      if (pattern) {
+        const name = pattern[1];
+        let regexpStr = pattern[2] || "[^/]+";
+        if (name && pattern[2]) {
+          if (new RegExp(regexpStr).test("")) throw PATH_ERROR;
+          regexpStr = regexpStr.replace(/^\((?!\?:)(?=[^)]+\)$)/, "(?:");
+          if (/\((?!\?:)/.test(regexpStr)) throw PATH_ERROR;
+          if (regexpStr.length === 1 && regExpMetaChars.has(regexpStr)) throw PATH_ERROR;
+        }
+        keys.push(regexpStr);
+        nextNode = node2.#children[regexpStr];
+        if (!nextNode) {
+          if (regexpStr !== "[^]*" && regexpStr !== "(?:|/[^]*)") {
+            for (const k in node2.#children) if ((regexpStr.length > 1 || k.length > 1) && k !== "[^]*" && k !== "(?:|/[^]*)") throw PATH_ERROR;
+          }
+          nextNode = node2.#children[regexpStr] = new Node2();
+        }
+        if (name !== "") {
+          nextNode.#varIndex ??= context.varIndex++;
+          paramMap.push([name, nextNode.#varIndex]);
+        }
+      } else {
+        keys.push(token);
+        nextNode = node2.#children[token];
+        if (!nextNode) {
+          for (const k in node2.#children) if (k.length > 1 && k !== "[^]*" && k !== "(?:|/[^]*)") throw PATH_ERROR;
+          nextNode = node2.#children[token] = new Node2();
+        }
+      }
+      node2 = nextNode;
+    }
+    if (node2.#index !== void 0) throw PATH_ERROR;
+    node2.#index = index;
+  }
+  buildRegExpStr() {
+    const strList = Object.keys(this.#children).sort(compareKey).map((k) => {
+      const c = this.#children[k];
+      const childStr = c.buildRegExpStr();
+      return childStr === "" ? "" : (typeof c.#varIndex === "number" ? `(${k})@${c.#varIndex}` : regExpMetaChars.has(k) ? `\\${k}` : k) + childStr;
+    }).filter(Boolean);
+    if (typeof this.#index === "number" && this.#index !== -1) strList.unshift(`#${this.#index}`);
+    if (strList.length === 0) return "";
+    if (strList.length === 1) return strList[0];
+    return "(?:" + strList.join("|") + ")";
+  }
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/trie.js
+var Trie = class {
+  #context = { varIndex: 0 };
+  #root = new Node();
+  #index = 0;
+  paths = createNullObject();
+  insert(path23, isStatic) {
+    const keys = [];
+    if (isStatic) {
+      this.#root.insert(path23.split(""), -1, [], this.#context, keys);
+      this.paths[path23] = [
+        -1,
+        [],
+        keys
+      ];
+      return;
+    }
+    const paramAssoc = [];
+    const groups = [];
+    let markedPath = path23;
+    for (let i = 0; ; ) {
+      let replaced = false;
+      markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
+        const mark = `@\\${i}`;
+        groups[i] = [mark, m];
+        i++;
+        replaced = true;
+        return mark;
+      });
+      if (!replaced) break;
+    }
+    const tokens = markedPath.match(/(?::[^\/]+)|(?:\/\*$)|./gs) || [];
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const [mark] = groups[i];
+      for (let j = tokens.length - 1; j >= 0; j--) if (tokens[j].indexOf(mark) !== -1) {
+        tokens[j] = tokens[j].replace(mark, groups[i][1]);
+        break;
+      }
+    }
+    this.#root.insert(tokens, this.#index, paramAssoc, this.#context, keys);
+    this.paths[path23] = [
+      this.#index++,
+      paramAssoc,
+      keys
+    ];
+  }
+  buildRegExp() {
+    let regexp = this.#root.buildRegExpStr();
+    if (regexp === "") return [
+      /^$/,
+      [],
+      []
+    ];
+    let captureIndex = 0;
+    const indexReplacementMap = [];
+    const paramReplacementMap = [];
+    regexp = regexp.replace(/#(\d+)|@(\d+)|\.\*\$/g, (_, handlerIndex, paramIndex) => {
+      if (handlerIndex !== void 0) {
+        indexReplacementMap[++captureIndex] = Number(handlerIndex);
+        return "$()";
+      }
+      if (paramIndex !== void 0) {
+        paramReplacementMap[Number(paramIndex)] = ++captureIndex;
+        return "";
+      }
+      return "";
+    });
+    return [
+      new RegExp(`^${regexp}`),
+      indexReplacementMap,
+      paramReplacementMap
+    ];
+  }
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/router.js
+function endsWithWildcard(keys) {
+  const tail2 = keys[keys.length - 1];
+  return tail2 === "[^]*" || tail2 === "(?:|/[^]*)";
+}
+function covers(wildcard, target) {
+  const last = wildcard.length - 1;
+  for (let i = 0; i < last; i++) if (wildcard[i] !== target[i]) return false;
+  return wildcard[last] === "[^]*" || target.length === last || target[last] === "/";
+}
+var RegExpRouter = class {
+  name = "RegExpRouter";
+  #handlers;
+  #tries;
+  constructor() {
+    this.#handlers = { ["ALL"]: [] };
+    this.#tries = { ["ALL"]: new Trie() };
+  }
+  #insertPath(method, path23) {
+    try {
+      this.#tries[method].insert(path23, !/\*|\/:/.test(path23));
+    } catch (e) {
+      throw e === PATH_ERROR ? new UnsupportedPathError(path23) : e;
+    }
+  }
+  add(method, path23, handler) {
+    const handlers = this.#handlers;
+    if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
+    const tries = this.#tries;
+    if (!handlers[method]) {
+      tries[method] = new Trie();
+      handlers[method] = [...handlers["ALL"]];
+      for (const p in tries["ALL"].paths) this.#insertPath(method, p);
+    }
+    if (path23 === "/*") path23 = "*";
+    const methods = method === "ALL" ? Object.keys(handlers) : [method];
+    const paths = checkOptionalParameter(path23) || [path23];
+    for (const path24 of paths) for (const m of methods) {
+      if (!tries[m].paths[path24]) this.#insertPath(m, path24);
+      handlers[m].push([handler, path24]);
+    }
+  }
+  match = match;
+  buildAllMatchers() {
+    const matchers = createNullObject();
+    for (const method of Object.keys(this.#handlers)) matchers[method] = this.#buildMatcher(method);
+    this.#handlers = this.#tries = void 0;
+    return matchers;
+  }
+  #buildMatcher(method) {
+    const handlers = this.#handlers[method];
+    const trie = this.#tries[method];
+    const staticMap = createNullObject();
+    const handlerData = [];
+    const [regexp, indexReplacementMap, paramReplacementMap] = trie.buildRegExp();
+    const own2 = createNullObject();
+    const entries = handlers.map(([h, p], i) => {
+      (own2[p] ??= []).push(i);
+      return [h, trie.paths[p][1].reduceRight((map2, [key, varIndex]) => {
+        map2[key] = paramReplacementMap[varIndex];
+        return map2;
+      }, createNullObject())];
+    });
+    const wildcards = Object.keys(own2).filter((p) => endsWithWildcard(trie.paths[p][2]));
+    for (const path23 in trie.paths) {
+      const [index, , keys] = trie.paths[path23];
+      const indexes2 = [...own2[path23]];
+      for (const p of wildcards) if (p !== path23 && covers(trie.paths[p][2], keys)) indexes2.push(...own2[p]);
+      const data = indexes2.sort((a, b) => a - b).map((i) => entries[i]);
+      if (index === -1) {
+        const last = Math.max(-1, ...data.flatMap(([, map2]) => Object.values(map2)));
+        staticMap[path23] = [data, last === -1 ? emptyParam : path23.match(regexp).slice(0, last + 1)];
+      } else handlerData[index] = data;
+    }
+    return [
+      regexp,
+      indexReplacementMap.map((i) => handlerData[i]),
+      staticMap
+    ];
+  }
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/smart-router/router.js
+var SmartRouter = class {
+  name = "SmartRouter";
+  #routers = [];
+  #routes = [];
+  constructor(init2) {
+    this.#routers = init2.routers;
+  }
+  add(method, path23, handler) {
+    if (!this.#routes) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
+    this.#routes.push([
+      method,
+      path23,
+      handler
+    ]);
+  }
+  match(method, path23) {
+    if (!this.#routes) throw new Error("Fatal error");
+    const routers = this.#routers;
+    const routes = this.#routes;
+    const len = routers.length;
+    let i = 0;
+    let res;
+    for (; i < len; i++) {
+      const router = routers[i];
+      try {
+        for (let i2 = 0, len2 = routes.length; i2 < len2; i2++) router.add(...routes[i2]);
+        res = router.match(method, path23);
+      } catch (e) {
+        if (e instanceof UnsupportedPathError) continue;
+        throw e;
+      }
+      this.match = router.match.bind(router);
+      this.#routers = [router];
+      this.#routes = void 0;
+      break;
+    }
+    if (i === len) throw new Error("Fatal error");
+    this.name = `SmartRouter + ${this.activeRouter.name}`;
+    return res;
+  }
+  get activeRouter() {
+    if (this.#routes || this.#routers.length !== 1) throw new Error("No active router has been determined yet.");
+    return this.#routers[0];
+  }
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/trie-router/node.js
+var emptyParams = createNullObject();
+var order = 0;
+var Node3 = class Node4 {
+  #methods = [];
+  #children = createNullObject();
+  #patterns = [];
+  #pattern;
+  #params = emptyParams;
+  insert(method, path23, handler) {
+    let curNode = this;
+    const parts = splitRoutingPath(path23);
+    const possibleKeys = /* @__PURE__ */ new Set();
+    let i = 0;
+    for (const p of parts) {
+      const nextP = parts[++i];
+      const pattern = getPattern(p, nextP) || (nextP === void 0 && p && p.indexOf("*") === p.length - 1 ? p : null);
+      const isParam = Array.isArray(pattern);
+      const key = isParam ? pattern[0] : pattern || p;
+      const child = curNode.#children[key] ||= new Node4();
+      if (pattern && !child.#pattern) {
+        child.#pattern = pattern;
+        curNode.#patterns.push(child);
+      }
+      curNode = child;
+      if (isParam) possibleKeys.add(pattern[1]);
+    }
+    const methodMap = createNullObject();
+    methodMap[method] = {
+      handler,
+      possibleKeys: [...possibleKeys],
+      score: ++order
+    };
+    curNode.#methods.push(methodMap);
+  }
+  #pushHandlerSets(handlerSets, node2, method, nodeParams, params) {
+    for (let i = 0, len = node2.#methods.length; i < len; i++) {
+      const m = node2.#methods[i];
+      const handlerSet = m[method] || m["ALL"];
+      if (handlerSet) {
+        handlerSet.params = createNullObject();
+        handlerSets.push(handlerSet);
+        for (let i2 = 0, len2 = handlerSet.possibleKeys.length; i2 < len2; i2++) {
+          const key = handlerSet.possibleKeys[i2];
+          handlerSet.params[key] = params?.[key] && !i2 ? params[key] : nodeParams[key] ?? params?.[key];
+        }
+      }
+    }
+  }
+  search(method, path23) {
+    const handlerSets = [];
+    this.#params = emptyParams;
+    let curNodes = [this];
+    const parts = splitPath(path23);
+    const curNodesQueue = [];
+    const len = parts.length;
+    let partOffsets = null;
+    for (let i = 0; i < len; i++) {
+      const part = parts[i];
+      const isLast = i === len - 1;
+      const tempNodes = [];
+      for (let j = 0, len2 = curNodes.length; j < len2; j++) {
+        const node2 = curNodes[j];
+        const nextNode = node2.#children[part];
+        if (nextNode) {
+          nextNode.#params = node2.#params;
+          if (isLast) {
+            if (nextNode.#children["*"]) this.#pushHandlerSets(handlerSets, nextNode.#children["*"], method, node2.#params);
+            this.#pushHandlerSets(handlerSets, nextNode, method, node2.#params);
+          } else tempNodes.push(nextNode);
+        }
+        for (const child of node2.#patterns) {
+          const pattern = child.#pattern;
+          const params = node2.#params === emptyParams ? {} : { ...node2.#params };
+          if (typeof pattern === "string") {
+            if (pattern === "*" || part.startsWith(pattern.slice(0, -1))) {
+              this.#pushHandlerSets(handlerSets, child, method, node2.#params);
+              if (pattern === "*") {
+                child.#params = params;
+                tempNodes.push(child);
+              }
+            }
+            continue;
+          }
+          const [, name, matcher] = pattern;
+          if (!part && matcher === true) continue;
+          if (matcher !== true) {
+            if (!partOffsets) {
+              partOffsets = [];
+              let offset = path23[0] === "/" ? 1 : 0;
+              for (let p = 0; p < len; p++) {
+                partOffsets[p] = offset;
+                offset += parts[p].length + 1;
+              }
+            }
+            const restPathString = path23.slice(partOffsets[i]);
+            const m = matcher.exec(restPathString);
+            if (m) {
+              if (!Object.hasOwn(params, name)) params[name] = m[0];
+              this.#pushHandlerSets(handlerSets, child, method, node2.#params, params);
+              if (m[0].length === restPathString.length && child.#children["*"]) this.#pushHandlerSets(handlerSets, child.#children["*"], method, node2.#params, params);
+              for (const _ in child.#children) {
+                child.#params = params;
+                const componentCount = m[0].match(/\//g)?.length ?? 0;
+                (curNodesQueue[componentCount] ||= []).push(child);
+                break;
+              }
+              continue;
+            }
+          }
+          if (matcher === true || matcher.test(part)) {
+            if (!Object.hasOwn(params, name)) params[name] = part;
+            if (isLast) {
+              this.#pushHandlerSets(handlerSets, child, method, params, node2.#params);
+              if (child.#children["*"]) this.#pushHandlerSets(handlerSets, child.#children["*"], method, params, node2.#params);
+            } else {
+              child.#params = params;
+              tempNodes.push(child);
+            }
+          }
+        }
+      }
+      const shifted = curNodesQueue.shift();
+      curNodes = shifted ? tempNodes.concat(shifted) : tempNodes;
+    }
+    if (handlerSets[1]) handlerSets.sort((a, b) => {
+      return a.score - b.score;
+    });
+    return [handlerSets.map(({ handler, params }) => [handler, params])];
+  }
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/trie-router/router.js
+var TrieRouter = class {
+  name = "TrieRouter";
+  #node = new Node3();
+  add(method, path23, handler) {
+    for (const result of checkOptionalParameter(path23) || [path23]) this.#node.insert(method, result, handler);
+  }
+  match(method, path23) {
+    return this.#node.search(method, path23);
+  }
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/hono.js
+var Hono3 = class extends Hono {
+  /**
+  * Creates an instance of the Hono class.
+  *
+  * @param options - Optional configuration options for the Hono instance.
+  */
+  constructor(options = {}) {
+    super(options);
+    this.router = options.router ?? new SmartRouter({ routers: [new RegExpRouter(), new TrieRouter()] });
+  }
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/cookie.js
+var validCookieNameRegEx = /^[\w!#$%&'*.^`|~+-]+$/;
+var relaxedCookieNameRegEx = /^[!#-:<>-[\]-~]+$/;
+var validCookieValueRegEx = /^[ !#-:<-[\]-~]*$/;
+var trimCookieWhitespace = (value) => {
+  let start = 0;
+  let end = value.length;
+  while (start < end) {
+    const charCode = value.charCodeAt(start);
+    if (charCode !== 32 && charCode !== 9) break;
+    start++;
+  }
+  while (end > start) {
+    const charCode = value.charCodeAt(end - 1);
+    if (charCode !== 32 && charCode !== 9) break;
+    end--;
+  }
+  return start === 0 && end === value.length ? value : value.slice(start, end);
+};
+var parse3 = (cookie, name) => {
+  if (name && cookie.indexOf(name) === -1) return {};
+  const pairs = cookie.split(";");
+  const parsedCookie = /* @__PURE__ */ Object.create(null);
+  for (const pairStr of pairs) {
+    const valueStartPos = pairStr.indexOf("=");
+    if (valueStartPos === -1) continue;
+    const cookieName = trimCookieWhitespace(pairStr.substring(0, valueStartPos));
+    if (name && name !== cookieName || !relaxedCookieNameRegEx.test(cookieName) || cookieName in parsedCookie) continue;
+    let cookieValue = trimCookieWhitespace(pairStr.substring(valueStartPos + 1));
+    if (cookieValue.length >= 2 && cookieValue.startsWith('"') && cookieValue.endsWith('"')) cookieValue = cookieValue.slice(1, -1);
+    if (validCookieValueRegEx.test(cookieValue)) {
+      parsedCookie[cookieName] = tryDecodeURIComponent(cookieValue);
+      if (name) break;
+    }
+  }
+  return parsedCookie;
+};
+var _serialize = (name, value, opt = {}) => {
+  if (!validCookieNameRegEx.test(name)) throw new Error("Invalid cookie name");
+  let cookie = `${name}=${value}`;
+  if (/^__secure-/i.test(name) && !opt.secure) throw new Error("__Secure- Cookie must have Secure attributes");
+  if (/^__host-/i.test(name)) {
+    if (!opt.secure) throw new Error("__Host- Cookie must have Secure attributes");
+    if (opt.path !== "/") throw new Error('__Host- Cookie must have Path attributes with "/"');
+    if (opt.domain) throw new Error("__Host- Cookie must not have Domain attributes");
+  }
+  for (const key of [
+    "domain",
+    "path",
+    "sameSite",
+    "priority"
+  ]) if (opt[key] && /[;\r\n]/.test(opt[key])) throw new Error(`${key} must not contain ";", "\\r", or "\\n"`);
+  if (opt && typeof opt.maxAge === "number" && opt.maxAge >= 0) {
+    if (opt.maxAge > 3456e4) throw new Error("Cookies Max-Age SHOULD NOT be greater than 400 days (34560000 seconds) in duration.");
+    cookie += `; Max-Age=${opt.maxAge | 0}`;
+  }
+  if (opt.domain && opt.prefix !== "host") cookie += `; Domain=${opt.domain}`;
+  if (opt.path) cookie += `; Path=${opt.path}`;
+  if (opt.expires) {
+    if (opt.expires.getTime() - Date.now() > 3456e7) throw new Error("Cookies Expires SHOULD NOT be greater than 400 days (34560000 seconds) in the future.");
+    cookie += `; Expires=${opt.expires.toUTCString()}`;
+  }
+  if (opt.httpOnly) cookie += "; HttpOnly";
+  if (opt.secure) cookie += "; Secure";
+  if (opt.sameSite) cookie += `; SameSite=${opt.sameSite.charAt(0).toUpperCase() + opt.sameSite.slice(1)}`;
+  if (opt.priority) cookie += `; Priority=${opt.priority.charAt(0).toUpperCase() + opt.priority.slice(1)}`;
+  if (opt.partitioned) {
+    if (!opt.secure) throw new Error("Partitioned Cookie must have Secure attributes");
+    cookie += "; Partitioned";
+  }
+  return cookie;
+};
+var serialize = (name, value, opt) => {
+  value = encodeURIComponent(value);
+  return _serialize(name, value, opt);
+};
+
+// ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/helper/cookie/index.js
+var getCookie = (c, key, prefix) => {
+  const cookie = c.req.raw.headers.get("Cookie");
+  if (typeof key === "string") {
+    if (!cookie) return;
+    let finalKey = key;
+    if (prefix === "secure") finalKey = "__Secure-" + key;
+    else if (prefix === "host") finalKey = "__Host-" + key;
+    return parse3(cookie, finalKey)[finalKey];
+  }
+  if (!cookie) return {};
+  return parse3(cookie);
+};
+var generateCookie = (name, value, opt) => {
+  let cookie;
+  if (opt?.prefix === "secure") cookie = serialize("__Secure-" + name, value, {
+    path: "/",
+    ...opt,
+    secure: true
+  });
+  else if (opt?.prefix === "host") cookie = serialize("__Host-" + name, value, {
+    ...opt,
+    path: "/",
+    secure: true,
+    domain: void 0
+  });
+  else cookie = serialize(name, value, {
+    path: "/",
+    ...opt
+  });
+  return cookie;
+};
+var setCookie = (c, name, value, opt) => {
+  const cookie = generateCookie(name, value, opt);
+  c.header("Set-Cookie", cookie, { append: true });
+};
+
 // src/host/body.ts
 var HttpError = class extends Error {
   constructor(status3, message) {
@@ -27488,6 +27665,7 @@ var CONTENT_TYPES = {
   woff2: "font/woff2"
 };
 var contentTypeOf = (file2) => CONTENT_TYPES[file2.split(".").pop() ?? ""] ?? "application/octet-stream";
+var ACCESS_COOKIE = "CF_Authorization";
 var WWW_AUTHENTICATE = 'Basic realm="oshiete", charset="UTF-8"';
 var defaultClientIp = (req) => req.headers.get("cf-connecting-ip") ?? "unknown";
 function createHostApp(deps) {
@@ -27520,19 +27698,46 @@ function createHostApp(deps) {
     if (!res.headers.has("cache-control")) res.headers.set("cache-control", "no-store");
     c.res = res;
   });
-  const requireAdmin = async (c, next) => {
+  const adminAuth = deps.adminAuth ?? { mode: "basic" };
+  invariant(
+    adminAuth.mode !== "access" || deps.accessKeys !== void 0,
+    "access \u306B\u306F\u3001accessKeys\uFF08\u516C\u958B\u9375\u306E\u5165\u624B\u5148\uFF09\u304C\u8981\u308A\u307E\u3059"
+  );
+  const adminReply = (c, status3, message, headers) => c.req.path.startsWith("/api/") ? c.json({ ok: false, ...status3 === 503 ? { kind: "auth-unavailable" } : {}, error: message }, status3, headers) : c.text(`${message}
+`, status3, headers);
+  const requireBasicAdmin = async (c, next) => {
     const key = await throttleKey("admin", "-", ipOf(c));
-    const unauthorized = () => c.req.path.startsWith("/api/") ? c.json({ ok: false, error: "\u8A8D\u8A3C\u304C\u5FC5\u8981\u3067\u3059" }, 401, { "www-authenticate": WWW_AUTHENTICATE }) : c.text("\u8A8D\u8A3C\u304C\u5FC5\u8981\u3067\u3059\n", 401, { "www-authenticate": WWW_AUTHENTICATE });
     if (await isThrottled(deps.repo.attempts, key, nowMs(), ADMIN_LIMIT)) {
       return c.json({ ok: false, error: "\u8A66\u884C\u304C\u591A\u3059\u304E\u307E\u3059\u3002\u3057\u3070\u3089\u304F\u3057\u3066\u304B\u3089\u3001\u3084\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044" }, 429);
     }
     const user = await authenticateAdmin(await admins(), c.req.header("authorization"));
     if (user === void 0) {
       await deps.repo.attempts.record(key, nowMs());
-      return unauthorized();
+      return adminReply(c, 401, "\u8A8D\u8A3C\u304C\u5FC5\u8981\u3067\u3059", { "www-authenticate": WWW_AUTHENTICATE });
     }
+    c.set("adminUser", user);
     await next();
   };
+  const requireAccessAdmin = async (c, next) => {
+    if (adminAuth.mode === "misconfigured") return adminReply(c, 503, `oshiete: ${adminAuth.reason}`);
+    invariant(adminAuth.mode === "access" && deps.accessKeys !== void 0, "\u5230\u9054\u3057\u306A\u3044\uFF1AAccess \u306E\u8A2D\u5B9A");
+    const token = c.req.header("cf-access-jwt-assertion") ?? getCookie(c, ACCESS_COOKIE);
+    if (token === void 0 || token === "") return adminReply(c, 401, "\u8A8D\u8A3C\u304C\u5FC5\u8981\u3067\u3059");
+    let verified;
+    try {
+      verified = await verifyAccessJwt(token, adminAuth, deps.accessKeys, nowMs());
+    } catch (e) {
+      if (!(e instanceof AccessKeysUnavailable)) throw e;
+      console.error("oshiete host:", e);
+      return adminReply(c, 503, "oshiete: Access \u306E\u516C\u958B\u9375\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3002\u3057\u3070\u3089\u304F\u3057\u3066\u304B\u3089\u3001\u3084\u308A\u76F4\u3057\u3066\u304F\u3060\u3055\u3044");
+    }
+    if (!verified.ok) return adminReply(c, 401, "\u8A8D\u8A3C\u304C\u5FC5\u8981\u3067\u3059");
+    if (!isAccessAdmin(adminAuth.admins, verified.value))
+      return adminReply(c, 403, "\u3053\u306E\u7BA1\u7406\u753B\u9762\u3092\u4F7F\u3046\u6A29\u9650\u304C\u3042\u308A\u307E\u305B\u3093");
+    c.set("adminUser", accessUserName(verified.value));
+    await next();
+  };
+  const requireAdmin = adminAuth.mode === "basic" ? requireBasicAdmin : requireAccessAdmin;
   app.use("/admin", requireAdmin);
   app.use("/admin.js", requireAdmin);
   app.use("/admin.css", requireAdmin);
@@ -27755,6 +27960,10 @@ function createHostApp(deps) {
     }) : run2(c, id);
   };
   const stateJson = (c, survey) => c.json({ ok: true, ...publishState(survey, deps.clock.now()) });
+  app.get(
+    "/api/admin/whoami",
+    (c) => c.json({ auth: adminAuth.mode === "access" ? "access" : "basic", user: c.get("adminUser") })
+  );
   app.get("/api/admin/surveys", async (c) => c.json(await listAdminSurveys(core)));
   app.put(
     "/api/admin/surveys/:id",
@@ -28046,6 +28255,22 @@ function sessionSecretOf(opts) {
 `, 384);
   return created;
 }
+function fileAccessKeys(file2) {
+  return {
+    async jwks() {
+      let json4;
+      try {
+        json4 = readJsonFile(file2);
+      } catch (e) {
+        throw new AccessKeysUnavailable(`OSHIETE_ACCESS_JWKS_FILE \u3092\u8AAD\u3081\u307E\u305B\u3093: ${import_node_path3.default.basename(file2)}`, { cause: e });
+      }
+      const keys = parseJwks(json4);
+      if (keys === void 0)
+        throw new AccessKeysUnavailable(`OSHIETE_ACCESS_JWKS_FILE \u306E\u5F62\u5F0F\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093: ${import_node_path3.default.basename(file2)}`);
+      return keys;
+    }
+  };
+}
 function remoteAddressOf(env) {
   if (typeof env === "object" && env !== null && "incoming" in env) {
     const { incoming } = env;
@@ -28065,6 +28290,8 @@ async function startHostDev(opts) {
     random: webRandom,
     assets: fileAssets(opts.publicDir),
     secrets: { admins: opts.admins, sessionSecret: sessionSecretOf(opts) },
+    adminAuth: adminAuthSetting({ auth: opts.auth, team: opts.accessTeam, aud: opts.accessAud, admins: opts.admins }),
+    accessKeys: opts.accessJwksFile === void 0 ? createAccessKeys({ nowMs: () => Date.now() }) : fileAccessKeys(opts.accessJwksFile),
     clientIp: (_req, env) => remoteAddressOf(env)
   });
   const server = import_node_http3.default.createServer(getRequestListener((req, env) => app.fetch(req, env)));
@@ -29154,6 +29381,9 @@ var VALUE_FLAGS = {
   dir: "dir",
   name: "name",
   "admins-file": "adminsFile",
+  auth: "auth",
+  "access-team": "accessTeam",
+  "access-aud": "accessAud",
   port: "port",
   url: "url",
   user: "user",
@@ -29953,9 +30183,31 @@ function followup(args, ctx) {
 var import_node_fs17 = __toESM(require("node:fs"), 1);
 var import_node_path18 = __toESM(require("node:path"), 1);
 
+// src/cli/commands/host/access-guide.ts
+function accessGuide(host2) {
+  const h = host2 ?? "<\u30DB\u30B9\u30C8>";
+  return [
+    "Cloudflare Access \u306E\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u3092\u4F5C\u308B\uFF08\u7BA1\u7406\u8005\u306E\u7D4C\u8DEF\u3060\u3051\u3092\u5B88\u308B\u3002\u30C0\u30C3\u30B7\u30E5\u30DC\u30FC\u30C9\u306E\u8868\u8A18\u306F\u3001\u5909\u308F\u308B\u3053\u3068\u304C\u3042\u308A\u307E\u3059\uFF09:",
+    "  1. Cloudflare \u30C0\u30C3\u30B7\u30E5\u30DC\u30FC\u30C9 \u2192 Zero Trust \u2192 Access controls \u2192 Applications \u2192 Add an application \u2192 Self-hosted",
+    `  2. Destinations\uFF08\u516C\u958B\u30DB\u30B9\u30C8\u540D\u3068\u30D1\u30B9\uFF09\u306B\u3001${h}/admin* \u3068 ${h}/api/admin/* \u306E 2 \u3064\u3060\u3051\u3092\u5165\u308C\u308B\u3002\u56DE\u7B54\u8005\u306E /s/\u2026 \u306F\u3001Access \u306E\u5916\u306E\u307E\u307E\u306B\u3059\u308B\uFF08\u30DB\u30B9\u30C8\u5168\u4F53\u306F\u5165\u308C\u306A\u3044\uFF09`,
+    "  3. Policies\uFF1A\u4EBA\uFF08\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\uFF09\u7528\u306E Allow \u30DD\u30EA\u30B7\u30FC\u3068\u3001CLI \u7528\u306E\u3001Action \u304C Service Auth \u306E\u30DD\u30EA\u30B7\u30FC\u3092\u4F5C\u308B",
+    "  4. Zero Trust \u2192 Access controls \u2192 Service credentials \u2192 Service Tokens \u2192 Create Service Token \u3067\u3001CLI \u7528\u306E\u30C8\u30FC\u30AF\u30F3\u3092\u4F5C\u308B\uFF08Client Secret \u306F\u3001\u4F5C\u3063\u305F\u3068\u304D\u3060\u3051\u8868\u793A\u3055\u308C\u308B\uFF09\u3002\u624B\u9806 3 \u306E Service Auth \u30DD\u30EA\u30B7\u30FC\u306E Include \u306B\u3001\u3053\u306E\u30C8\u30FC\u30AF\u30F3\u3092\u9078\u3076",
+    "  5. \u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u306E Overview \u306E Application Audience (AUD) Tag \u3092\u3001--access-aud \u306B\u6E21\u3057\u3066\u3001\u3082\u3046\u4E00\u5EA6 oshiete host deploy --auth access \u3059\u308B",
+    "  6. \u7BA1\u7406\u8005\u306E\u4E00\u89A7\u306B\u3001\u4EBA\u306F\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u3001CLI \u306F token:<Client ID> \u3092\u30011 \u884C\u305A\u3064\u66F8\u304F\u3002CLI \u306B\u306F\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_ACCESS_CLIENT_ID\u30FBOSHIETE_HOST_ACCESS_CLIENT_SECRET \u3092\u6E21\u3059"
+  ];
+}
+function hostOf(url2) {
+  if (url2 === void 0) return void 0;
+  try {
+    return new URL(url2).host;
+  } catch {
+    return void 0;
+  }
+}
+
 // src/cli/commands/host/admins.ts
 var SHA256 = /^sha256=[0-9a-fA-F]{64}$/;
-function parseAdmins2(text) {
+function parseBasicAdmins(text) {
   const secrets = [];
   let firstUser = "";
   let count = 0;
@@ -29979,12 +30231,69 @@ function parseAdmins2(text) {
   if (count === 0) return fail("\u7BA1\u7406\u8005\u304C\u30011 \u4EBA\u3082\u3044\u307E\u305B\u3093\uFF081 \u884C\u306B 1 \u4EBA\u3001\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9 \u306E\u5F62\u3067\u66F8\u304D\u307E\u3059\uFF09");
   return ok({ text: text.replace(/\s+$/, ""), firstUser, secrets });
 }
+var EMAIL2 = /^[^\s@:]+@[^\s@:]+\.[^\s@:]+$/;
+var TOKEN_ID = /^[A-Za-z0-9._-]+$/;
+var TOKEN_PREFIX2 = /^token:/i;
+function parseAccessAdmins2(text) {
+  const lines = [];
+  const errors = [];
+  for (const [i, raw2] of text.split(/\r?\n/).entries()) {
+    const line = raw2.trim();
+    if (line === "") continue;
+    if (TOKEN_PREFIX2.test(line)) {
+      if (TOKEN_ID.test(line.replace(TOKEN_PREFIX2, ""))) lines.push(line);
+      else errors.push(`${i + 1} \u884C\u76EE\u306E token: \u306E\u5F8C\u308D\u304C\u3001\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID\uFF08\u82F1\u6570\u5B57\u30FB. \u30FB_\u30FB-\uFF09\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
+    } else if (line.includes(":"))
+      errors.push(
+        `${i + 1} \u884C\u76EE\u306F\u3001Basic \u8A8D\u8A3C\u306E\u5F62\uFF08\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3067\u3059\u3002--auth access \u3067\u306F\u3001\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u304B token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID> \u3092\u66F8\u304D\u307E\u3059`
+      );
+    else if (EMAIL2.test(line)) lines.push(line);
+    else errors.push(`${i + 1} \u884C\u76EE\u304C\u3001\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u3067\u3082 token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID> \u3067\u3082\u3042\u308A\u307E\u305B\u3093`);
+  }
+  if (errors.length > 0) return fail(...errors);
+  if (lines.length === 0)
+    return fail("\u7BA1\u7406\u8005\u304C\u30011 \u4EBA\u3082\u3044\u307E\u305B\u3093\uFF081 \u884C\u306B 1 \u3064\u3001\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u304B token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID> \u3092\u66F8\u304D\u307E\u3059\uFF09");
+  return ok({ text: lines.join("\n"), firstUser: "", secrets: [] });
+}
+var parseAdmins2 = (text, auth) => auth === "access" ? parseAccessAdmins2(text) : parseBasicAdmins(text);
+
+// src/cli/commands/host/auth.ts
+var AUTH_MODES = ["basic", "access"];
+var AuthModeSchema = external_exports.enum(AUTH_MODES);
+var ACCESS_CLIENT_ID_ENV = "OSHIETE_HOST_ACCESS_CLIENT_ID";
+var ACCESS_CLIENT_SECRET_ENV = "OSHIETE_HOST_ACCESS_CLIENT_SECRET";
+function parseAuthMode(text) {
+  const parsed = AuthModeSchema.safeParse(text.trim());
+  return parsed.success ? ok(parsed.data) : fail(`--auth \u306F\u3001basic \u304B access \u3067\u3059: ${JSON.stringify(text)}`);
+}
+var DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+function parseAccessTeam(text) {
+  const team = text.trim().toLowerCase();
+  if (team.includes("."))
+    return fail(
+      "--access-team \u306F\u3001\u30C1\u30FC\u30E0\u540D\u3060\u3051\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F8B: myteam\u3002myteam.cloudflareaccess.com \u306E\u3088\u3046\u306A\u30C9\u30E1\u30A4\u30F3\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09"
+    );
+  if (!DNS_LABEL.test(team))
+    return fail(
+      "--access-team \u304C\u4F7F\u3048\u307E\u305B\u3093\uFF08\u82F1\u6570\u5B57\u3068\u30CF\u30A4\u30D5\u30F3\u3060\u3051\u3002\u5148\u982D\u3068\u672B\u5C3E\u306F\u30CF\u30A4\u30D5\u30F3\u306B\u3057\u306A\u3044\u300263 \u6587\u5B57\u307E\u3067\u3002\u4F8B: myteam\uFF09"
+    );
+  return ok(team);
+}
+var AUD = /^[0-9a-fA-F]{32,64}$/;
+function parseAccessAud(text) {
+  const aud = text.trim();
+  return AUD.test(aud) ? ok(aud) : fail(
+    "--access-aud \u306F\u3001Access \u306E\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u306E\u300CApplication Audience (AUD) Tag\u300D\u3067\u3059\uFF0816 \u9032\u306E 32\u301C64 \u6587\u5B57\uFF09\u3002\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u306E Overview \u3067\u3001\u78BA\u304B\u3081\u3089\u308C\u307E\u3059"
+  );
+}
 
 // src/cli/commands/host/config.ts
 var import_node_fs15 = __toESM(require("node:fs"), 1);
 var import_node_path16 = __toESM(require("node:path"), 1);
 var ConfigSchema = external_exports.object({
   url: external_exports.string().optional(),
+  /** 管理者の認証の方式（なければ basic）。`access` では、`user` は使わない */
+  auth: AuthModeSchema.optional(),
   user: external_exports.string().optional(),
   /** `OSHIETE_SESSION_SECRET` を、設定済み（作り直すと、回答者のクッキーが無効になるので、1 回だけ作る） */
   sessionSecretSet: external_exports.boolean().optional(),
@@ -30234,15 +30543,158 @@ function init(args, ctx) {
       "\u7BA1\u7406\u8005\u3092\u6C7A\u3081\u308B\uFF081 \u884C\u306B 1 \u4EBA\uFF1A\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09: admins.txt \u3092\u4F5C\u308A\u3001\u30EA\u30DD\u30B8\u30C8\u30EA\u306B\u5165\u308C\u306A\u3044\uFF08.gitignore \u306B\u8DB3\u3059\uFF09",
       `\u30C7\u30D7\u30ED\u30A4\u3059\u308B: oshiete host deploy --admins-file admins.txt${dirName === DEFAULT_DIR ? "" : ` --dir ${dirName}`}`,
       "\u30A2\u30F3\u30B1\u30FC\u30C8\u3092\u516C\u958B\u3059\u308B: OSHIETE_HOST_PASSWORD=\u2026 oshiete host publish survey.json --share distribute --user <\u30E6\u30FC\u30B6\u30FC\u540D>",
-      "\u624B\u5143\u3067\u8A66\u3059\u3060\u3051\u306A\u3089: OSHIETE_ADMINS=\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9 oshiete host dev"
+      "\u624B\u5143\u3067\u8A66\u3059\u3060\u3051\u306A\u3089: OSHIETE_ADMINS=\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9 oshiete host dev",
+      "\u7BA1\u7406\u8005\u3092 Cloudflare Access \u3067\u5B88\u308B\u306A\u3089\uFF08Basic \u306E\u4EE3\u308F\u308A\uFF09: oshiete host deploy --auth access --access-team <\u30C1\u30FC\u30E0\u540D> --admins-file admins.txt\uFF08\u7BA1\u7406\u8005\u306E\u4E00\u89A7\u306F\u3001\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u3068 token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID>\uFF09\u3002Access \u306E\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u306E\u4F5C\u308A\u65B9\u306F\u3001\u305D\u306E\u30C7\u30D7\u30ED\u30A4\u306E\u51FA\u529B\u306E next \u306B\u51FA\u307E\u3059"
     ]
   };
+}
+
+// src/cli/commands/host/wrangler-vars.ts
+function skipTrivia(text, from) {
+  let i = from;
+  while (i < text.length) {
+    const ch = text[i] ?? "";
+    if (/\s/.test(ch)) i++;
+    else if (ch === "/" && text[i + 1] === "/") while (i < text.length && text[i] !== "\n") i++;
+    else if (ch === "/" && text[i + 1] === "*") {
+      const end = text.indexOf("*/", i + 2);
+      i = end < 0 ? text.length : end + 2;
+    } else break;
+  }
+  return i;
+}
+function skipString(text, i) {
+  let j = i + 1;
+  while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+  return j + 1;
+}
+function skipValue(text, from) {
+  const first2 = text[from];
+  if (first2 === '"') return skipString(text, from);
+  if (first2 === "{" || first2 === "[") {
+    let depth = 0;
+    let i2 = from;
+    while (i2 < text.length) {
+      i2 = skipTrivia(text, i2);
+      const ch = text[i2];
+      if (ch === '"') {
+        i2 = skipString(text, i2);
+        continue;
+      }
+      if (ch === "{" || ch === "[") depth++;
+      else if (ch === "}" || ch === "]") {
+        depth--;
+        if (depth === 0) return i2 + 1;
+      }
+      i2++;
+    }
+    return text.length;
+  }
+  let i = from;
+  while (i < text.length && !/[\s,}\]/]/.test(text[i] ?? "")) i++;
+  return i;
+}
+function membersOf(text, open4) {
+  const members2 = [];
+  let i = open4 + 1;
+  while (i < text.length) {
+    i = skipTrivia(text, i);
+    const ch = text[i];
+    if (ch === "}") return members2;
+    if (ch === ",") {
+      i++;
+      continue;
+    }
+    if (ch !== '"') return void 0;
+    const keyEnd = skipString(text, i);
+    const colon = skipTrivia(text, keyEnd);
+    if (text[colon] !== ":") return void 0;
+    const valueStart = skipTrivia(text, colon + 1);
+    const valueEnd = skipValue(text, valueStart);
+    const key = JSON.parse(text.slice(i, keyEnd));
+    if (typeof key !== "string") return void 0;
+    members2.push({ key, valueStart, valueEnd });
+    i = valueEnd;
+  }
+  return void 0;
+}
+var stringVars = (v) => Object.fromEntries(Object.entries(asRecord(v) ?? {}).filter((e) => typeof e[1] === "string"));
+function parseRoot(text, file2) {
+  let raw2;
+  try {
+    raw2 = JSON.parse(stripJsonc(text));
+  } catch (e) {
+    return fail(`${file2} \u3092\u8AAD\u3081\u307E\u305B\u3093: ${e instanceof Error ? e.message : e}`);
+  }
+  const root = asRecord(raw2);
+  return root ? ok(root) : fail(`${file2} \u304C\u3001\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
+}
+function readVars(text, file2) {
+  const root = parseRoot(text, file2);
+  return root.ok ? ok(stringVars(root.value.vars)) : root;
+}
+var entryLine = (key, value, indent) => `${indent}${JSON.stringify(key)}: ${JSON.stringify(value)}`;
+function ensureVars(text, file2, wanted) {
+  const parsed = parseRoot(text, file2);
+  if (!parsed.ok) return parsed;
+  const root = parsed.value;
+  if (root.vars !== void 0 && !asRecord(root.vars)) return fail(`${file2} \u306E vars \u304C\u3001\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093`);
+  const current = stringVars(root.vars);
+  const changed2 = Object.keys(wanted).filter((k) => current[k] !== wanted[k]);
+  if (changed2.length === 0) return ok({ text, changed: changed2, commentsLost: false });
+  const head = afterRootBrace(text);
+  if (root.vars === void 0 && head >= 0) {
+    const lines = changed2.map((k) => entryLine(k, wanted[k] ?? "", "    ")).join(",\n");
+    return ok({
+      text: `${text.slice(0, head)}
+  "vars": {
+${lines}
+  },${text.slice(head)}`,
+      changed: changed2,
+      commentsLost: false
+    });
+  }
+  const rootMembers = head >= 0 ? membersOf(text, head - 1) : void 0;
+  const varsAt = rootMembers?.findLast((m) => m.key === "vars")?.valueStart;
+  const varsMembers = varsAt !== void 0 && text[varsAt] === "{" ? membersOf(text, varsAt) : void 0;
+  if (varsAt !== void 0 && varsMembers) {
+    let next = text;
+    const missing = [];
+    const replaces = [];
+    for (const key of changed2) {
+      const member = varsMembers.findLast((m) => m.key === key);
+      const value = JSON.stringify(wanted[key]);
+      if (member) replaces.push({ start: member.valueStart, end: member.valueEnd, value });
+      else missing.push(key);
+    }
+    for (const r of replaces.sort((a, b) => b.start - a.start))
+      next = `${next.slice(0, r.start)}${r.value}${next.slice(r.end)}`;
+    if (missing.length > 0) {
+      const lines = missing.map((k) => entryLine(k, wanted[k] ?? "", "    "));
+      const insert = varsMembers.length === 0 ? `
+${lines.join(",\n")}
+  ` : `
+${lines.map((l) => `${l},`).join("\n")}`;
+      next = `${next.slice(0, varsAt + 1)}${insert}${next.slice(varsAt + 1)}`;
+    }
+    return ok({ text: next, changed: changed2, commentsLost: false });
+  }
+  const rebuilt = { ...root, vars: { ...asRecord(root.vars), ...wanted } };
+  return ok({
+    text: `${JSON.stringify(rebuilt, null, 2)}
+`,
+    changed: changed2,
+    commentsLost: text.includes("//") || text.includes("/*")
+  });
 }
 
 // src/cli/commands/host/deploy.ts
 var WRANGLER = ["--yes", "wrangler"];
 var ADMINS_SECRET = "OSHIETE_ADMINS";
 var SESSION_SECRET = "OSHIETE_SESSION_SECRET";
+var VAR_AUTH = "OSHIETE_AUTH";
+var VAR_TEAM = "OSHIETE_ACCESS_TEAM";
+var VAR_AUD = "OSHIETE_ACCESS_AUD";
 var HIDDEN = "\uFF08\u5024\u306F\u6A19\u6E96\u5165\u529B\u3067\u6E21\u3057\u307E\u3059\u3002\u4F0F\u305B\u3066\u3044\u307E\u3059\uFF09";
 var UUID = /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/;
 var DATABASE_ID_LINE = /database_id["']?\s*[:=]\s*["']([0-9a-fA-F-]{36})["']/;
@@ -30255,7 +30707,7 @@ ${out.stderr}`;
   for (const s of secrets) if (s.length >= 4) text = text.replaceAll(s, "***");
   return text.split(/\r?\n/).filter((l) => l.trim() !== "").slice(-TAIL_LINES).join("\n");
 }
-function adminsSource(args, ctx) {
+function adminsSource(args, ctx, auth) {
   const file2 = args.flags.adminsFile;
   let raw2;
   if (file2) {
@@ -30264,39 +30716,91 @@ function adminsSource(args, ctx) {
     raw2 = read2.value;
   } else raw2 = ctx.host.env(ADMINS_SECRET);
   if (raw2 === void 0 || !file2 && raw2.trim() === "") return ok(void 0);
-  const admins = parseAdmins2(raw2);
+  const admins = parseAdmins2(raw2, auth);
   return admins.ok ? admins : fail(...admins.errors.map((e) => `${file2 ? "--admins-file" : ADMINS_SECRET}: ${e}`));
 }
+function planAuth(args, host2, current) {
+  const { auth, accessTeam, accessAud } = args.flags;
+  const errors = [];
+  let mode = host2.auth ?? (current[VAR_AUTH] === "access" ? "access" : "basic");
+  if (auth !== void 0) {
+    const given = parseAuthMode(auth);
+    if (given.ok) mode = given.value;
+    else errors.push(...given.errors);
+  }
+  if (errors.length > 0) return fail(...errors);
+  if (mode === "basic") {
+    if (accessTeam !== void 0 || accessAud !== void 0)
+      return fail("--access-team\u30FB--access-aud \u306F\u3001--auth access \u306E\u3068\u304D\u3060\u3051\u4F7F\u3048\u307E\u3059");
+    const write = auth !== void 0 || current[VAR_AUTH] !== void 0 && current[VAR_AUTH] !== "basic";
+    const vars = write ? { [VAR_AUTH]: "basic" } : {};
+    return ok({ mode, vars, missingAud: false });
+  }
+  const teamText = accessTeam ?? current[VAR_TEAM];
+  if (teamText === void 0 || teamText === "")
+    errors.push("--auth access \u306B\u306F\u3001--access-team <\u30C1\u30FC\u30E0\u540D>\uFF08Zero Trust \u306E\u30C1\u30FC\u30E0\u540D\u3002\u4F8B: myteam\uFF09\u304C\u5FC5\u8981\u3067\u3059");
+  const team = teamText ? parseAccessTeam(teamText) : void 0;
+  if (team && !team.ok) errors.push(...team.errors);
+  const audText = accessAud ?? current[VAR_AUD];
+  const aud = audText ? parseAccessAud(audText) : void 0;
+  if (aud && !aud.ok) errors.push(...aud.errors);
+  if (errors.length > 0 || !team?.ok) return fail(...errors);
+  return ok({
+    mode,
+    vars: { [VAR_AUTH]: "access", [VAR_TEAM]: team.value, ...aud?.ok ? { [VAR_AUD]: aud.value } : {} },
+    missingAud: !aud?.ok
+  });
+}
+var authLabel = { basic: "Basic \u8A8D\u8A3C", access: "Cloudflare Access" };
+var adminsForm = (mode) => mode === "access" ? "\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u3001\u307E\u305F\u306F token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID>" : "\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9";
 async function deploy(args, ctx) {
   const root = projectRoot(args.flags, ctx.cwd);
   const dirName = args.flags.dir ?? DEFAULT_DIR;
   const dir = import_node_path18.default.resolve(root, dirName);
   const configFile = import_node_path18.default.join(dir, "wrangler.jsonc");
+  const configName = `${dirName}/wrangler.jsonc`;
   if (!import_node_fs17.default.existsSync(configFile))
     return failure2([`${dirName}/wrangler.jsonc \u304C\u3042\u308A\u307E\u305B\u3093\u3002\u5148\u306B oshiete host init \u3092\u5B9F\u884C\u3057\u3066\u304F\u3060\u3055\u3044`]);
-  const configText = readInputText(configFile, `${dirName}/wrangler.jsonc`);
+  const configText = readInputText(configFile, configName);
   if (!configText.ok) return failure2(configText.errors);
-  const room = ensureRoomSetup(configText.value, `${dirName}/wrangler.jsonc`);
-  if (!room.ok) return failure2(room.errors);
-  const notes = [];
-  const warnings = [];
-  if (room.value.added.length > 0) {
-    notes.push(
-      `wrangler.jsonc \u306B\u3001\u5171\u540C\u56DE\u7B54\u306E\u90E8\u5C4B\uFF08Durable Object ROOM\uFF09\u306E\u8A2D\u5B9A\u3092${args.flags.dryRun ? "\u8DB3\u3059\u4E88\u5B9A\u3067\u3059" : "\u8DB3\u3057\u307E\u3057\u305F"}: ${room.value.added.join("\u3001")}`
-    );
-    if (room.value.commentsLost) warnings.push("wrangler.jsonc \u3092\u7D44\u307F\u76F4\u3057\u305F\u306E\u3067\u3001\u30B3\u30E1\u30F3\u30C8\u304C\u6D88\u3048\u307E\u3057\u305F");
-    if (!args.flags.dryRun) writeOutputFile(configFile, room.value.text);
-  }
-  const wrangler = readWranglerConfig(room.value.text, `${dirName}/wrangler.jsonc`);
-  if (!wrangler.ok) return failure2(wrangler.errors);
   const host2 = readHostConfig(root);
   if (!host2.ok) return failure2(host2.errors);
-  const admins = adminsSource(args, ctx);
+  const current = readVars(configText.value, configName);
+  if (!current.ok) return failure2(current.errors);
+  const plan = planAuth(args, host2.value, current.value);
+  if (!plan.ok) return failure2(plan.errors);
+  const mode = plan.value.mode;
+  const admins = adminsSource(args, ctx, mode);
   if (!admins.ok) return failure2(admins.errors);
-  if (admins.value === void 0 && !host2.value.adminsSet)
+  const switched = (host2.value.auth ?? "basic") !== mode;
+  if (admins.value === void 0 && (!host2.value.adminsSet || switched))
     return failure2([
-      "\u7BA1\u7406\u8005\u306E\u4E00\u89A7\u304C\u3042\u308A\u307E\u305B\u3093\u3002--admins-file <path>\uFF081 \u884C\u306B 1 \u4EBA\uFF1A\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u304B\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS \u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044"
+      switched && host2.value.adminsSet ? `\u8A8D\u8A3C\u306E\u65B9\u5F0F\u3092 ${authLabel[mode]} \u306B\u5207\u308A\u66FF\u3048\u308B\u306E\u3067\u3001\u7BA1\u7406\u8005\u306E\u4E00\u89A7\u3092\u3001${adminsForm(mode)} \u306E\u5F62\u3067\u6E21\u3057\u76F4\u3057\u3066\u304F\u3060\u3055\u3044\uFF08--admins-file <path>\u3001\u307E\u305F\u306F\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS\uFF09` : `\u7BA1\u7406\u8005\u306E\u4E00\u89A7\u304C\u3042\u308A\u307E\u305B\u3093\u3002--admins-file <path>\uFF081 \u884C\u306B 1 ${mode === "access" ? "\u3064" : "\u4EBA"}\uFF1A${adminsForm(mode)}\uFF09\u304B\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS \u3067\u6E21\u3057\u3066\u304F\u3060\u3055\u3044`
     ]);
+  const room = ensureRoomSetup(configText.value, configName);
+  if (!room.ok) return failure2(room.errors);
+  const varsSetup = ensureVars(room.value.text, configName, plan.value.vars);
+  if (!varsSetup.ok) return failure2(varsSetup.errors);
+  const notes = [];
+  const warnings = [];
+  const dry = args.flags.dryRun;
+  if (room.value.added.length > 0)
+    notes.push(
+      `wrangler.jsonc \u306B\u3001\u5171\u540C\u56DE\u7B54\u306E\u90E8\u5C4B\uFF08Durable Object ROOM\uFF09\u306E\u8A2D\u5B9A\u3092${dry ? "\u8DB3\u3059\u4E88\u5B9A\u3067\u3059" : "\u8DB3\u3057\u307E\u3057\u305F"}: ${room.value.added.join("\u3001")}`
+    );
+  if (varsSetup.value.changed.length > 0)
+    notes.push(
+      `wrangler.jsonc \u306E vars \u306B\u3001${dry ? "\u6B21\u3092\u66F8\u304F\u4E88\u5B9A\u3067\u3059" : "\u6B21\u3092\u66F8\u304D\u307E\u3057\u305F"}\uFF08\u79D8\u5BC6\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09: ${varsSetup.value.changed.map((k) => `${k}=${JSON.stringify(plan.value.vars[k])}`).join("\u3001")}`
+    );
+  if (room.value.commentsLost || varsSetup.value.commentsLost)
+    warnings.push("wrangler.jsonc \u3092\u7D44\u307F\u76F4\u3057\u305F\u306E\u3067\u3001\u30B3\u30E1\u30F3\u30C8\u304C\u6D88\u3048\u307E\u3057\u305F");
+  if (plan.value.missingAud)
+    warnings.push(
+      "AUD\uFF08--access-aud\uFF09\u304C\u3001\u307E\u3060\u3042\u308A\u307E\u305B\u3093\u3002Access \u306E\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u3092\u4F5C\u3063\u3066\u3001AUD \u3092\u6E21\u3057\u3001\u3082\u3046\u4E00\u5EA6\u30C7\u30D7\u30ED\u30A4\u3059\u308B\u307E\u3067\u3001\u7BA1\u7406\u8005\u306E\u7D4C\u8DEF\u306F 503 \u3067\u3059"
+    );
+  if (!dry && varsSetup.value.text !== configText.value) writeOutputFile(configFile, varsSetup.value.text);
+  const wrangler = readWranglerConfig(varsSetup.value.text, configName);
+  if (!wrangler.ok) return failure2(wrangler.errors);
   const info = wrangler.value;
   const needCreate = info.databaseId === "";
   const sessionSecret = host2.value.sessionSecretSet ? void 0 : ctx.host.randomHex(32);
@@ -30325,13 +30829,17 @@ async function deploy(args, ctx) {
     ],
     { kind: "deploy", label: "\u30C7\u30D7\u30ED\u30A4\u3059\u308B", args: ["deploy"] }
   ];
-  if (args.flags.dryRun)
+  const authPatch = mode === "access" || args.flags.auth !== void 0 || host2.value.auth !== void 0 ? { auth: mode } : {};
+  const guide = mode === "access" ? accessGuide(hostOf(host2.value.url)) : [];
+  if (dry)
     return {
       ok: true,
       dryRun: true,
       cwd: dir,
+      auth: mode,
       commands: steps.map(show),
       warnings,
+      ...guide.length > 0 ? { next: guide } : {},
       notes: [
         ...notes,
         ...admins.value ? [] : [`${ADMINS_SECRET} \u306F\u3001\u8A2D\u5B9A\u6E08\u307F\u306A\u306E\u3067\u3001\u5909\u3048\u307E\u305B\u3093`],
@@ -30358,7 +30866,8 @@ async function deploy(args, ctx) {
       root,
       configFile,
       databaseName: info.databaseName,
-      firstUser: admins.value?.firstUser
+      firstUser: admins.value?.firstUser,
+      authPatch
     });
     if (!recorded.ok) return failure2(recorded.errors, { done: done2 });
     databaseId = recorded.value.databaseId ?? databaseId;
@@ -30366,14 +30875,23 @@ async function deploy(args, ctx) {
 ${out.stderr}`;
   }
   const found = WORKERS_URL.exec(deployOutput)?.[0];
-  if (found) {
-    const saved = updateHostConfig(root, { url: found });
-    if (!saved.ok) return failure2(saved.errors, { done: done2 });
-  } else
+  const saved = updateHostConfig(root, { ...found ? { url: found } : {}, ...authPatch });
+  if (!saved.ok) return failure2(saved.errors, { done: done2 });
+  if (!found)
     warnings.push(
       "\u30C7\u30D7\u30ED\u30A4\u306E\u51FA\u529B\u304B\u3089\u3001URL \u3092\u8AAD\u307F\u53D6\u308C\u307E\u305B\u3093\u3067\u3057\u305F\u3002Cloudflare \u306E\u753B\u9762\u3067 URL \u3092\u78BA\u304B\u3081\u3001--url <URL> \u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08.oshiete/host.json \u306E url \u306B\u3082\u66F8\u3051\u307E\u3059\uFF09"
     );
-  return { ok: true, dir, url: found, databaseId, done: done2, notes, warnings };
+  return {
+    ok: true,
+    dir,
+    url: found,
+    auth: mode,
+    databaseId,
+    done: done2,
+    notes,
+    warnings,
+    ...mode === "access" ? { next: accessGuide(hostOf(found ?? saved.value.url)) } : {}
+  };
 }
 function record2(step, out, c) {
   switch (step.kind) {
@@ -30394,7 +30912,7 @@ ${out.stderr}`;
       const current = readHostConfig(c.root);
       if (!current.ok) return current;
       const user = current.value.user ? void 0 : c.firstUser;
-      const saved = updateHostConfig(c.root, { adminsSet: true, ...user ? { user } : {} });
+      const saved = updateHostConfig(c.root, { adminsSet: true, ...c.authPatch, ...user ? { user } : {} });
       return saved.ok ? ok({}) : saved;
     }
     case "secret-session": {
@@ -30405,7 +30923,7 @@ ${out.stderr}`;
     case "deploy":
       return ok({});
     default:
-      return assertNever(step.kind);
+      return assertNever2(step.kind);
   }
 }
 
@@ -30417,19 +30935,28 @@ async function dev(args, ctx) {
   const port = args.flags.port === void 0 ? DEFAULT_PORT : Number(args.flags.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535)
     return failure2([`--port \u306F\u30010\u301C65535 \u306E\u6574\u6570\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044: ${JSON.stringify(args.flags.port)}`]);
+  const authText = ctx.host.env("OSHIETE_AUTH");
+  const authMode = authText === void 0 || authText === "" ? void 0 : parseAuthMode(authText);
+  if (authMode && !authMode.ok) return failure2(authMode.errors.map((e) => `OSHIETE_AUTH: ${e}`));
+  const auth = authMode?.value ?? "basic";
   const raw2 = ctx.host.env("OSHIETE_ADMINS");
   if (raw2 === void 0 || raw2.trim() === "")
     return failure2([
-      "\u7BA1\u7406\u8005\u3092\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS \u306B\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF081 \u884C\u306B 1 \u4EBA\uFF1A\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3002\u4F8B: OSHIETE_ADMINS=admin:secret oshiete host dev"
+      auth === "access" ? "\u7BA1\u7406\u8005\u3092\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS \u306B\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF081 \u884C\u306B 1 \u3064\uFF1A\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u3001\u307E\u305F\u306F token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID>\uFF09\u3002\u4F8B: OSHIETE_AUTH=access OSHIETE_ADMINS=me@example.com oshiete host dev" : "\u7BA1\u7406\u8005\u3092\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS \u306B\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF081 \u884C\u306B 1 \u4EBA\uFF1A\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3002\u4F8B: OSHIETE_ADMINS=admin:secret oshiete host dev"
     ]);
-  const admins = parseAdmins2(raw2);
+  const admins = parseAdmins2(raw2, auth);
   if (!admins.ok) return failure2(admins.errors.map((e) => `OSHIETE_ADMINS: ${e}`));
   const server = await ctx.host.startDev({
     port,
     dir: import_node_path19.default.join(oshieteDir(root), "host-dev"),
     admins: admins.value.text,
     sessionSecret: ctx.host.env("OSHIETE_SESSION_SECRET") || void 0,
-    publicDir: import_node_path19.default.join(ctx.host.templateDir, "public")
+    publicDir: import_node_path19.default.join(ctx.host.templateDir, "public"),
+    // 認証の設定は、検査せずに、そのまま渡す（足りなければ、管理者の経路が 503 になる）。JWKS のファイルは、手元の試し用
+    auth,
+    accessTeam: ctx.host.env("OSHIETE_ACCESS_TEAM") || void 0,
+    accessAud: ctx.host.env("OSHIETE_ACCESS_AUD") || void 0,
+    accessJwksFile: ctx.host.env("OSHIETE_ACCESS_JWKS_FILE") || void 0
   });
   ctx.lines.begin();
   await ctx.lines.write(
@@ -30437,9 +30964,14 @@ async function dev(args, ctx) {
       ok: true,
       url: server.url,
       adminUrl: `${server.url}/admin`,
-      user: admins.value.firstUser,
-      note: "\u7BA1\u7406\u753B\u9762\u30FB\u7BA1\u7406\u8005 API \u306F Basic \u8A8D\u8A3C\uFF08OSHIETE_ADMINS \u306E\u30E6\u30FC\u30B6\u30FC\u540D\u3068\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3067\u3059\u3002Ctrl-C \u3067\u6B62\u307E\u308A\u307E\u3059",
-      next: `OSHIETE_HOST_PASSWORD=\u2026 oshiete host publish survey.json --share distribute --url ${server.url} --user ${admins.value.firstUser}`
+      auth,
+      ...auth === "access" ? {
+        note: "\u7BA1\u7406\u753B\u9762\u30FB\u7BA1\u7406\u8005 API \u306F\u3001Cloudflare Access \u306E JWT\uFF08\u30D8\u30C3\u30C0\u30FC Cf-Access-Jwt-Assertion \u304B Cookie CF_Authorization\uFF09\u3092\u3001OSHIETE_ACCESS_TEAM\u30FBOSHIETE_ACCESS_AUD\u30FBOSHIETE_ACCESS_JWKS_FILE\uFF08\u624B\u5143\u306E\u8A66\u3057\u7528\u306E\u516C\u958B\u9375\uFF09\u3067\u691C\u8A3C\u3057\u307E\u3059\u3002OSHIETE_ADMINS \u306F\u3001\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u30FBtoken:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID> \u3067\u3059\u3002Ctrl-C \u3067\u6B62\u307E\u308A\u307E\u3059"
+      } : {
+        user: admins.value.firstUser,
+        note: "\u7BA1\u7406\u753B\u9762\u30FB\u7BA1\u7406\u8005 API \u306F Basic \u8A8D\u8A3C\uFF08OSHIETE_ADMINS \u306E\u30E6\u30FC\u30B6\u30FC\u540D\u3068\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3067\u3059\u3002Ctrl-C \u3067\u6B62\u307E\u308A\u307E\u3059",
+        next: `OSHIETE_HOST_PASSWORD=\u2026 oshiete host publish survey.json --share distribute --url ${server.url} --user ${admins.value.firstUser}`
+      }
     })
   );
   await ctx.host.interrupted();
@@ -30494,6 +31026,9 @@ var ResponsesSchema = external_exports.object({
 var ErrorBodySchema = external_exports.object({ error: external_exports.string().optional(), errors: external_exports.array(external_exports.string()).optional() });
 
 // src/cli/commands/host/client.ts
+function authHeaders(c) {
+  return c.kind === "basic" ? { authorization: `Basic ${Buffer.from(`${c.user}:${c.password}`, "utf8").toString("base64")}` } : { "cf-access-client-id": c.clientId, "cf-access-client-secret": c.clientSecret };
+}
 var MAX_DETAIL = 200;
 function detailOf(text) {
   let raw2;
@@ -30507,9 +31042,20 @@ function detailOf(text) {
   const lines = body.data.errors?.length ? body.data.errors : body.data.error ? [body.data.error] : [];
   return lines.join(" / ").slice(0, MAX_DETAIL);
 }
-function describeStatus(status3, text, req) {
+var ACCESS_TOKEN_HINT = `\u30B5\u30FC\u30D3\u30B9\u30C8\u30FC\u30AF\u30F3\u306E ID\u30FBSecret\uFF08\u74B0\u5883\u5909\u6570 ${ACCESS_CLIENT_ID_ENV}\u30FB${ACCESS_CLIENT_SECRET_ENV}\uFF09\u3068\u3001Access \u306E\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u306E Service Auth \u30DD\u30EA\u30B7\u30FC\u3092\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044`;
+function describeAccessStatus(status3) {
+  if (status3 === 401) return `Access \u306E\u8A8D\u8A3C\u306B\u5931\u6557\u3057\u307E\u3057\u305F\uFF08401\uFF09\u3002${ACCESS_TOKEN_HINT}`;
+  if (status3 === 403)
+    return `Access \u304B Worker \u306B\u3001\u7BA1\u7406\u8005\u3068\u3057\u3066\u8A8D\u3081\u3089\u308C\u307E\u305B\u3093\u3067\u3057\u305F\uFF08403\uFF09\u3002${ACCESS_TOKEN_HINT}\u3002Worker \u306E\u30B7\u30FC\u30AF\u30EC\u30C3\u30C8 OSHIETE_ADMINS \u306B token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID> \u304C\u5165\u3063\u3066\u3044\u308B\u304B\u3082\u3001\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF08host deploy --auth access \u3067\u8A2D\u5B9A\u3057\u307E\u3059\uFF09`;
+  if (status3 >= 300 && status3 < 400)
+    return `Access \u306E\u30ED\u30B0\u30A4\u30F3\u753B\u9762\u3078\u3001\u30EA\u30C0\u30A4\u30EC\u30AF\u30C8\u3055\u308C\u307E\u3057\u305F\uFF08${status3}\uFF09\u3002\u30B5\u30FC\u30D3\u30B9\u30C8\u30FC\u30AF\u30F3\u304C\u3001Access \u306B\u8A8D\u3081\u3089\u308C\u3066\u3044\u307E\u305B\u3093\u3002${ACCESS_TOKEN_HINT}\u3002\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u304C\u3001/admin* \u3068 /api/admin/* \u3092\u542B\u3093\u3067\u3044\u308B\u304B\u3082\u3001\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044`;
+  return void 0;
+}
+function describeStatus(status3, text, req, auth) {
   const detail = detailOf(text);
   const tail2 = detail ? `\uFF08\u30B5\u30FC\u30D0\u30FC\u306E\u8FD4\u4E8B: ${detail}\uFF09` : "";
+  const access = auth === "access" ? describeAccessStatus(status3) : void 0;
+  if (access) return access;
   if (status3 === 401)
     return "\u7BA1\u7406\u8005\u306E\u8A8D\u8A3C\u306B\u5931\u6557\u3057\u307E\u3057\u305F\u3002\u30E6\u30FC\u30B6\u30FC\u540D\uFF08--user\u30FB.oshiete/host.json\uFF09\u3068\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_PASSWORD \u3092\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044";
   if (status3 === 404)
@@ -30524,11 +31070,13 @@ function describeStatus(status3, text, req) {
 var issuesOf2 = (e) => e.issues.slice(0, 3).map((i) => `${i.path.join(".") || "(\u5168\u4F53)"}: ${i.message}`).join("\u3001");
 var HttpHostClient = class {
   #base;
-  #authorization;
+  #mode;
+  #auth;
   #fetch;
   constructor(opts) {
     this.#base = opts.baseUrl;
-    this.#authorization = `Basic ${Buffer.from(`${opts.user}:${opts.password}`, "utf8").toString("base64")}`;
+    this.#mode = opts.credentials.kind;
+    this.#auth = authHeaders(opts.credentials);
     this.#fetch = opts.fetch;
   }
   /** 回答者に渡す URL の元（`<base>/s/<id>`） */
@@ -30538,10 +31086,7 @@ var HttpHostClient = class {
   /** 呼び出して、成功（2xx）の本文を返す。失敗は、日本語の失敗にする */
   async #send(req) {
     const query = req.query ? `?${new URLSearchParams(req.query).toString()}` : "";
-    const headers = {
-      authorization: this.#authorization,
-      "x-requested-with": "oshiete"
-    };
+    const headers = { ...this.#auth, "x-requested-with": "oshiete" };
     if (req.body !== void 0) headers["content-type"] = "application/json";
     let res;
     try {
@@ -30555,7 +31100,7 @@ var HttpHostClient = class {
       return fail(`\u30DB\u30B9\u30C8\u306B\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\uFF08${this.#base}\uFF09: ${e instanceof Error ? e.message : String(e)}`);
     }
     const text = await res.text();
-    return res.status >= 200 && res.status < 300 ? ok(text) : fail(describeStatus(res.status, text, req));
+    return res.status >= 200 && res.status < 300 ? ok(text) : fail(describeStatus(res.status, text, req, this.#mode));
   }
   async #json(req, schema) {
     const sent = await this.#send(req);
@@ -30668,22 +31213,9 @@ var HttpHostClient = class {
 
 // src/cli/commands/host/connect.ts
 var PASSWORD_ENV = "OSHIETE_HOST_PASSWORD";
-function connect(args, ctx) {
-  const root = projectRoot(args.flags, ctx.cwd);
-  const config2 = readHostConfig(root);
-  if (!config2.ok) return config2;
+function basicCredentials(ctx, user) {
   const errors = [];
-  const rawUrl = args.flags.url ?? config2.value.url;
-  const user = args.flags.user ?? config2.value.user;
   const password2 = ctx.host.env(PASSWORD_ENV);
-  let baseUrl = "";
-  if (!rawUrl)
-    errors.push("\u30DB\u30B9\u30C8\u306E URL \u304C\u3042\u308A\u307E\u305B\u3093\u3002--url <URL> \u3092\u4ED8\u3051\u308B\u304B\u3001oshiete host deploy \u3067\u3001\u30C7\u30D7\u30ED\u30A4\u3057\u3066\u304F\u3060\u3055\u3044");
-  else {
-    const url2 = normalizeBaseUrl(rawUrl);
-    if (url2.ok) baseUrl = url2.value;
-    else errors.push(...url2.errors);
-  }
   if (!user)
     errors.push(
       "\u7BA1\u7406\u8005\u306E\u30E6\u30FC\u30B6\u30FC\u540D\u304C\u3042\u308A\u307E\u305B\u3093\u3002--user <\u540D\u524D> \u3092\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044\uFF08.oshiete/host.json \u306E user \u306B\u3082\u66F8\u3051\u307E\u3059\uFF09"
@@ -30694,7 +31226,42 @@ function connect(args, ctx) {
       `\u7BA1\u7406\u8005\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u3092\u3001\u74B0\u5883\u5909\u6570 ${PASSWORD_ENV} \u306B\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF08\u4FDD\u5B58\u3057\u307E\u305B\u3093\uFF09\u3002\u4F8B: ${PASSWORD_ENV}=\u2026 oshiete host status`
     );
   if (errors.length > 0 || !user || !password2) return fail(...errors);
-  return ok({ root, client: new HttpHostClient({ baseUrl, user, password: password2, fetch: ctx.host.fetch }) });
+  return ok({ kind: "basic", user, password: password2 });
+}
+function accessCredentials(ctx) {
+  const clientId = ctx.host.env(ACCESS_CLIENT_ID_ENV)?.trim();
+  const clientSecret = ctx.host.env(ACCESS_CLIENT_SECRET_ENV)?.trim();
+  const missing = [...clientId ? [] : [ACCESS_CLIENT_ID_ENV], ...clientSecret ? [] : [ACCESS_CLIENT_SECRET_ENV]];
+  if (!clientId || !clientSecret)
+    return fail(
+      `Cloudflare Access \u306E\u30B5\u30FC\u30D3\u30B9\u30C8\u30FC\u30AF\u30F3\u3092\u3001\u74B0\u5883\u5909\u6570 ${missing.join("\u30FB")} \u306B\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF08\u4FDD\u5B58\u3057\u307E\u305B\u3093\uFF09\u3002Zero Trust \u306E Service Tokens \u3067\u4F5C\u3063\u305F Client ID \u3068 Client Secret \u3067\u3059\u3002\u4F8B: ${ACCESS_CLIENT_ID_ENV}=\u2026 ${ACCESS_CLIENT_SECRET_ENV}=\u2026 oshiete host status`
+    );
+  return ok({ kind: "access", clientId, clientSecret });
+}
+function connect(args, ctx) {
+  const root = projectRoot(args.flags, ctx.cwd);
+  const config2 = readHostConfig(root);
+  if (!config2.ok) return config2;
+  const errors = [];
+  let auth = config2.value.auth ?? "basic";
+  if (args.flags.auth !== void 0) {
+    const given = parseAuthMode(args.flags.auth);
+    if (given.ok) auth = given.value;
+    else errors.push(...given.errors);
+  }
+  const rawUrl = args.flags.url ?? config2.value.url;
+  let baseUrl = "";
+  if (!rawUrl)
+    errors.push("\u30DB\u30B9\u30C8\u306E URL \u304C\u3042\u308A\u307E\u305B\u3093\u3002--url <URL> \u3092\u4ED8\u3051\u308B\u304B\u3001oshiete host deploy \u3067\u3001\u30C7\u30D7\u30ED\u30A4\u3057\u3066\u304F\u3060\u3055\u3044");
+  else {
+    const url2 = normalizeBaseUrl(rawUrl);
+    if (url2.ok) baseUrl = url2.value;
+    else errors.push(...url2.errors);
+  }
+  const credentials = auth === "access" ? accessCredentials(ctx) : basicCredentials(ctx, args.flags.user ?? config2.value.user);
+  if (!credentials.ok) errors.push(...credentials.errors);
+  if (errors.length > 0 || !credentials.ok) return fail(...errors);
+  return ok({ root, client: new HttpHostClient({ baseUrl, credentials: credentials.value, fetch: ctx.host.fetch }) });
 }
 
 // src/cli/commands/host/export.ts
@@ -31258,7 +31825,7 @@ async function watch(args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.3.1" : "0.0.0-dev";
+var VERSION = true ? "0.4.0" : "0.0.0-dev";
 
 // src/cli/help.ts
 var ROOT_OPT = {
@@ -31299,7 +31866,23 @@ var INIT_FORCE_OPT = {
 };
 var ADMINS_FILE_OPT = {
   flag: "--admins-file <path>",
-  text: "\u7BA1\u7406\u8005\u306E\u4E00\u89A7\uFF081 \u884C\u306B 1 \u4EBA\uFF1A\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\u3001\u307E\u305F\u306F \u30E6\u30FC\u30B6\u30FC\u540D:sha256=<16 \u9032>\uFF09\u3002\u7701\u304F\u3068\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS"
+  text: "\u7BA1\u7406\u8005\u306E\u4E00\u89A7\u3002basic\uFF1A1 \u884C\u306B 1 \u4EBA\uFF08\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\u3001\u307E\u305F\u306F \u30E6\u30FC\u30B6\u30FC\u540D:sha256=<16 \u9032>\uFF09\u3002access\uFF1A1 \u884C\u306B 1 \u3064\uFF08\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u3001\u307E\u305F\u306F token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID>\uFF09\u3002\u7701\u304F\u3068\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS"
+};
+var DEPLOY_AUTH_OPT = {
+  flag: "--auth <basic|access>",
+  text: "\u7BA1\u7406\u8005\u306E\u8A8D\u8A3C\u306E\u65B9\u5F0F\uFF08\u65E2\u5B9A: basic\u3002.oshiete/host.json \u306E auth \u304C\u3042\u308C\u3070\u3001\u305D\u308C\uFF09\u3002access\uFF1DCloudflare Access\uFF08\u7BA1\u7406\u8005\u3060\u3051\u3002\u56DE\u7B54\u8005\u306F\u3001\u30D1\u30B9\u30EF\u30FC\u30C9\u306E\u307E\u307E\uFF09\u3002\u65B9\u5F0F\u3092\u5207\u308A\u66FF\u3048\u308B\u3068\u304D\u306F\u3001\u7BA1\u7406\u8005\u306E\u4E00\u89A7\u3082\u6E21\u3057\u76F4\u3059"
+};
+var ACCESS_TEAM_OPT = {
+  flag: "--access-team <\u540D\u524D>",
+  text: "access \u306E\u3068\u304D\uFF1AZero Trust \u306E\u30C1\u30FC\u30E0\u540D\uFF08\u4F8B: myteam\u3002myteam.cloudflareaccess.com \u306E\u3001\u30C9\u30E1\u30A4\u30F3\u3067\u306F\u306A\u3044\uFF09\u3002wrangler.jsonc \u306E vars \u306B\u3001\u3059\u3067\u306B\u3042\u308C\u3070\u7701\u3051\u308B"
+};
+var ACCESS_AUD_OPT = {
+  flag: "--access-aud <\u5024>",
+  text: "access \u306E\u3068\u304D\uFF1AAccess \u306E\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u306E AUD \u30BF\u30B0\uFF0816 \u9032\u306E 32\u301C64 \u6587\u5B57\uFF09\u3002\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u3092\u4F5C\u3063\u305F\u3042\u3068\u306B\u3001\u308F\u304B\u308B\u3002\u7701\u304F\u3068\u3001\u7BA1\u7406\u8005\u306E\u7D4C\u8DEF\u306F\u3001AUD \u3092\u6E21\u3059\u307E\u3067 503"
+};
+var CONN_AUTH_OPT = {
+  flag: "--auth <basic|access>",
+  text: "\u7BA1\u7406\u8005\u306E\u8A8D\u8A3C\u306E\u65B9\u5F0F\uFF08\u65E2\u5B9A: .oshiete/host.json \u306E auth\u3001\u306A\u3051\u308C\u3070 basic\uFF09\u3002access \u306E\u3068\u304D\u306F\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_ACCESS_CLIENT_ID\u30FBOSHIETE_HOST_ACCESS_CLIENT_SECRET\uFF08Access \u306E\u30B5\u30FC\u30D3\u30B9\u30C8\u30FC\u30AF\u30F3\u3002\u4FDD\u5B58\u3057\u306A\u3044\uFF09"
 };
 var DRY_RUN_OPT = { flag: "--dry-run", text: "\u5B9F\u884C\u3059\u308B\u30B3\u30DE\u30F3\u30C9\u3060\u3051\u3092\u51FA\u3059\uFF08\u79D8\u5BC6\u306F\u3001\u4F0F\u305B\u308B\u3002\u4F55\u3082\u5B9F\u884C\u3057\u306A\u3044\uFF09" };
 var PORT_OPT = { flag: "--port <N>", text: "\u5F85\u3061\u53D7\u3051\u308B\u30DD\u30FC\u30C8\uFF08\u65E2\u5B9A: 8787\uFF09" };
@@ -31309,7 +31892,7 @@ var URL_OPT = {
 };
 var USER_OPT = {
   flag: "--user <\u540D\u524D>",
-  text: "\u7BA1\u7406\u8005\u306E\u30E6\u30FC\u30B6\u30FC\u540D\uFF08\u65E2\u5B9A: .oshiete/host.json \u306E user\uFF09\u3002\u30D1\u30B9\u30EF\u30FC\u30C9\u306F\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_PASSWORD\uFF08\u4FDD\u5B58\u3057\u306A\u3044\uFF09"
+  text: "basic \u306E\u3068\u304D\u306E\u3001\u7BA1\u7406\u8005\u306E\u30E6\u30FC\u30B6\u30FC\u540D\uFF08\u65E2\u5B9A: .oshiete/host.json \u306E user\uFF09\u3002\u30D1\u30B9\u30EF\u30FC\u30C9\u306F\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_PASSWORD\uFF08\u4FDD\u5B58\u3057\u306A\u3044\uFF09\u3002access \u3067\u306F\u3001\u4F7F\u308F\u306A\u3044"
 };
 var SHARE_OPT = {
   flag: "--share <distribute|collaborate>",
@@ -31390,21 +31973,30 @@ var HOST_DOCS = {
   deploy: {
     synopsis: "host deploy",
     summary: "wrangler \u3067\u3001D1 \u306E\u4F5C\u6210 \u2192 \u30B9\u30AD\u30FC\u30DE \u2192 \u30B7\u30FC\u30AF\u30EC\u30C3\u30C8 \u2192 \u30C7\u30D7\u30ED\u30A4",
-    usage: "host deploy [--dir oshiete-host] [--admins-file <path>] [--dry-run]",
+    usage: "host deploy [--dir oshiete-host] [--auth basic|access] [--access-team <\u540D\u524D>] [--access-aud <\u5024>] [--admins-file <path>] [--dry-run]",
     detail: [
       "\u9806\u306B\u5B9F\u884C\u3059\u308B\uFF08npx --yes wrangler\u3002Cloudflare \u306B\u3001\u30ED\u30B0\u30A4\u30F3\u6E08\u307F\u3067\u3042\u308B\u3053\u3068\uFF1Anpx wrangler login\u3001\u307E\u305F\u306F CLOUDFLARE_API_TOKEN\uFF09: d1 create\uFF08database_id \u3092 wrangler.jsonc \u306B\u66F8\u304F\u3002\u6E08\u307F\u306A\u3089\u7701\u304F\uFF09\u2192 d1 execute --remote\uFF08schema.sql\uFF09\u2192 secret put OSHIETE_ADMINS \u2192 secret put OSHIETE_SESSION_SECRET\uFF08\u521D\u56DE\u3060\u3051\u3002\u30E9\u30F3\u30C0\u30E0\u306B\u4F5C\u308B\uFF09\u2192 deploy\u3002",
       "\u30B7\u30FC\u30AF\u30EC\u30C3\u30C8\u306E\u5024\u306F\u3001\u6A19\u6E96\u5165\u529B\u3067\u6E21\u3059\uFF08\u5F15\u6570\u30FB\u51FA\u529B\u306B\u51FA\u3055\u306A\u3044\uFF09\u3002\u7BA1\u7406\u8005\u306E\u4E00\u89A7\u306F\u3001--admins-file \u304B\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS\u3002\u8A2D\u5B9A\u6E08\u307F\u306A\u3089\u3001\u518D\u30C7\u30D7\u30ED\u30A4\u3067\u306F\u3001\u7701\u3051\u308B\u3002",
-      "\u30C7\u30D7\u30ED\u30A4\u3057\u305F URL \u306F\u3001.oshiete/host.json \u306B\u4FDD\u5B58\u3059\u308B\u3002--dry-run \u306F\u3001\u5B9F\u884C\u3059\u308B\u30B3\u30DE\u30F3\u30C9\u3060\u3051\u3092\u51FA\u3059\u3002"
+      "\u30C7\u30D7\u30ED\u30A4\u3057\u305F URL\u30FB\u8A8D\u8A3C\u306E\u65B9\u5F0F\uFF08auth\uFF09\u306F\u3001.oshiete/host.json \u306B\u4FDD\u5B58\u3059\u308B\u3002--dry-run \u306F\u3001\u5B9F\u884C\u3059\u308B\u30B3\u30DE\u30F3\u30C9\u3068\u3001wrangler.jsonc \u306B\u66F8\u304F\u4E88\u5B9A\u306E\u5909\u6570\u3060\u3051\u3092\u51FA\u3059\uFF08\u4F55\u3082\u3001\u66F8\u304B\u306A\u3044\u30FB\u5B9F\u884C\u3057\u306A\u3044\uFF09\u3002",
+      "--auth access\uFF1A\u7BA1\u7406\u8005\u3092\u3001Cloudflare Access \u3067\u5B88\u308B\uFF08\u56DE\u7B54\u8005\u306F\u3001\u30A2\u30F3\u30B1\u30FC\u30C8\u3054\u3068\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u306E\u307E\u307E\uFF09\u3002wrangler.jsonc \u306E vars \u306B\u3001OSHIETE_AUTH\u30FBOSHIETE_ACCESS_TEAM\u30FBOSHIETE_ACCESS_AUD \u3092\u66F8\u304F\uFF08\u79D8\u5BC6\u3067\u306F\u306A\u3044\u3002\u30B3\u30E1\u30F3\u30C8\u30FB\u307B\u304B\u306E\u5909\u6570\u306F\u3001\u305D\u306E\u307E\u307E\uFF09\u3002\u30B7\u30FC\u30AF\u30EC\u30C3\u30C8 OSHIETE_ADMINS \u306F\u3001\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u3068 token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID> \u306E\u884C\u3002OSHIETE_HOST_PASSWORD \u306F\u3001\u3044\u3089\u306A\u3044\u3002\u51FA\u529B\u306E next \u306B\u3001Access \u306E\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\uFF08/admin* \u3068 /api/admin/* \u3060\u3051\uFF09\u306E\u4F5C\u308A\u65B9\u3092\u51FA\u3059\uFF08\u30C0\u30C3\u30B7\u30E5\u30DC\u30FC\u30C9\u306E\u8868\u8A18\u306F\u3001\u5909\u308F\u308B\u3053\u3068\u304C\u3042\u308B\uFF09\u3002",
+      "--auth basic\uFF08\u65E2\u5B9A\uFF09\uFF1ABasic \u8A8D\u8A3C\u3002access \u304B\u3089\u623B\u3059\u3068\u304D\u306F\u3001--auth basic \u3068\u3001\u7BA1\u7406\u8005\u306E\u4E00\u89A7\uFF08\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3092\u6E21\u3059\u3002"
     ],
-    options: [DIR_OPT, ADMINS_FILE_OPT, DRY_RUN_OPT, ROOT_OPT],
+    options: [DIR_OPT, DEPLOY_AUTH_OPT, ACCESS_TEAM_OPT, ACCESS_AUD_OPT, ADMINS_FILE_OPT, DRY_RUN_OPT, ROOT_OPT],
     output: [
-      '{"ok", "dir", "url", "databaseId", "done": [\u6E08\u3093\u3060\u624B\u9806], "warnings": []}   --dry-run \u306F {"ok", "dryRun": true, "commands": []}',
+      '{"ok", "dir", "url", "auth", "databaseId", "done": [\u6E08\u3093\u3060\u624B\u9806], "notes": [], "warnings": [], "next"?: [access \u306E\u8A2D\u5B9A\u306E\u624B\u9806]}   --dry-run \u306F {"ok", "dryRun": true, "auth", "commands": [], "notes": []}',
       FAIL
     ],
     examples: [
       {
         note: "\u78BA\u304B\u3081\u3066\u304B\u3089\u3001\u30C7\u30D7\u30ED\u30A4",
         cmd: ["oshiete host deploy --admins-file admins.txt --dry-run", "oshiete host deploy --admins-file admins.txt"]
+      },
+      {
+        note: "\u7BA1\u7406\u8005\u3092 Cloudflare Access \u3067\u5B88\u308B",
+        cmd: [
+          "oshiete host deploy --auth access --access-team myteam --admins-file admins.txt",
+          "oshiete host deploy --auth access --access-team myteam --access-aud <AUD \u30BF\u30B0> --admins-file admins.txt"
+        ]
       }
     ],
     see: "host init"
@@ -31415,11 +32007,12 @@ var HOST_DOCS = {
     usage: "host dev [--port N]",
     detail: [
       "127.0.0.1 \u3067\u3001\u30DB\u30B9\u30C8\u578B\u306E\u30A2\u30D7\u30EA\u3092\u52D5\u304B\u3059\uFF08\u4FDD\u5B58\u306F\u3001.oshiete/host-dev/ \u306E\u30D5\u30A1\u30A4\u30EB\uFF09\u3002Cloudflare \u306F\u3001\u4F7F\u308F\u306A\u3044\u3002Ctrl-C \u3067\u3001\u6B62\u307E\u308B\u3002",
-      "\u7BA1\u7406\u8005\u306F\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS\uFF081 \u884C\u306B 1 \u4EBA\uFF1A\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3002\u516C\u958B\u306F\u3001--url <\u51FA\u305F URL> \u3092\u4ED8\u3051\u305F host publish \u3067\u3001\u8A66\u305B\u308B\u3002"
+      "\u7BA1\u7406\u8005\u306F\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS\uFF081 \u884C\u306B 1 \u4EBA\uFF1A\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3002\u516C\u958B\u306F\u3001--url <\u51FA\u305F URL> \u3092\u4ED8\u3051\u305F host publish \u3067\u3001\u8A66\u305B\u308B\u3002",
+      "Cloudflare Access \u306E\u52D5\u304D\u3092\u8A66\u3059\u3068\u304D\uFF1A\u74B0\u5883\u5909\u6570 OSHIETE_AUTH=access\u30FBOSHIETE_ACCESS_TEAM\u30FBOSHIETE_ACCESS_AUD\u30FBOSHIETE_ACCESS_JWKS_FILE\uFF08\u624B\u5143\u3067\u4F5C\u3063\u305F\u516C\u958B\u9375\u306E JWKS \u306E\u30D5\u30A1\u30A4\u30EB\u3002\u30CD\u30C3\u30C8\u30EF\u30FC\u30AF\u306E\u4EE3\u308F\u308A\uFF09\u3092\u3001\u305D\u306E\u307E\u307E\u6E21\u3059\u3002OSHIETE_ADMINS \u306F\u3001\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u30FBtoken:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID>\u3002JWT \u306F\u3001\u30D8\u30C3\u30C0\u30FC Cf-Access-Jwt-Assertion \u304B Cookie CF_Authorization \u3067\u9001\u308B\u3002"
     ],
     options: [PORT_OPT, ROOT_OPT],
     output: [
-      '\u8D77\u52D5\u3057\u305F\u3089\u30011 \u884C\u306E JSON\uFF1A{"ok", "url", "adminUrl", "user", "note", "next"}\u3002\u6B62\u307E\u308B\u307E\u3067\u3001\u52D5\u304D\u7D9A\u3051\u308B',
+      '\u8D77\u52D5\u3057\u305F\u3089\u30011 \u884C\u306E JSON\uFF1A{"ok", "url", "adminUrl", "auth", "user"?, "note", "next"?}\uFF08user\u30FBnext \u306F basic \u306E\u3068\u304D\uFF09\u3002\u6B62\u307E\u308B\u307E\u3067\u3001\u52D5\u304D\u7D9A\u3051\u308B',
       FAIL
     ],
     examples: [{ note: "\u624B\u5143\u3067\u8A66\u3059", cmd: ["OSHIETE_ADMINS=admin:secret oshiete host dev --port 8787"] }],
@@ -31434,7 +32027,17 @@ var HOST_DOCS = {
       "\u30D1\u30B9\u30EF\u30FC\u30C9\u3092\u7701\u304F\u3068\u3001\u30E9\u30F3\u30C0\u30E0\u306B\u4F5C\u308A\u3001\u3053\u306E\u51FA\u529B\u306B 1 \u56DE\u3060\u3051\u51FA\u3059\uFF08--no-password \u3067\u3001\u30D1\u30B9\u30EF\u30FC\u30C9\u306A\u3057\uFF09\u3002\u56DE\u7B54\u8005\u306B\u3001URL \u3068\u30D1\u30B9\u30EF\u30FC\u30C9\u3092\u4F1D\u3048\u308B\u3002",
       "\u56DE\u7B54\u306E\u3042\u308B\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u5B9A\u7FA9\u304C\u5909\u308F\u308B\u3068\u3001409 \u3067\u65AD\u308B\uFF08--force \u3067\u4E0A\u66F8\u304D\uFF09\u3002share \u306F\u3001\u4F5C\u3063\u305F\u3042\u3068\u5909\u3048\u3089\u308C\u306A\u3044\u3002"
     ],
-    options: [SHARE_OPT, PASSWORD_OPT, NO_PASSWORD_OPT, DEADLINE_OPT, PUBLISH_FORCE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [
+      SHARE_OPT,
+      PASSWORD_OPT,
+      NO_PASSWORD_OPT,
+      DEADLINE_OPT,
+      PUBLISH_FORCE_OPT,
+      URL_OPT,
+      USER_OPT,
+      CONN_AUTH_OPT,
+      ROOT_OPT
+    ],
     output: [
       '{"ok", "id", "share", "created", "url", "hash", "password"?, "questions", "images", "warnings": []}',
       FAIL
@@ -31450,11 +32053,11 @@ var HOST_DOCS = {
   status: {
     synopsis: "host status [<id>]",
     summary: "\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u4E00\u89A7\uFF08\u72B6\u614B\u30FB\u56DE\u7B54\u306E\u4EBA\u6570\uFF09",
-    usage: "host status [<id>] [--url <URL>] [--user <\u540D\u524D>]",
+    usage: "host status [<id>] [--url <URL>] [--user <\u540D\u524D>] [--auth basic|access]",
     detail: [
       "\u72B6\u614B\uFF1A\u516C\u958B\u4E2D\u30FB\u53C2\u7167\u306E\u307F\u30FB\u671F\u9650\u5207\u308C\u30FB\u95B2\u89A7\u7981\u6B62\uFF08state\uFF09\u3002effectiveStatus \u306F\u3001\u671F\u9650\u3092\u542B\u3081\u305F\u3001\u56DE\u7B54\u8005\u304B\u3089\u898B\u305F\u72B6\u614B\u3002respondents \u306F\u3001\u4EBA\u6570\uFF08\u63D0\u51FA\u6E08\u307F\u30FB\u9014\u4E2D\uFF09\u3002"
     ],
-    options: [URL_OPT, USER_OPT, ROOT_OPT],
+    options: [URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: [
       '{"ok", "surveys": [{id, title, share, status, effectiveStatus, state, expired, deadline, hasPassword, respondents, url, \u2026}]}',
       FAIL
@@ -31472,7 +32075,7 @@ var HOST_DOCS = {
       "\u56DE\u7B54\u8005\u3054\u3068\u306B\u3001<out>/<rid>.md\uFF08\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\uFF09\u3092\u66F8\u304F\u3002\u305D\u306E\u307E\u307E oshiete collect <out> \u306B\u6E21\u305B\u308B\u3002--csv \u3067\u3001\u5168\u54E1\u5206\u306E\u8868\uFF081 \u884C\u304C 1 \u4EBA\uFF09\u3082\u66F8\u304F\u3002",
       "\u4EE5\u524D\u306B\u66F8\u3044\u305F\u30D5\u30A1\u30A4\u30EB\u306F\u3001\u6D88\u3055\u306A\u3044\uFF08\u56DE\u7B54\u304C\u524A\u9664\u3055\u308C\u305F\u3068\u304D\u306F\u3001\u624B\u3067\u6D88\u3059\uFF09\u3002"
     ],
-    options: [PULL_OUT_OPT, PULL_CSV_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [PULL_OUT_OPT, PULL_CSV_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "out", "count", "submitted", "partial", "files": [], "csv"?}', FAIL],
     examples: [
       {
@@ -31494,7 +32097,7 @@ var HOST_DOCS = {
       "--html \u306F\u3001\u5358\u4F53 HTML\uFF08oshiete build \u3068\u540C\u3058\u3002\u9867\u5BA2\u306B\u3001\u305D\u306E\u307E\u307E\u6E21\u305B\u308B\u3002intent \u306A\u3069\u306F\u3001\u5165\u3063\u3066\u3044\u306A\u3044\u3002mermaid \u306F\u3001\u4F7F\u3046\u5B9A\u7FA9\u3060\u3051\uFF09\u3002",
       "\u95B2\u89A7\u7981\u6B62\uFF08hidden\uFF09\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u3082\u3001\u7BA1\u7406\u8005\u306B\u306F\u66F8\u304D\u51FA\u305B\u308B\u3002\u51FA\u529B\u5148\u306E\u30D5\u30A1\u30A4\u30EB\u304C\u3001\u65E2\u306B\u3042\u308B\u3068\u304D\u306F\u3001--force \u304C\u306A\u3051\u308C\u3070\u3001\u4E0A\u66F8\u304D\u3057\u306A\u3044\u3002"
     ],
-    options: [HTML_OPT, EXPORT_OUT_OPT, EXPORT_FORCE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [HTML_OPT, EXPORT_OUT_OPT, EXPORT_FORCE_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "out", "kind": "definition"|"html", "includesIntent", "questions", "bytes"}', FAIL],
     examples: [
       { note: "\u5B9A\u7FA9\uFF08intent \u3064\u304D\uFF09\u3092\u3001\u624B\u5143\u3078", cmd: ["oshiete host export hearing -o hearing.survey.json"] },
@@ -31509,7 +32112,7 @@ var HOST_DOCS = {
     detail: [
       "\u56DE\u7B54\u8005\u306F\u3001\u30D1\u30B9\u30EF\u30FC\u30C9\u3067\u5165\u308A\u3001\u30A2\u30F3\u30B1\u30FC\u30C8\u3068\u81EA\u5206\u306E\u56DE\u7B54\u3092\u3001\u8AAD\u307F\u53D6\u308A\u5C02\u7528\u3067\u898B\u3089\u308C\u308B\uFF08\u66F8\u304D\u51FA\u3057\u3082\u53EF\uFF09\u3002\u56DE\u7B54\u30FB\u63D0\u51FA\u306F\u3001\u3067\u304D\u306A\u304F\u306A\u308B\u3002\u56DE\u7B54\u306F\u6B8B\u308B\u3002"
     ],
-    options: [MESSAGE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [MESSAGE_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "status", "effectiveStatus", "state", "deadline"}', FAIL],
     examples: [{ note: "\u7DE0\u3081\u5207\u308B", cmd: ['oshiete host close hearing --message "\u3054\u5354\u529B\u3001\u3042\u308A\u304C\u3068\u3046\u3054\u3056\u3044\u307E\u3057\u305F"'] }],
     see: "host open\u30FBhost hide"
@@ -31521,7 +32124,7 @@ var HOST_DOCS = {
     detail: [
       "\u56DE\u7B54\u8005\u304B\u3089\u306F\u3001\u5B58\u5728\u3057\u306A\u3044\u30A2\u30F3\u30B1\u30FC\u30C8\u3068\u540C\u3058\uFF08404\u3002\u30D1\u30B9\u30EF\u30FC\u30C9\u306E\u753B\u9762\u3082\u51FA\u306A\u3044\uFF09\u3002\u7BA1\u7406\u8005\u306F\u3001\u96C6\u8A08\u30FB\u56DE\u7B54\u30FBCSV \u3092\u3001\u3053\u308C\u307E\u3067\u3069\u304A\u308A\u898B\u3089\u308C\u308B\u3002"
     ],
-    options: [URL_OPT, USER_OPT, ROOT_OPT],
+    options: [URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "status", "effectiveStatus", "state", "deadline"}', FAIL],
     examples: [{ note: "\u96A0\u3059", cmd: ["oshiete host hide hearing"] }],
     see: "host open"
@@ -31533,7 +32136,7 @@ var HOST_DOCS = {
     detail: [
       "\u53C2\u7167\u306E\u307F\u30FB\u95B2\u89A7\u7981\u6B62\u304B\u3089\u3001\u516C\u958B\u4E2D\u306B\u623B\u3059\u3002--deadline \u3067\u3001\u7DE0\u3081\u5207\u308A\u3092\u5909\u3048\u308B\uFF08none \u3067\u3001\u671F\u9650\u306A\u3057\u3002\u7701\u304F\u3068\u3001\u5909\u3048\u306A\u3044\uFF09\u3002\u671F\u9650\u304C\u904E\u304E\u305F\u307E\u307E\u3060\u3068\u3001\u53C2\u7167\u306E\u307F\u306E\u307E\u307E\u3002"
     ],
-    options: [OPEN_DEADLINE_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [OPEN_DEADLINE_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "status", "effectiveStatus", "state", "deadline"}', FAIL],
     examples: [{ note: "\u518D\u958B\u3057\u3066\u3001\u671F\u9650\u3092\u306A\u304F\u3059", cmd: ["oshiete host open hearing --deadline none"] }]
   },
@@ -31544,7 +32147,7 @@ var HOST_DOCS = {
     detail: [
       "\u30D1\u30B9\u30EF\u30FC\u30C9\u3092\u5909\u3048\u308B\u3068\u3001\u4EE5\u524D\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u3067\u5165\u3063\u305F\u56DE\u7B54\u8005\u306F\u3001\u5165\u308A\u76F4\u3057\u306B\u306A\u308B\u3002\u3069\u3061\u3089\u3082\u7701\u304F\u3068\u3001\u30E9\u30F3\u30C0\u30E0\u306B\u4F5C\u3063\u3066\u3001\u3053\u306E\u51FA\u529B\u306B 1 \u56DE\u3060\u3051\u51FA\u3059\u3002"
     ],
-    options: [PASSWORD_OPT, NO_PASSWORD_OPT, URL_OPT, USER_OPT, ROOT_OPT],
+    options: [PASSWORD_OPT, NO_PASSWORD_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "noPassword", "password"?, "note"}', FAIL],
     examples: [{ note: "\u4F5C\u308A\u76F4\u3059", cmd: ["oshiete host password hearing"] }]
   }
@@ -31842,14 +32445,14 @@ var DOCS = {
     summary: "\u30DB\u30B9\u30C8\u578B\uFF1ACloudflare \u306B 1 \u56DE\u30C7\u30D7\u30ED\u30A4\u3057\u3066\u3001\u5927\u52E2\u304C\u3001\u30AA\u30F3\u30E9\u30A4\u30F3\u3067\u7B54\u3048\u308B",
     usage: `host <${HOST_SUBS.join("|")}> \u2026`,
     detail: [
-      "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u3054\u3068\u306B\u3001Cloudflare Workers\uFF08D1 \u306B\u4FDD\u5B58\uFF09\u3092 1 \u56DE\u30C7\u30D7\u30ED\u30A4\u3057\u3001\u30A2\u30F3\u30B1\u30FC\u30C8\u3092\u8DB3\u3057\u3066\u3044\u304F\u3002\u56DE\u7B54\u8005\u306F\u3001\u30A2\u30F3\u30B1\u30FC\u30C8\u3054\u3068\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u3067\u5165\u308A\u3001\u533F\u540D\u3067\u7B54\u3048\u308B\u3002\u7BA1\u7406\u8005\u306F\u3001/admin\uFF08Basic \u8A8D\u8A3C\uFF09\u3067\u3001\u96C6\u8A08\u30FB\u56DE\u7B54\u30FB\u72B6\u614B\u3092\u898B\u308B\u3002",
+      "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8\u3054\u3068\u306B\u3001Cloudflare Workers\uFF08D1 \u306B\u4FDD\u5B58\uFF09\u3092 1 \u56DE\u30C7\u30D7\u30ED\u30A4\u3057\u3001\u30A2\u30F3\u30B1\u30FC\u30C8\u3092\u8DB3\u3057\u3066\u3044\u304F\u3002\u56DE\u7B54\u8005\u306F\u3001\u30A2\u30F3\u30B1\u30FC\u30C8\u3054\u3068\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u3067\u5165\u308A\u3001\u533F\u540D\u3067\u7B54\u3048\u308B\u3002\u7BA1\u7406\u8005\u306F\u3001/admin\uFF08Basic \u8A8D\u8A3C\u3001\u307E\u305F\u306F Cloudflare Access\uFF09\u3067\u3001\u96C6\u8A08\u30FB\u56DE\u7B54\u30FB\u72B6\u614B\u3092\u898B\u308B\u3002",
       "\u81EA\u5206\u306E Cloudflare \u30A2\u30AB\u30A6\u30F3\u30C8\u306B\u3001\u30C7\u30D7\u30ED\u30A4\u3057\u305F\u3068\u304D\u3060\u3051\u3001\u56DE\u7B54\u304C\u3001\u305D\u306E Worker \u306B\u9001\u3089\u308C\u308B\uFF08\u7B2C\u4E09\u8005\u306B\u306F\u3001\u9001\u3089\u306A\u3044\uFF09\u3002wrangler \u306F\u3001\u540C\u68B1\u3057\u306A\u3044\uFF08npx --yes wrangler \u3067\u547C\u3076\uFF09\u3002",
-      "\u63A5\u7D9A\u5148\uFF1A.oshiete/host.json\uFF08{url, user}\u3002\u30B3\u30DF\u30C3\u30C8\u3055\u308C\u306A\u3044\uFF09\u3002\u7BA1\u7406\u8005\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u306F\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_PASSWORD\uFF08\u4FDD\u5B58\u3057\u306A\u3044\uFF09\u3002--url\u30FB--user \u3067\u4E0A\u66F8\u304D\u3067\u304D\u308B\u3002",
+      "\u63A5\u7D9A\u5148\uFF1A.oshiete/host.json\uFF08{url, user, auth}\u3002\u30B3\u30DF\u30C3\u30C8\u3055\u308C\u306A\u3044\uFF09\u3002basic\uFF1A\u7BA1\u7406\u8005\u306E\u30D1\u30B9\u30EF\u30FC\u30C9\u306F\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_PASSWORD\uFF08\u4FDD\u5B58\u3057\u306A\u3044\uFF09\u3002access\uFF08Cloudflare Access\uFF09\uFF1AAccess \u306E\u30B5\u30FC\u30D3\u30B9\u30C8\u30FC\u30AF\u30F3\u3092\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_ACCESS_CLIENT_ID\u30FBOSHIETE_HOST_ACCESS_CLIENT_SECRET \u306B\u5165\u308C\u308B\uFF08\u4FDD\u5B58\u3057\u306A\u3044\u3002user \u306F\u3001\u3044\u3089\u306A\u3044\uFF09\u3002--url\u30FB--user\u30FB--auth \u3067\u4E0A\u66F8\u304D\u3067\u304D\u308B\u3002",
       "",
       "\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9\uFF08\u8A73\u3057\u304F\u306F oshiete host <\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9> --help\uFF09:",
       ...HOST_SUBS.map((n) => `  ${HOST_DOCS[n].usage}  \u2014 ${HOST_DOCS[n].summary}`)
     ],
-    options: [URL_OPT, USER_OPT, ROOT_OPT],
+    options: [URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ["\u30B5\u30D6\u30B3\u30DE\u30F3\u30C9\u3054\u3068\u306E JSON 1 \u3064\u3002", FAIL],
     examples: [
       {

@@ -10,12 +10,13 @@ import { failurePanel, firstFailure } from '../parts/failure-banner';
 import { skeleton } from '../parts/loading';
 import { passwordPanel } from '../parts/password-panel';
 import { copyRow, renderSecretNotice } from '../parts/secret-notice';
+import { settingCard } from '../parts/setting-card';
 import { statusPanel } from '../parts/status-panel';
 import { surveyHeader } from '../parts/survey-header';
 import { hrefOf } from '../route';
 
 const section = (title: string, lead: string, ...children: readonly Node[]): HTMLElement =>
-  el('section', { class: 'card settings-card' }, el('h3', {}, title), el('p', { class: 'muted' }, lead), ...children);
+  settingCard({ title, lead }, ...children);
 
 function deleteSection(survey: SurveySummary, ctx: AdminContext): HTMLElement {
   const host = el('div', {});
@@ -99,37 +100,41 @@ export async function mountSettings(host: HTMLElement, ctx: AdminContext, id: st
   host.replaceChildren(
     header,
     secretHost,
-    section(
-      '公開の状態',
-      `いまは「${label.text}」：${label.meaning}。`,
-      statusPanel(survey, ctx, (message) => ctx.navigate({ kind: 'settings', id }, message)),
+    el(
+      'div',
+      { class: 'stack' },
+      section(
+        '公開の状態',
+        `いまは「${label.text}」：${label.meaning}。`,
+        statusPanel(survey, ctx, (message) => ctx.navigate({ kind: 'settings', id }, message)),
+      ),
+      section(
+        'パスワード',
+        survey.hasPassword
+          ? 'いまは、パスワードがあります。'
+          : 'いまは、パスワードがありません（URL を知っていれば、誰でも入れます）。',
+        passwordPanel(survey, ctx, (password, noPassword) => {
+          secretHost.replaceChildren(
+            renderSecretNotice(
+              {
+                heading: `「${survey.title}」のパスワードを変えました`,
+                url: undefined,
+                password,
+                passwordNote: noPassword ? 'パスワードなしにしました（URL を知っていれば、入れます）。' : undefined,
+              },
+              ctx,
+            ),
+          );
+          secretHost.querySelector<HTMLElement>('input')?.focus();
+        }),
+      ),
+      section(
+        '回答用の URL',
+        'パスワードがあるときは、URL と別に伝えてください。',
+        copyRow('回答者の URL', ctx.respondentUrl(id), 'URL をコピー', ctx),
+      ),
+      exportSection(id, ctx),
+      deleteSection(survey, ctx),
     ),
-    section(
-      'パスワード',
-      survey.hasPassword
-        ? 'いまは、パスワードがあります。'
-        : 'いまは、パスワードがありません（URL を知っていれば、誰でも入れます）。',
-      passwordPanel(survey, ctx, (password, noPassword) => {
-        secretHost.replaceChildren(
-          renderSecretNotice(
-            {
-              heading: `「${survey.title}」のパスワードを変えました`,
-              url: undefined,
-              password,
-              passwordNote: noPassword ? 'パスワードなしにしました（URL を知っていれば、入れます）。' : undefined,
-            },
-            ctx,
-          ),
-        );
-        secretHost.querySelector<HTMLElement>('input')?.focus();
-      }),
-    ),
-    section(
-      '回答用の URL',
-      'パスワードがあるときは、URL と別に伝えてください。',
-      copyRow('回答者の URL', ctx.respondentUrl(id), 'URL をコピー', ctx),
-    ),
-    exportSection(id, ctx),
-    deleteSection(survey, ctx),
   );
 }

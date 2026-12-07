@@ -34,6 +34,12 @@ export interface DevOptions {
   readonly sessionSecret?: string;
   /** app.html・admin.html・admin.js・mermaid.min.js のあるディレクトリ */
   readonly publicDir: string;
+  /** 管理者の認証の方式（なければ basic）。access のときの設定は、環境変数の値を、そのまま渡す */
+  readonly auth?: 'basic' | 'access';
+  readonly accessTeam?: string;
+  readonly accessAud?: string;
+  /** 手元の試し用：Access の公開鍵（JWKS）の JSON ファイル。ネットワークの代わり */
+  readonly accessJwksFile?: string;
 }
 
 export interface DevServer {

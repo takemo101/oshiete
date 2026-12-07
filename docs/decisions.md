@@ -149,3 +149,4 @@ AI が `close` したあとは、サーバーは回答の保存・送信・`appl
 - **確かめ方**：実際の Cloudflare には、あなたのアカウントが要るため、自動の確認は、Node で動く同じアプリ（`oshiete host dev`）と、`wrangler dev --local`（ローカルの D1・Durable Objects）で行う。**実際のデプロイは、未確認**になる。
 - **段階**：フェーズ 1＝土台・配布・管理画面・集計・CLI。フェーズ 2＝共同回答。
 - **共同回答の作り**（2026-12-06）：1 アンケート 1 部屋。Durable Objects（SQLite）が状態を持ち、SSE で配る（WebSocket は使わない：Node・Workers で同じ契約にするため）。後勝ち＋「編集中」の表示。管理画面・`pull`・CSV は、回答を `pid:"room"` の 1 件に書き写して、そのまま使う。作らないもの：複数の部屋・文字単位の同時編集（CRDT）・ロック・巻き戻し。
+- **管理者の認証は、Basic か Cloudflare Access から選べる**（2026-12-07）：`OSHIETE_AUTH=basic|access`。Access は、**管理者だけ**（回答者は、パスワードのまま。回答者を Access にすると、匿名でなくなるため、今は使わない）。JWT は、Worker が、Cloudflare の公開鍵（JWKS）で必ず検証する（ヘッダーを信用しない：`workers.dev` の URL は、Access を通らずに開けるため）。CLI は、Access のサービストークンで入る。Access のアプリケーションの作成は、利用者が、ダッシュボードで行う。確かめ方：偽の署名鍵を使った自動テスト。**実際の Cloudflare Access（Zero Trust）は、未確認**。
