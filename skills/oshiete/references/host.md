@@ -178,10 +178,20 @@ oshiete host key delete "Claude Code"                                           
 
 - **`--out` が必須**。**秘密（`osk_…`）は、画面（標準出力・標準エラー・エラー文）に出さず、ファイル（権限 600。既存なら `--force` なしで失敗）にだけ書く**。出力：`{ok, id, name, prefix, scope, expiresAt | unlimited:true, out, note}`（秘密を含まない）。
 - 権限 `--scope full`（既定。全部）／`read`（読み取りだけ）。期限 `--days`（1〜3650）か `--expires <ISO>`。省くと無期限（`unlimited: true`）。読み取りだけでよいとき・期限を決められるときは、`read`・期限つきにするよう、ユーザーに提案する。
-- **あなたは、キーのファイルを開いて、中身を、チャットに貼らない・要約に書かない・コミットしない**（`key.txt` を、`.gitignore` に足す）。ユーザーに、「`key.txt` に書きました。MCP のクライアントに、`Authorization: Bearer <キー>` で渡してください」と、**ファイルの場所だけ**を伝える。MCP のクライアントの設定（`claude mcp add …`）も、**ユーザーが**自分の端末で実行する。
+- **あなたは、キーのファイルを開いて、中身を、チャットに貼らない・要約に書かない・コミットしない**（`key.txt` を、`.gitignore` に足す）。ユーザーに、「`key.txt` に書きました。MCP のクライアントに、`Authorization: Bearer <キー>` で渡してください」と、**ファイルの場所だけ**を伝える。
+- **利用者の設定ファイル（`~/.omp/agent/mcp.json`・`~/.pi/agent/mcp.json`・`~/.gemini/config/mcp_config.json`・`~/.codex/config.toml`・`~/.config/opencode/opencode.json`・`~/.grok/config.toml`、Claude Code の設定など）を、あなたが、勝手に書き換えない。** 設定のコマンド（`claude mcp add …` など）も、あなたが実行しない。**ユーザーに、コマンドか設定の例を示して、実行は、ユーザーが**自分の端末でする。プロジェクトの設定ファイルに、キーの値を書かない。
+- **エージェントごとの、ユーザーに示す例**（`<ホスト>` と環境変数 `OSHIETE_KEY` は、ユーザーのもの。`export OSHIETE_KEY=$(cat key.txt)` を、エージェントを起動するシェルで）。詳しい手順・設定ファイル・注意・確かめた範囲は、`docs/mcp.md` §3：
+  - **oh-my-pi**（`omp`）：コマンドなし。`~/.omp/agent/mcp.json`（プロジェクトは `.omp/mcp.json`）に `{"mcpServers":{"oshiete":{"type":"http","url":"https://<ホスト>/mcp","headers":{"Authorization":"Bearer ${OSHIETE_KEY}"}}}}`。`/mcp reload`・`/mcp test oshiete`。
+  - **Claude Code**：`claude mcp add --transport http oshiete https://<ホスト>/mcp --header 'Authorization: Bearer ${OSHIETE_KEY}'`（**シングルクォート**。未設定の変数は、文字のまま送られて `401`）。
+  - **pi**：`pi mcp add oshiete --url https://<ホスト>/mcp --bearer-token-env-var OSHIETE_KEY`（既定の `codemode` ではツールが直接見えない：直接見せるなら `--exposure direct`。変更後は `/reload`）。
+  - **agy**：`agy mcp add --type http -H "Authorization: Bearer <キー>" oshiete https://<ホスト>/mcp`（フラグは、名前の前）。**環境変数は使えない**ので、キーが `~/.gemini/config/mcp_config.json` に直接書かれる。**プロジェクトの `.agents/mcp_config.json` に書かない**。初回に、ツールの許可の確認が出る。
+  - **Codex**：`codex mcp add oshiete --url https://<ホスト>/mcp --bearer-token-env-var OSHIETE_KEY`（環境変数の**名前**を渡す。`~/.codex/config.toml`）。
+  - **opencode**：`opencode mcp add oshiete --url https://<ホスト>/mcp --header 'Authorization=Bearer {env:OSHIETE_KEY}'`（`{env:NAME}`。`$NAME` は展開されない）。この版（v2）は、設定の `mcp.servers.<名前>` の下。`"oauth": false`。確認は、起動して `/mcps`。
+  - **grok**：`grok mcp add --transport http oshiete https://<ホスト>/mcp --header 'Authorization: Bearer ${OSHIETE_KEY}'`（ツール名は `oshiete__oshiete_list_surveys` の形。信頼していないフォルダでは、プロジェクトの設定が読まれない）。
+  - Cursor・ChatGPT・Claude Desktop など：**リモート MCP の URL と `Authorization` ヘッダーを設定できる場合**は、同じ URL とヘッダーで、つなげるはず（**未確認**）。
 - **キーでは、`/api/admin/*` に入れない**（`401`）。キーの管理は、管理画面と、この CLI だけ（`/mcp` のツールにはない）。`host destroy` のバックアップには、キーは含まれない。
 - Access のデプロイでは、`/mcp` を Access の対象外にする（Destinations を `/admin*`・`/api/admin/*` の 2 つだけにしていれば、対象外）。実際の Access は、未確認。
-- **MCP のツール**（`oshiete_…`。19 個）：読み取り 8・書き込み 11。**定義の差し替え（`oshiete_update_survey`）は、回答が 0 件のときだけ**。**削除（`oshiete_delete_survey`・`oshiete_remove_invite`）は、確認の引数を渡さないと、何もしない**。招待の URL は、返らない。**確かめた範囲**：自動テストと、手元（`host dev`・`wrangler dev --local`）・実際の Claude Code。**実際の Cloudflare・Access のバイパス・ほかのクライアントは、未確認。**
+- **MCP のツール**（`oshiete_…`。19 個）：読み取り 8・書き込み 11。**定義の差し替え（`oshiete_update_survey`）は、回答が 0 件のときだけ**。**削除（`oshiete_delete_survey`・`oshiete_remove_invite`）は、確認の引数を渡さないと、何もしない**。招待の URL は、返らない。**確かめた範囲**：自動テストと、手元（`host dev`・`wrangler dev --local`）。エージェントの実機：Claude Code・pi・grok は接続・ツール一覧、oh-my-pi はマウントで 19 ツール。**agy・Codex・opencode は、接続とツール一覧が未確認**（opencode は `mcp list` が読み込みを示さなかった）。oh-my-pi の `mcp.json` の `${VAR}` 展開も未確認。**実際の Cloudflare・Access のバイパス・Cursor などは、未確認。**
 
 ## 5. 管理者のログインを Cloudflare Access にする
 
@@ -274,7 +284,7 @@ Basic の代わりに、管理者のログインを Cloudflare Access にでき�
 - **`host destroy`（Worker と D1 を消す）は、取り返しがつかない。ユーザーの明示の依頼があるときだけ実行する**（AI が、勝手に実行しない・提案のついでに実行しない）。**`--confirm` に使う Worker の名前は、ユーザーに打ってもらう**（`wrangler.jsonc` から読んで、あなたが補わない）。**`--no-backup` を、あなたが選ばない**（回答を失ってよいと、ユーザーが言ったときだけ）。`--dry-run`（バックアップは `--backup <dir>`）で、対象を見せるのは、よい。後片づけ（Access・Durable Objects・シークレット・カスタムドメイン）は、`next` を、ユーザーに伝える（ダッシュボードは、ユーザーが操作する）。
 - **招待の URL は、AI の画面・会話に、出さない。** `host invite add`・`reissue` の URL は、`--out` のファイルにだけ書かれる。**ファイルを開いて、中身を、チャットに貼らない・要約に書かない・コミットしない**（`urls.txt` を、`.gitignore` に足す）。ユーザーが頼まない限り、URL を出力する抜け道（ほかのコマンドでの表示・`curl` での管理 API の呼び出しなど）を、作らない。ユーザーが、URL を見たいときは、ユーザー自身が、ファイルを開く・管理画面で見る。
 - `host invite remove`（招待者と回答を消す）・`revoke`・`reissue`・`--force` は、**ユーザーの依頼があるときだけ**。招待の URL が、転送された疑いがあるときは、`reissue` を、ユーザーに提案する。
-- **API キーの秘密（`osk_…`）を、表示・保存しない・チャットに貼らない**：`host key add` は、`--out` のファイルにだけ書く。ファイルを開いて中身を出さない・コミットしない。値は、ユーザーから聞き出さない。MCP のクライアントへの設定は、ユーザーが行う。`host key delete`・`--scope full` のキーの作成・期限なしのキーは、**ユーザーの依頼があるときだけ**。
+- **API キーの秘密（`osk_…`）を、表示・保存しない・チャットに貼らない**：`host key add` は、`--out` のファイルにだけ書く。ファイルを開いて中身を出さない・コミットしない。値は、ユーザーから聞き出さない。**MCP のクライアントへの設定は、ユーザーが行う**（あなたが、ユーザーの設定ファイル〔`~/…`〕を書き換えない・設定のコマンドを実行しない。例を示すだけ）。`host key delete`・`--scope full` のキーの作成・期限なしのキーは、**ユーザーの依頼があるときだけ**。
 - **MCP のツールで、削除（`oshiete_delete_survey`・`oshiete_remove_invite`）・定義の差し替え（`oshiete_update_survey`）・状態の変更（`oshiete_set_status`）をするのは、ユーザーの明示の依頼があるときだけ。** 確認の引数（`confirmId`・`confirmResponses`・`confirmName`）は、**ユーザーが言った値**を使い、あなたが補って通さない。記名（招待）の回答・集計は、個人情報として扱う（要約・保存・ほかへの送信に、注意する）。
 - 回答は、Worker（ユーザーの Cloudflare）に送られる。**第三者のサービスには、送らない。**
 - **共同回答の回答者は、名前（表示用・任意）を入力する**。名前は、回答と一緒に保存され、管理者に見える。名前を、本人の確認に使わない。

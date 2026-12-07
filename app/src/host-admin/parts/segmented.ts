@@ -23,6 +23,8 @@ export function segmented<T extends string>(spec: {
   readonly legend: string;
   readonly options: readonly SegOption<T>[];
   readonly value: T;
+  /** 選びの並びの class（既定は `seg`）。多いときは `seg seg-many`（狭くても、横に折り返す） */
+  readonly className?: string;
 }): Segmented<T> {
   const note = el('p', { class: 'seg-note', 'aria-live': 'polite' });
   const items = spec.options.map((o) => {
@@ -53,7 +55,7 @@ export function segmented<T extends string>(spec: {
     'fieldset',
     { class: 'fieldset' },
     el('legend', { class: 'sr-only' }, spec.legend),
-    el('div', { class: 'seg' }, ...items.map((i) => i.label)),
+    el('div', { class: spec.className ?? 'seg' }, ...items.map((i) => i.label)),
     note,
   );
   return {

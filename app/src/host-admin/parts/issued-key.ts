@@ -107,9 +107,13 @@ export function issuedKey(spec: IssuedKeySpec, ctx: AdminContext): HTMLElement {
         ),
       ),
     ),
-    el('h4', {}, '接続の設定（このキー入りの例）'),
-    el('p', { class: 'muted' }, 'AI のアプリに、次のどれかを設定します。キー入りの例は、いまだけ表示します。'),
-    connectionExamples(ctx.mcpUrl, spec.secret, ctx),
+    el('h4', {}, '接続の設定（このキーの例）'),
+    el(
+      'p',
+      { class: 'muted' },
+      '使うエージェントを選んで、設定します。キー入りの例は、いまだけ表示します。キーを設定ファイルに直接書くときは、そのファイルをコミットしないでください。',
+    ),
+    connectionExamples(ctx.mcpUrl, spec.secret, ctx, 'agent-issued'),
     el(
       'div',
       { class: 'actions' },

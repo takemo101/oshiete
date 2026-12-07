@@ -1773,6 +1773,53 @@ h2:focus {
   overflow-wrap: normal;
 }
 
+.seg.seg-many {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.seg.seg-many .seg-item {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.example-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.example .hint {
+  font-size: var(--fs-meta);
+}
+.where {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  font-size: var(--fs-ui);
+}
+.where > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+}
+.where dt {
+  min-width: 7em;
+  color: var(--ink-soft);
+}
+.where dd {
+  margin: 0;
+  min-width: 0;
+}
+.example-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding-left: var(--sp-4);
+  list-style: disc;
+  color: var(--ink-soft);
+  font-size: var(--fs-ui);
+}
+
 @media (min-width: 960px) {
   .survey-card-row {
     grid-template-columns: minmax(0, 1fr) auto;

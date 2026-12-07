@@ -348,3 +348,19 @@ Worker 自身が MCP サーバーになる（Streamable HTTP・ステートレ�
 | CLI `host key add --out`（権限 600・画面に秘密を出さない）／`list`／`delete` | 実サーバーで確認 |
 
 確認していない範囲：実際の Cloudflare・D1、Access を使うときの `/mcp` のバイパス、Claude Code 以外のクライアント（Cursor・Codex の設定の書式は、管理画面が出す例のままで、実機では未確認。ChatGPT・Claude Desktop も未確認）、`wrangler dev --local` 以外での回数制限の挙動、ツール 19 個のうち、実クライアントから呼んだのは 1 つ（ほかは、`curl` と単体テスト）。
+
+### 2026-12-07：MCP の接続の例を、推奨の 7 エージェントにした（0.7.1）
+
+管理画面の「API キー」と `docs/mcp.md` の接続の例を、Cursor・Claude Code・Codex の 3 つから、推奨の 7 エージェント（oh-my-pi・Claude Code・pi・agy・Codex・opencode・grok）に替えた。各エージェントの追加の方法は、手元の CLI（`--help`・実際のコマンド）と公式の文書で調べた（出典は `docs/mcp.md`）。利用者の設定（`~` 以下）は、変えていない（一時ディレクトリで確認）。
+
+| エージェント | 実機で確認したこと | 未確認 |
+|---|---|---|
+| pi 1.8.0 | `pi mcp add`・`list` で、`oshiete: connected, 19 tools`。環境変数が未設定だと失敗 | モデルを動かしたツールの呼び出し |
+| grok 1.0.104 | `grok mcp doctor`（handshake OK・19 tools）・`list-tools`。`${VAR}` と `bearer_token_env_var` の展開 | ツールの呼び出し |
+| Claude Code 2.1.337 | `mcp add --header`（`${VAR}` つき）・`mcp list` が `Connected`。前に、`oshiete_list_surveys` の呼び出しも確認 | project スコープの承認 |
+| oh-my-pi 19.4.8 | `o2ctl mcp mount` で `connected: 19 tools` | `mcp.json` の `${VAR}`・`!command` の展開（文書のみ） |
+| agy 1.5.25 | `agy mcp add`・`list`（設定の書き込みと表示） | MCP への接続・ツール一覧（ログインが要る）。`${VAR}` は展開されない報告あり |
+| Codex 0.174.0 | `codex mcp add`・`list`・`get`（`streamable_http`・`Bearer token`） | 接続・ツール一覧 |
+| opencode 2.4.5 | `opencode mcp add` が、v2 の書式（`mcp.servers.<名前>`）で書く | `opencode mcp list` が「No MCP servers configured」となり、読み込みを確かめられなかった。接続・ツール一覧 |
+
+`pnpm build` → `typecheck` → `lint` → `test`（vitest 1283 件）→ `test:e2e`（101 件）は通った。管理画面の接続の例（7 つの選択・agy のキー入りの例・390px）は、実 Chrome で目視した。

@@ -178,4 +178,4 @@ AI が `close` したあとは、サーバーは回答の保存・送信・`appl
 - **招待の URL を、AI に返さない**：`oshiete_add_invites` は、URL を返さない（再発行は、ツールにしない）。AI の会話・ログに、本人にしか渡さない秘密が、残らないようにするため（[判断 15](#15-招待モード--名前ごとの専用-url-で記名で答える2026-12-07)）。URL は、管理画面か CLI（`--out` のファイル）で、利用者が受け取る。
 - **取り込みは、「読む」だけにした**（利用者の決定）：結果は、AI が、ホストから**読む**（一覧・定義・集計・回答）。回答ファイルを、AI が、ホストに**入れる**経路は、作らない。そのため、AI が回答者の回答を作る・書き換えることは、できない。
 - **記名の回答は、個人情報として扱う**：`oshiete_get_responses` などの説明に、そう書く（AI が読む）。
-- 確かめ方：自動テストと、手元（`host dev`・`wrangler dev --local`）での、実際の Chrome・実際の Claude Code（`claude mcp add --transport http`）。**実際の Cloudflare・Access のバイパス・Claude Code 以外のクライアントは、未確認**。
+- 確かめ方：自動テストと、手元（`host dev`・`wrangler dev --local`）での、実際の Chrome・実際の Claude Code（`claude mcp add --transport http`）。推奨のエージェント（oh-my-pi・Claude Code・pi・agy・Codex・opencode・grok）の追加の方法は、手元の CLI の版と公式の文書で調べた（[mcp.md](mcp.md#3-ai-をつなぐ)）。実機の接続は、Claude Code・pi・grok・oh-my-pi（マウント）。**実際の Cloudflare・Access のバイパス・agy・Codex・opencode の接続・Cursor などは、未確認**。

@@ -287,12 +287,12 @@ oshiete host invite list hearing                                         # 状�
 
 ### AI から使う（MCP）
 
-デプロイした Worker は、**MCP サーバー**（`https://<ホスト>/mcp`）にもなります。**API キー**（管理画面の「API キー」か、`oshiete host key add --name … --out key.txt`）を、AI（Claude Code・Cursor・Codex など）に渡すと、AI が、アンケートの**追加・編集・削除・結果の読み取り**をできます。接続は、`Authorization: Bearer <キー>` だけです。
+デプロイした Worker は、**MCP サーバー**（`https://<ホスト>/mcp`）にもなります。**API キー**（管理画面の「API キー」か、`oshiete host key add --name … --out key.txt`）を、AI エージェント（**oh-my-pi・Claude Code・pi・agy・Codex・opencode・grok**）に渡すと、AI が、アンケートの**追加・編集・削除・結果の読み取り**をできます。接続は、`Authorization: Bearer <キー>` だけです。
 
 - ツールは 19 個（読み取り 8・書き込み 11）。キーには、**全部**と**読み取りのみ**の権限があり、**期限**（無期限もあります）をつけられます。**削除すると、すぐ使えなくなります。**
 - **定義の差し替えは、回答が 0 件のときだけ**です。**削除は、確認の引数を渡さないと、何もしません。** 招待の URL は、AI に返りません。結果は、AI が**読む**だけです（回答ファイルを入れることは、できません）。
 - キーは、パスワードと同じ秘密です（キーの秘密は、画面に出ません。`--out` のファイルにだけ書かれます）。記名（招待）の回答は、個人情報です。
-- 確かめたのは、自動テストと、手元の Node・`wrangler dev --local`・実際の Chrome・**実際の Claude Code** です。**実際の Cloudflare・Access のバイパス・Claude Code 以外のクライアントは、確かめていません。** 使い方・接続の例・ツール一覧・Access のときの設定は、[docs/mcp.md](docs/mcp.md) です。
+- 確かめたのは、自動テストと、手元の Node・`wrangler dev --local`・実際の Chrome と、エージェントの実機（**Claude Code・pi・grok**：接続・ツール一覧。**oh-my-pi**：マウントで 19 ツール）です。**agy・Codex・opencode は、接続とツール一覧が未確認**です。**実際の Cloudflare・Access のバイパスも、確かめていません。** 各エージェントの追加の方法・使い方・ツール一覧・Access のときの設定は、[docs/mcp.md](docs/mcp.md) です。
 
 
 ### 以前のデプロイを更新する
@@ -391,7 +391,7 @@ OSHIETE_HOST_PASSWORD=secret node skills/oshiete/oshiete.js host publish skills/
 - **管理者のログインの Cloudflare Access**：実際の Cloudflare では、確かめていません（上の節）。
 - **`oshiete host destroy`**（Worker と D1 を消す）：実際の Cloudflare では、確かめていません（偽の wrangler を使う自動テストで確かめました）。手順は [docs/deploy.md](docs/deploy.md#7-片づける) です。
 - **招待モード**：実際の Cloudflare・実際の D1 では、確かめていません（上の節）。
-- **MCP（API キー）**：実際の Cloudflare・Access のバイパス・Claude Code 以外のクライアントは、確かめていません（上の節）。
+- **MCP（API キー）**：実際の Cloudflare・Access のバイパスは、確かめていません。agy・Codex・opencode は、MCP への接続とツール一覧が未確認です（上の節）。
 - 契約は [docs/design.md](docs/design.md#ホスト型cloudflare-workers)、AI への手順は [references/host.md](skills/oshiete/references/host.md) です。
 
 ## エージェントなしで試す
