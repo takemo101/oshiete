@@ -1,6 +1,6 @@
 // API キー：AI（MCP）が、この Worker に接続するための鍵。作成・一覧・削除。
 // 秘密（`secret`）は、作成の応答にだけ出る。画面は、それを 1 回だけ見せて（parts/issued-key.ts）、閉じたら捨てる。
-import type { ApiKey, KeyScope } from '../api';
+import type { ApiKey, KeyScope } from '../api/keys';
 import type { AdminContext } from '../context';
 import { agoLabel, formatDateTime, untilLabel } from '../datetime';
 import { el, on } from '../element';
@@ -11,9 +11,9 @@ import { connectionExamples } from '../parts/connection-examples';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
 import { openFormModal } from '../parts/form-modal';
-import { nameProblem } from '../parts/invite-names';
 import { issuedKeySecret } from '../parts/issued-key';
 import { skeleton } from '../parts/loading';
+import { nameProblem } from '../parts/name-rule';
 import { showSecret } from '../parts/secret-modal';
 import { segmented } from '../parts/segmented';
 

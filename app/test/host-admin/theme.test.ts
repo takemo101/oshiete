@@ -3,7 +3,8 @@
 import { within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { resetBrowserTheme, THEME_STORAGE_KEY } from '../../src/shared';
+import { resetBrowserTheme } from '../../src/appearance/browser';
+import { THEME_STORAGE_KEY } from '../../src/shared';
 import { survey } from './fixtures';
 import { fakeFetch, json, mount, route } from './support';
 

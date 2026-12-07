@@ -3,7 +3,8 @@
 // - AI モード：`window.mermaid` が無ければ、サーバーの `/vendor/mermaid.min.js` を、必要になったときに読む。
 // ライブラリが無い・図の記述が誤り、は、想定内の失敗（Result）。呼び出し側が、元の記述を見せる。
 import { useEffect, useState } from 'react';
-import { type Appearance, browserTheme, fail, ok, type Result } from '../../shared';
+import { browserTheme } from '../../appearance/browser';
+import { type Appearance, fail, ok, type Result } from '../../shared';
 import { useAppearance } from '../appearance';
 
 interface MermaidLib {

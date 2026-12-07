@@ -11,6 +11,7 @@ import {
   closeSurvey,
   describeHostError,
   estimateMinutes,
+  firstError as first,
   formatIssue,
   getAdminSurvey,
   type HostCore,
@@ -21,6 +22,7 @@ import {
   type KeyScope,
   listAdminSurveys,
   listInvitesAdmin,
+  notifyRoomChanged,
   parseInviteId,
   parseSurveyId,
   patchInvite,
@@ -28,7 +30,7 @@ import {
   publishSurvey,
   type RoomPort,
   removeInvite,
-  removeSurvey,
+  removeSurveyAndNotify,
   reopenSurvey,
   replaceDefinition,
   revokeInvite,
@@ -68,11 +70,6 @@ export interface Tool {
 const done = (value: unknown): ToolOutcome => ({ ok: true, value });
 const refuse = (kind: string, message: string): ToolOutcome => ({ ok: false, kind, message });
 const fromError = (e: HostError): ToolOutcome => refuse(e.kind, describeHostError(e).join('\n'));
-const first = (errors: readonly HostError[]): HostError => {
-  const [e] = errors;
-  if (e === undefined) throw new Error('失敗には、理由が 1 つ以上あります');
-  return e;
-};
 type Res<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly errors: readonly HostError[] };
 const via = <T>(r: Res<T>, ok: (v: T) => unknown): ToolOutcome =>
   r.ok ? done(ok(r.value)) : fromError(first(r.errors));
@@ -142,11 +139,6 @@ const withId =
     const id = surveyIdOf(args.id);
     return id === undefined ? badId() : run(ctx, id);
   };
-
-/** 共同回答の部屋に、変更を知らせる（これまでの管理 API と同じ） */
-const notifyRoom = async (ctx: ToolContext, id: SurveyId): Promise<void> => {
-  if ((await ctx.core.repo.getSurvey(id))?.share === 'collaborate') await ctx.rooms.surveyChanged(id);
-};
 
 /** パスワードの指定（`password` の本文）：auto＝省略（ランダム）・custom＝値・none＝なし */
 function passwordBody(
@@ -394,7 +386,7 @@ const WRITE_TOOLS: readonly Tool[] = [
       );
       if (!published.ok) return fromError(first(published.errors));
       const { survey, password: generated } = published.value;
-      if (survey.share === 'collaborate') await ctx.rooms.surveyChanged(id);
+      await notifyRoomChanged(ctx.rooms, survey);
       return done({
         ok: true,
         id,
@@ -423,7 +415,7 @@ const WRITE_TOOLS: readonly Tool[] = [
       if (id === undefined) return badId();
       const replaced = await replaceDefinition(ctx.core, id, args.definition);
       if (!replaced.ok) return fromError(first(replaced.errors));
-      await notifyRoom(ctx, id);
+      await notifyRoomChanged(ctx.rooms, replaced.value);
       return done({ ok: true, hash: replaced.value.hash });
     },
   }),
@@ -455,7 +447,7 @@ const WRITE_TOOLS: readonly Tool[] = [
             ? await closeSurvey(ctx.core, id, args.message === undefined ? {} : { message: args.message })
             : await hideSurvey(ctx.core, id);
       if (!changed.ok) return fromError(first(changed.errors));
-      await notifyRoom(ctx, id);
+      await notifyRoomChanged(ctx.rooms, changed.value);
       return done({ ok: true, ...publishState(changed.value, ctx.core.clock.now()) });
     },
   }),
@@ -474,7 +466,7 @@ const WRITE_TOOLS: readonly Tool[] = [
       if (id === undefined) return badId();
       const changed = await setDeadline(ctx.core, id, args.deadline);
       if (!changed.ok) return fromError(first(changed.errors));
-      await notifyRoom(ctx, id);
+      await notifyRoomChanged(ctx.rooms, changed.value);
       return done({ ok: true, ...publishState(changed.value, ctx.core.clock.now()) });
     },
   }),
@@ -535,9 +527,8 @@ const WRITE_TOOLS: readonly Tool[] = [
           `回答が ${total} 件あります。confirmResponses に ${total} を渡してください（何も削除していません）`,
         );
       }
-      const removed = await removeSurvey(ctx.core, id, args.confirmId);
+      const removed = await removeSurveyAndNotify(ctx.core, ctx.rooms, id, args.confirmId);
       if (!removed.ok) return fromError(first(removed.errors));
-      if (found.share === 'collaborate') await ctx.rooms.surveyChanged(id);
       return done({ ok: true, deleted: id, responses: total });
     },
   }),

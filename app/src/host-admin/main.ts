@@ -1,5 +1,5 @@
 // 管理画面の入口（esbuild で `admin.js` にする。`admin.html` が読む）。
-import { startBrowserTheme } from '../shared/theme';
+import { startBrowserTheme } from '../appearance/browser';
 import { mountAdmin } from './app';
 
 async function copyText(text: string): Promise<boolean> {

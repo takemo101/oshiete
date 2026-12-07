@@ -395,3 +395,23 @@ API キーの作成直後と、招待 URL の追加・再発行の直後の表�
 | 実 Chrome（ダーク・1280px）：削除の確認・キーの作成・招待者の追加のモーダル | 目視。削除の確認の初期のフォーカスは「やめる」。Esc で、何も実行せずに閉じる |
 
 確認していない範囲：Safari・Firefox での `<dialog>`、実際のフォーカスの閉じ込め、画面読み上げ、スマホ幅（390px）での各モーダルの目視。
+
+### 2026-12-08：設計原則（`docs/design-principles.md`）の観点でのリファクタリング
+
+分析（読み取り専用の調査を 4 範囲：ホストのサーバー・管理画面・CLI・回答者の画面と共有ロジック）→ 振る舞いを変えない範囲だけ実施。
+
+| 範囲 | やったこと |
+|---|---|
+| ホストのサーバー | 共同回答への通知の取りこぼしを防ぐ `notifyRoomChanged`（管理 API と MCP の両入口が使う。削除は削除前の `share` を保持）／`host/app.ts` 947 → 689 行（管理 API のルートを `admin-routes.ts` へ）／定義の検査の抽出（`checkDefinition`）／招待者の回答の印を Map で索引化／`firstError` の共有 |
+| 管理画面 | `api.ts`（699 行）を `api/` の 7 ファイル（ドメイン別）に分割／`invites.ts` 345 → 150 行（追加フォーム・行操作を部品へ）／名前の制約の独立（`name-rule.ts`）／秘密のコピー欄の共通化（`secret-field.ts`） |
+| CLI | 失敗の判別共用体 `HostApiFailure`（表示は現行と同じ文字列）／`--out` の解決の共通化／`help.ts`（1047 行）を `help/` に分割（148 通りの出力が、分割前後でバイト単位で一致）／`apply` の stdin と JSON の失敗を区別／名前・ID の解決とパスワード欄の共通化 |
+| 回答者の画面と共有 | 回答 entry の取り込みの共通化（ダミーの DTO を廃止）／`app-store.ts` 758 → 637 行（共同回答の操作を `room-actions.ts` へ）／`patchAnswer` の型を補足・意見・ピンに限定／外観のブラウザ接続を `shared` から `appearance/` へ（`shared` は純粋に） |
+
+あえてやらなかったもの（調査の結論）：3 つのリポジトリ実装の統合、秘密処理の一律化、`mcp-tools.ts` の JSON Schema と zod の統合、集計の再走査の最適化、`z.catch` の厳格化（仕様の判断が要る）、`run.ts` の一括 `catch`（Defect の扱いの変更）、`admin.css` のダーク色の二重定義の整理、`parts/` の一括改名。
+
+| 確認 | 結果 |
+|---|---|
+| `pnpm build` → `typecheck` → `lint` → `test` → `test:e2e` | 問題なし。vitest 1300 件（新規 3 件：通知）・e2e 101 件 |
+| `host dev` の実動作：公開（invite）→ 招待者の追加 → API キー → MCP `oshiete_list_invites` → 管理 API（認証なし・キーは 401）→ `host invite list`・`help host invite` | 変更前と同じ結果 |
+
+気づいたこと（未対応）：CLI の `key.ts` が、キー名の検査に `invite-names`（招待者の名前の検査）を使っている（管理画面で直した依存の向きと同じ）。調査の分析は静的な読み取りで、循環 import の網羅検査は `app/test/architecture.test.ts` に任せている。

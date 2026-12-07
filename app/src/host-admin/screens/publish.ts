@@ -1,7 +1,8 @@
 // 公開：ファイル → モード → パスワード → 締め切り の順に決めて、送る。
 // 作ったパスワードは、成功の応答の画面に 1 回だけ出す。409 は、サーバーの理由を出して、「上書きする（force）」を選べる。
-import type { Share } from '../api';
-import { isRecord } from '../api';
+
+import { isRecord } from '../api/parse';
+import type { Share } from '../api/survey';
 import type { PublishRequest } from '../client';
 import type { AdminContext } from '../context';
 import { el, on } from '../element';

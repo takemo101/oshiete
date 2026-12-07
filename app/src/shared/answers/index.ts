@@ -16,7 +16,7 @@ export { ANSWERS_FORMAT, buildAnswersDoc } from './doc';
 export { parseAnswersDoc, parseAnswersFile } from './file';
 export { type EntryFit, type Fit, fitOf } from './fit';
 export { type Followup, followupDefinition } from './followup';
-export { adoptAnswers, importAnswers } from './import';
+export { adoptAnswers, importAnswers, importEntries } from './import';
 export { toAnswersFile, toMarkdown } from './markdown';
 export { emptySheet, hasAnyAnswer, withAnswer, withFinished, withPass, withRespondent } from './sheet';
 export type { Progress } from './status';

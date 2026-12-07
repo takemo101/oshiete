@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, test } from 'vitest';
-import { parseAggregate, parseResponses, parseSurveyList } from '../../src/host-admin/api';
+import { parseAggregate } from '../../src/host-admin/api/aggregate';
+import { parseResponses } from '../../src/host-admin/api/responses';
+import { parseSurveyList } from '../../src/host-admin/api/survey';
 import { el } from '../../src/host-admin/element';
 import { hrefOf, parseRoute } from '../../src/host-admin/route';
 import { parseSurveyFile } from '../../src/host-admin/screens/publish';

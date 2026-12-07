@@ -2,6 +2,7 @@
 
 import type { Args } from '../../args';
 import { type CliContext, failure, type Output, sessionArg } from '../../context';
+import { describeFailures } from './api-failure';
 import { connect } from './connect';
 import type { SurveySummary } from './schemas';
 
@@ -19,7 +20,7 @@ export async function status(args: Args, ctx: CliContext): Promise<Output> {
   if (!conn.ok) return failure(conn.errors);
   const { client } = conn.value;
   const list = await client.listSurveys();
-  if (!list.ok) return failure(list.errors);
+  if (!list.ok) return failure(describeFailures(list.errors));
   const picked = want?.ok ? list.value.filter((s) => s.id === want.value) : list.value;
   if (want?.ok && picked.length === 0) return failure([`アンケート ${want.value} が、ホストにありません`]);
   return {

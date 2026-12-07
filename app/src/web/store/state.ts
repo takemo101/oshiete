@@ -2,6 +2,7 @@
 import type { StoreApi } from 'zustand/vanilla';
 import type {
   Answer,
+  AnswerNotes,
   AnswerSheet,
   AnswerValue,
   Page,
@@ -197,7 +198,7 @@ export interface AppActions {
   setValue(qid: QuestionId, value: AnswerValue | undefined): void;
   setOther(qid: QuestionId, text: string): void;
   /** 補足・案ごとの意見・ピンなど、値以外を直す */
-  patchAnswer(qid: QuestionId, patch: Partial<Answer>): void;
+  patchAnswer(qid: QuestionId, patch: AnswerNotes): void;
   /** 「わからない」「答えたくない」：同じものをもう一度押すと外れる */
   togglePass(qid: QuestionId, kind: PassKind): void;
   setRespondent(name: string): void;

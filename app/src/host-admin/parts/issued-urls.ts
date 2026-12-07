@@ -1,6 +1,6 @@
 // 追加・再発行の直後に、1 回だけ出す URL の一覧。
 // URL は、この関数の変数（`urls`）にだけ持ち、閉じたら捨てる。DOM には、見せている間だけ、入力欄の値として置く（属性・data-*・ハッシュ・保存先には、置かない）。
-import type { IssuedInvite } from '../api';
+import type { IssuedInvite } from '../api/invites';
 import type { AdminContext } from '../context';
 import { el, on } from '../element';
 import { icon } from '../icons';

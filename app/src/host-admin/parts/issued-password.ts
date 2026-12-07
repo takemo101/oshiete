@@ -1,8 +1,9 @@
 // アンケートのパスワード（作った直後・変えた直後に、1 回だけ表示する）：モーダルの中身（parts/secret-modal.ts）。
-// パスワードは、この関数の変数にだけ持ち、閉じたら捨てる。
+// パスワードの保持・コピー・破棄は、secretField（parts/secret-field.ts）。
 import type { AdminContext } from '../context';
-import { el, on } from '../element';
+import { el } from '../element';
 import { icon } from '../icons';
+import { secretField } from './secret-field';
 import type { SecretSpec } from './secret-modal';
 
 export interface IssuedPasswordInput {
@@ -16,20 +17,16 @@ export function issuedPasswordSecret(spec: IssuedPasswordInput, ctx: AdminContex
     confirmText:
       '閉じると、このパスワードは、二度と表示されません。コピーは、お済みですか？ 忘れたときは、パスワードを作り直します（これまでのパスワードでは、入れなくなります）。',
     build: (handle) => {
-      let password: string | undefined = spec.password;
-      const status = el('p', { class: 'copy-status', role: 'status' });
-      const input = el('input', {
-        type: 'text',
-        readonly: true,
-        class: 'input copy-input',
-        'aria-label': 'パスワード（この 1 回だけ表示）',
-        autocomplete: 'off',
-      });
-      input.value = spec.password;
-      handle.onDispose(() => {
-        password = undefined;
-        input.value = '';
-      });
+      const field = secretField(
+        {
+          secret: spec.password,
+          ariaLabel: 'パスワード（この 1 回だけ表示）',
+          copyLabel: 'パスワードをコピー',
+          copiedText: 'パスワードをコピーしました',
+        },
+        ctx,
+        handle,
+      );
       const nodes: Node[] = [
         el(
           'p',
@@ -48,27 +45,8 @@ export function issuedPasswordSecret(spec: IssuedPasswordInput, ctx: AdminContex
           'div',
           { class: 'copy-row' },
           el('span', { class: 'field-label' }, 'パスワード（この 1 回だけ表示）'),
-          el(
-            'div',
-            { class: 'copy-line' },
-            input,
-            on(
-              el('button', { type: 'button', class: 'btn outline' }, icon('copy', 16), 'パスワードをコピー'),
-              'click',
-              () => {
-                const value = password;
-                if (value === undefined) return;
-                input.select();
-                void ctx.copyText(value).then((copied) => {
-                  if (copied) handle.markDone();
-                  status.textContent = copied
-                    ? 'パスワードをコピーしました'
-                    : 'コピーできませんでした。欄を選んで、手でコピーしてください';
-                });
-              },
-            ),
-          ),
-          status,
+          el('div', { class: 'copy-line' }, field.input, field.copyButton),
+          field.status,
         ),
       );
       return nodes;

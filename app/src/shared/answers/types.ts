@@ -33,6 +33,9 @@ export interface Answer {
   readonly pins?: readonly Pin[];
 }
 
+/** 値・「その他」・pass を含まない、回答への書き足し（補足・案ごとの意見・ピン）。値・pass は、`setValue`・`togglePass` で直す */
+export type AnswerNotes = Pick<Answer, 'comment' | 'notes' | 'pins'>;
+
 export interface AnswerSheet {
   readonly answers: Readonly<Record<string, Answer>>;
   readonly respondent: string;

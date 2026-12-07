@@ -1,5 +1,5 @@
 // 回答の一覧と、1 件の回答（読める文字で）。削除は、確認してから。
-import type { DocAnswer, ResponseRow } from '../api';
+import type { DocAnswer, ResponseRow } from '../api/responses';
 import type { AdminContext } from '../context';
 import { agoLabel, formatDateTime } from '../datetime';
 import { el, on } from '../element';

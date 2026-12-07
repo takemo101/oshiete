@@ -1,5 +1,5 @@
 // 1 つのアンケートの画面（集計・回答一覧・設定）の頭：パンくず・題・状態・大きな数字・タブ・CSV。
-import type { InviteCounts, RespondentCounts, SurveySummary } from '../api';
+import type { InviteCounts, RespondentCounts, SurveySummary } from '../api/survey';
 import type { AdminContext } from '../context';
 import { formatDateTime, untilLabel } from '../datetime';
 import { el } from '../element';

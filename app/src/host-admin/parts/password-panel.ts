@@ -1,4 +1,4 @@
-import type { SurveySummary } from '../api';
+import type { SurveySummary } from '../api/survey';
 import type { AdminContext } from '../context';
 import { el, on } from '../element';
 import { failureBanner, firstFailure } from './failure-banner';

@@ -1,8 +1,10 @@
 // `host close|hide|open|password <id>`：公開の状態（公開中／参照のみ／閲覧禁止）と、パスワードを変える。
 import type { Args } from '../../args';
 import { type CliContext, failure, type Output, sessionArg } from '../../context';
+import { describeFailures } from './api-failure';
 import { connect } from './connect';
 import { parseDeadline } from './deadline';
+import { shownOnce } from './password-field';
 import type { StatusChange } from './schemas';
 
 const LABEL: Record<StatusChange['effectiveStatus'], string> = {
@@ -27,7 +29,7 @@ export async function close(args: Args, ctx: CliContext): Promise<Output> {
   const conn = connect(args, ctx);
   if (!conn.ok) return failure(conn.errors);
   const r = await conn.value.client.close(id.value, args.flags.message);
-  return r.ok ? changed(id.value, r.value) : failure(r.errors);
+  return r.ok ? changed(id.value, r.value) : failure(describeFailures(r.errors));
 }
 
 /** `hide <id>`：閲覧禁止（回答者は入れない。回答は残る） */
@@ -37,7 +39,7 @@ export async function hide(args: Args, ctx: CliContext): Promise<Output> {
   const conn = connect(args, ctx);
   if (!conn.ok) return failure(conn.errors);
   const r = await conn.value.client.hide(id.value);
-  return r.ok ? changed(id.value, r.value) : failure(r.errors);
+  return r.ok ? changed(id.value, r.value) : failure(describeFailures(r.errors));
 }
 
 /** `open <id> [--deadline <ISO>|none]`：公開に戻す。`none` で、期限をなくす */
@@ -50,7 +52,7 @@ export async function open(args: Args, ctx: CliContext): Promise<Output> {
   const conn = connect(args, ctx);
   if (!conn.ok) return failure(conn.errors);
   const r = await conn.value.client.open(id.value, given === 'none' ? null : deadline?.value);
-  return r.ok ? changed(id.value, r.value) : failure(r.errors);
+  return r.ok ? changed(id.value, r.value) : failure(describeFailures(r.errors));
 }
 
 /** `password <id> [--password … | --no-password]`：パスワードを変える（どちらも省くと、ランダムに作って、1 回だけ出す） */
@@ -66,14 +68,12 @@ export async function password(args: Args, ctx: CliContext): Promise<Output> {
     ...(given === undefined ? {} : { password: given }),
     ...(noPassword ? { noPassword: true } : {}),
   });
-  if (!r.ok) return failure(r.errors);
+  if (!r.ok) return failure(describeFailures(r.errors));
   return {
     ok: true,
     id: id.value,
     noPassword,
-    ...(r.value.password === undefined
-      ? {}
-      : { password: r.value.password, passwordNote: 'このパスワードは、今回だけ表示します。回答者に伝えてください' }),
+    ...shownOnce(r.value.password),
     note: '以前のパスワードで入った回答者は、入り直しが必要です',
   };
 }

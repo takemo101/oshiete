@@ -1,5 +1,6 @@
 // 集計：質問ごとのカード。大きな数字（回答数）・並べ替えた横棒（多い順。1 位は濃く、「その他」は薄く）・分布・自由記述（引用）。
-import type { OptionTally, QuestionAggregate, SurveySummary } from '../api';
+import type { OptionTally, QuestionAggregate } from '../api/aggregate';
+import type { SurveySummary } from '../api/survey';
 import type { AdminContext } from '../context';
 import { formatNumber } from '../datetime';
 import { el, on } from '../element';

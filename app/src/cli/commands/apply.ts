@@ -40,11 +40,18 @@ export async function apply(args: Args, ctx: CliContext): Promise<Output> {
   const session = deps.sessions.findById(id.value);
   if (session === undefined) return failure(describeError({ kind: 'not-found', session: id.value }));
 
+  // 読み込みの失敗（端末が入力でない・読めない）と、JSON の不正は、別の原因：どちらも、同じ文言で伝える
+  let input: string;
+  try {
+    input = await ctx.stdin();
+  } catch (e) {
+    return failure([`標準入力の JSON を読めません: ${e instanceof Error ? e.message : String(e)}`]);
+  }
   let json: unknown;
   try {
-    json = JSON.parse(await ctx.stdin());
+    json = JSON.parse(input);
   } catch (e) {
-    return failure([`標準入力の JSON を読めません: ${(e as Error).message}`]);
+    return failure([`標準入力の JSON を読めません: ${e instanceof Error ? e.message : String(e)}`]);
   }
   const parsed = parseApplyInput(json);
   if (!parsed.ok) return failure(describeError({ kind: 'invalid-input', issues: parsed.errors }));

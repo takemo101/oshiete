@@ -17,35 +17,21 @@ import {
   ADMIN_LIMIT,
   type Admin,
   accessUserName,
-  addInvites,
-  adminAggregate,
-  adminDefinition,
-  adminResponses,
-  adminTable,
   authenticateAdmin,
   authenticateApiKey,
-  changePassword,
-  closeSurvey,
   createInviteSigner,
-  createKey,
   createPassSigner,
-  deleteKey,
   describeHostError,
   effectiveStatus,
-  getAdminSurvey,
+  firstError as first,
   type HostCore,
   type HostError,
-  hideSurvey,
   type InviteEntry,
   invariant,
   inviteCookieName,
   inviteForCookie,
-  inviteUrl,
   isAccessAdmin,
   isThrottled,
-  listAdminSurveys,
-  listInvitesAdmin,
-  listKeys,
   missingPlaceholder,
   newPid,
   openForRespondent,
@@ -59,20 +45,10 @@ import {
   parseSubmitBody,
   parseSurveyId,
   passCookieName,
-  patchInvite,
   pidOfInvite,
-  publishState,
-  publishSurvey,
-  reissueInvite,
-  removeInvite,
-  removeResponse,
-  removeSurvey,
   renderHtml,
-  renderOfflineHtml,
-  reopenSurvey,
   respondentMeta,
   respondentState,
-  revokeInvite,
   ridOf,
   type StoredSurvey,
   type SurveyId,
@@ -81,9 +57,10 @@ import {
   THEME_BOOT_SCRIPT,
   throttleKey,
   unlockSurvey,
-  usesMermaid,
   verifyAccessJwt,
 } from '../shared';
+import { registerAdminRoutes } from './admin-routes';
+import type { AppEnv, Respondent } from './app-env';
 import { HttpError, LIMITS, readJson, readText } from './body';
 import type { HostDeps } from './deps';
 import { handleRpc, mcpParseError, SUPPORTED_VERSIONS } from './mcp';
@@ -163,18 +140,6 @@ function statusOf(e: HostError): FailStatus {
       return 429;
   }
 }
-
-type Respondent = { readonly kind: 'anonymous' } | { readonly kind: 'invite'; readonly name: string };
-
-interface Vars {
-  /** その人から見たアンケート（招待のときは、期限が、招待者の期限との早いほう） */
-  survey: StoredSurvey;
-  pid: Pid;
-  respondent: Respondent;
-  /** 管理者の経路を通った人（Basic：ユーザー名、Access：メールアドレス・`token:<クライアント ID>`） */
-  adminUser: string;
-}
-type AppEnv = { Variables: Vars };
 
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
   js: 'text/javascript; charset=utf-8',
@@ -686,251 +651,7 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
   app.get('/admin.js', () => asset('admin.js', 'text/javascript; charset=utf-8'));
   app.get('/admin.css', () => asset('admin.css', 'text/css; charset=utf-8'));
 
-  /** `:id` を検査して、ユースケースを呼ぶ。失敗は、状態コードつきの JSON */
-  const withId =
-    (run: (c: Context, id: SurveyId) => Promise<Response>) =>
-    async (c: Context): Promise<Response> => {
-      const id = surveyIdOf(c);
-      return id === undefined
-        ? failJson(c, {
-            kind: 'invalid-input',
-            issues: [{ path: 'id', message: '英小文字・数字・ハイフンで、48 字以内' }],
-          })
-        : run(c, id);
-    };
-  const stateJson = (c: Context, survey: StoredSurvey): Response =>
-    c.json({ ok: true, ...publishState(survey, deps.clock.now()) });
-
-  app.get('/api/admin/whoami', (c) =>
-    c.json({ auth: adminAuth.mode === 'access' ? 'access' : 'basic', user: c.get('adminUser') }),
-  );
-
-  /* ---------- 管理者：API キー（`/mcp` に入る鍵。管理者の認証だけ。キーでは、`/api/admin/*` に入れない） ---------- */
-  app.get('/api/admin/keys', async (c) => c.json({ keys: await listKeys(core) }));
-  app.post('/api/admin/keys', async (c) => {
-    const created = await createKey(core, await readJson(c, LIMITS.unlock));
-    return created.ok ? c.json(created.value, 201) : failJson(c, first(created.errors));
-  });
-  app.delete('/api/admin/keys/:id', async (c) => {
-    const removed = await deleteKey(core, c.req.param('id') ?? '');
-    return removed.ok ? c.json({ ok: true }) : failJson(c, first(removed.errors));
-  });
-
-  app.get('/api/admin/surveys', async (c) => c.json(await listAdminSurveys(core)));
-
-  app.get(
-    '/api/admin/surveys/:id',
-    withId(async (c, id) => {
-      const r = await getAdminSurvey(core, id);
-      return r.ok ? c.json(r.value) : failJson(c, first(r.errors));
-    }),
-  );
-
-  /* ---------- 管理者：招待者（URL は、追加・再発行の応答にだけ出る。一覧には、token・URL を含まない） ---------- */
-  app.get(
-    '/api/admin/surveys/:id/invites',
-    withId(async (c, id) => {
-      const r = await listInvitesAdmin(core, id);
-      return r.ok ? c.json({ invites: r.value.invites }) : failJson(c, first(r.errors));
-    }),
-  );
-  app.post(
-    '/api/admin/surveys/:id/invites',
-    withId(async (c, id) => {
-      const r = await addInvites(core, id, await readJson(c, LIMITS.invites));
-      if (!r.ok) return failJson(c, first(r.errors));
-      const origin = new URL(c.req.url).origin;
-      return c.json(
-        {
-          invites: r.value.map(({ invite, token }) => ({
-            id: invite.id,
-            name: invite.name,
-            url: inviteUrl(origin, id, token),
-            expiresAt: invite.expiresAt,
-          })),
-        },
-        201,
-      );
-    }),
-  );
-  app.post(
-    '/api/admin/surveys/:id/invites/:inviteId/reissue',
-    withId(async (c, id) => {
-      const r = await reissueInvite(core, id, c.req.param('inviteId') ?? '');
-      if (!r.ok) return failJson(c, first(r.errors));
-      const { invite, token } = r.value;
-      return c.json({ id: invite.id, name: invite.name, url: inviteUrl(new URL(c.req.url).origin, id, token) });
-    }),
-  );
-  app.post(
-    '/api/admin/surveys/:id/invites/:inviteId/revoke',
-    withId(async (c, id) => {
-      const r = await revokeInvite(core, id, c.req.param('inviteId') ?? '');
-      return r.ok ? c.json({ ok: true }) : failJson(c, first(r.errors));
-    }),
-  );
-  app.patch(
-    '/api/admin/surveys/:id/invites/:inviteId',
-    withId(async (c, id) => {
-      const r = await patchInvite(core, id, c.req.param('inviteId') ?? '', await readJson(c, LIMITS.unlock));
-      return r.ok ? c.json({ ok: true }) : failJson(c, first(r.errors));
-    }),
-  );
-  app.delete(
-    '/api/admin/surveys/:id/invites/:inviteId',
-    withId(async (c, id) => {
-      const r = await removeInvite(core, id, c.req.param('inviteId') ?? '');
-      return r.ok ? c.json({ ok: true }) : failJson(c, first(r.errors));
-    }),
-  );
-
-  app.put(
-    '/api/admin/surveys/:id',
-    withId(async (c, id) => {
-      const published = await publishSurvey(core, id, await readJson(c, LIMITS.admin), {
-        force: c.req.query('force') === '1',
-      });
-      if (!published.ok) return failJson(c, first(published.errors));
-      const { survey, created, password } = published.value;
-      if (survey.share === 'collaborate') await deps.rooms.surveyChanged(id);
-      return c.json({
-        ok: true,
-        url: `${new URL(c.req.url).origin}/s/${id}`,
-        hash: survey.hash,
-        created,
-        ...publishState(survey, deps.clock.now()),
-        ...(password !== undefined ? { password } : {}),
-      });
-    }),
-  );
-
-  app.post(
-    '/api/admin/surveys/:id/password',
-    withId(async (c, id) => {
-      const changed = await changePassword(core, id, await readJson(c, LIMITS.unlock, false));
-      if (!changed.ok) return failJson(c, first(changed.errors));
-      const { password } = changed.value;
-      return c.json({ ok: true, ...(password !== undefined ? { password } : {}) });
-    }),
-  );
-
-  app.post(
-    '/api/admin/surveys/:id/close',
-    withId(async (c, id) => {
-      const r = await closeSurvey(core, id, await readJson(c, LIMITS.unlock, false));
-      if (!r.ok) return failJson(c, first(r.errors));
-      if (r.value.share === 'collaborate') await deps.rooms.surveyChanged(id);
-      return stateJson(c, r.value);
-    }),
-  );
-  app.post(
-    '/api/admin/surveys/:id/hide',
-    withId(async (c, id) => {
-      const r = await hideSurvey(core, id);
-      if (!r.ok) return failJson(c, first(r.errors));
-      if (r.value.share === 'collaborate') await deps.rooms.surveyChanged(id);
-      return stateJson(c, r.value);
-    }),
-  );
-  app.post(
-    '/api/admin/surveys/:id/open',
-    withId(async (c, id) => {
-      const r = await reopenSurvey(core, id, await readJson(c, LIMITS.unlock, false));
-      if (!r.ok) return failJson(c, first(r.errors));
-      if (r.value.share === 'collaborate') await deps.rooms.surveyChanged(id);
-      return stateJson(c, r.value);
-    }),
-  );
-
-  app.delete(
-    '/api/admin/surveys/:id',
-    withId(async (c, id) => {
-      const share = (await deps.repo.getSurvey(id))?.share;
-      const r = await removeSurvey(core, id, c.req.query('confirm'));
-      if (!r.ok) return failJson(c, first(r.errors));
-      if (share === 'collaborate') await deps.rooms.surveyChanged(id);
-      return c.json({ ok: true });
-    }),
-  );
-
-  app.get(
-    '/api/admin/surveys/:id/responses',
-    withId(async (c, id) => {
-      const r = await adminResponses(core, deps.rooms, id);
-      return r.ok ? c.json(r.value) : failJson(c, first(r.errors));
-    }),
-  );
-  app.get(
-    '/api/admin/surveys/:id/aggregate',
-    withId(async (c, id) => {
-      const r = await adminAggregate(core, id);
-      return r.ok ? c.json(r.value) : failJson(c, first(r.errors));
-    }),
-  );
-  app.get(
-    '/api/admin/surveys/:id/table.csv',
-    withId(async (c, id) => {
-      const r = await adminTable(core, id);
-      if (!r.ok) return failJson(c, first(r.errors));
-      return new Response(r.value, {
-        headers: {
-          'content-type': 'text/csv; charset=utf-8',
-          'content-disposition': `attachment; filename="${id}-table.csv"`,
-        },
-      });
-    }),
-  );
-  // 書き出し：どちらも、ダウンロードとして返す（`hidden` でも、管理者には出せる）
-  const attachment = (body: string, contentType: string, filename: string): Response =>
-    new Response(body, {
-      headers: {
-        'content-type': contentType,
-        'content-disposition': `attachment; filename="${filename}"`,
-        'cache-control': 'no-store',
-      },
-    });
-  app.get(
-    '/api/admin/surveys/:id/definition',
-    withId(async (c, id) => {
-      const r = await adminDefinition(core, id);
-      if (!r.ok) return failJson(c, first(r.errors));
-      return attachment(
-        `${JSON.stringify(r.value.definition, null, 2)}\n`,
-        'application/json; charset=utf-8',
-        `${id}.survey.json`,
-      );
-    }),
-  );
-  // `oshiete build` と同じ単体 HTML（顧客向けに、intent などを除く。サーバーにつながない。mermaid は、使う定義にだけ）
-  app.get(
-    '/api/admin/surveys/:id/html',
-    withId(async (c, id) => {
-      const r = await adminDefinition(core, id);
-      if (!r.ok) return failJson(c, first(r.errors));
-      const { definition, hash } = r.value;
-      let mermaidSource: string | undefined;
-      if (usesMermaid(definition)) {
-        const mermaid = await deps.assets.get('mermaid.min.js');
-        invariant(mermaid?.ok, 'mermaid.min.js の静的アセットがありません');
-        mermaidSource = await mermaid.text();
-      }
-      const html = renderOfflineHtml({
-        template: await pageTemplate(),
-        survey: definition,
-        hash,
-        built: deps.clock.now(),
-        ...(mermaidSource === undefined ? {} : { mermaidSource }),
-      });
-      return attachment(html, 'text/html; charset=utf-8', `${id}.html`);
-    }),
-  );
-  app.delete(
-    '/api/admin/surveys/:id/responses/:rid',
-    withId(async (c, id) => {
-      const r = await removeResponse(core, id, c.req.param('rid') ?? '');
-      return r.ok ? c.json({ ok: true }) : failJson(c, first(r.errors));
-    }),
-  );
+  registerAdminRoutes(app, { core, deps, adminAuth, failJson, surveyIdOf, pageTemplate });
 
   return app;
 }
@@ -938,10 +659,4 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
 /** `Last-Event-ID`（最後に受けた rev）。形が違えば、ないものとして扱う（`snapshot` から始まる） */
 function lastEventIdOf(header: string | undefined): number | undefined {
   return header !== undefined && /^\d{1,15}$/.test(header) ? Number(header) : undefined;
-}
-
-function first(errors: readonly HostError[]): HostError {
-  const [e] = errors;
-  invariant(e !== undefined, '失敗には、理由が 1 つ以上あります');
-  return e;
 }

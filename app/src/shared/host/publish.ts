@@ -4,7 +4,7 @@
 import type { SurveyId } from '../ids';
 import { isObject, isString } from '../json';
 import { fail, ok, type Result } from '../result';
-import type { SurveyIssue } from '../survey';
+import type { Survey, SurveyIssue } from '../survey';
 import { hashSurvey, parseSurvey } from '../survey';
 import { utf8 } from './encoding';
 import type { HostError } from './errors';
@@ -68,6 +68,21 @@ async function passwordHashOf(choice: PasswordChoice, core: HostCore): Promise<s
   return choice.kind === 'none' ? null : hashPassword(choice.value, core.random);
 }
 
+/** 定義の検査（公開・差し替えで同じ）：`parseSurvey` → 対象の ID との照合 → 大きさ。`where`＝ID の食い違いを報せる位置と、文面の呼び名 */
+function checkDefinition(
+  definition: unknown,
+  id: SurveyId,
+  where: { readonly path: string; readonly label: string },
+): Result<Survey, HostError> {
+  const parsed = parseSurvey(definition);
+  if (!parsed.ok) return fail(surveyIssues(parsed.errors));
+  const { survey } = parsed.value;
+  if (survey.id !== id) return invalid(where.path, `${where.label}（${id}）と、定義の id（${survey.id}）が違います`);
+  const bytes = utf8(JSON.stringify(definition)).length;
+  if (bytes > DEFINITION_MAX_BYTES) return fail({ kind: 'too-large', bytes, max: DEFINITION_MAX_BYTES });
+  return ok(survey);
+}
+
 export interface Published {
   readonly survey: StoredSurvey;
   readonly created: boolean;
@@ -103,12 +118,9 @@ export async function publishSurvey(
   if (!deadline.ok) return deadline;
 
   const definition = body.value.survey;
-  const parsed = parseSurvey(definition);
-  if (!parsed.ok) return fail(surveyIssues(parsed.errors));
-  const { survey } = parsed.value;
-  if (survey.id !== id) return invalid('survey.id', `URL の id（${id}）と、定義の id（${survey.id}）が違います`);
-  const bytes = utf8(JSON.stringify(definition)).length;
-  if (bytes > DEFINITION_MAX_BYTES) return fail({ kind: 'too-large', bytes, max: DEFINITION_MAX_BYTES });
+  const checked = checkDefinition(definition, id, { path: 'survey.id', label: 'URL の id' });
+  if (!checked.ok) return checked;
+  const survey = checked.value;
 
   const hash = hashSurvey(definition);
   const now = core.clock.now();
@@ -174,12 +186,9 @@ export async function replaceDefinition(
   id: SurveyId,
   definition: unknown,
 ): Promise<Result<StoredSurvey, HostError>> {
-  const parsed = parseSurvey(definition);
-  if (!parsed.ok) return fail(surveyIssues(parsed.errors));
-  const { survey } = parsed.value;
-  if (survey.id !== id) return invalid('definition.id', `対象の id（${id}）と、定義の id（${survey.id}）が違います`);
-  const bytes = utf8(JSON.stringify(definition)).length;
-  if (bytes > DEFINITION_MAX_BYTES) return fail({ kind: 'too-large', bytes, max: DEFINITION_MAX_BYTES });
+  const checked = checkDefinition(definition, id, { path: 'definition.id', label: '対象の id' });
+  if (!checked.ok) return checked;
+  const survey = checked.value;
   const found = await existingOf(core, id);
   if (!found.ok) return found;
   const { total } = await core.repo.countResponses(id);

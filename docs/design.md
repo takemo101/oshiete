@@ -39,6 +39,7 @@ app/                                   開発用ワークスペース（配布�
     server/                            Hono のルート・FileSessionRepository・SSE・合言葉・起動（serverctl）・`.server.json`（server-info）
     host/                              ホスト型の Hono アプリ（`createHostApp`）・D1 のアダプタ・Workers の入口・`schema.sql`・wrangler の雛形
     host-admin/                        管理画面（`/admin`。フレームワークなし）
+    appearance/                        ブラウザの外観（ライト／ダーク／自動）の保存と反映（web と host-admin が共有。DOM を使うので `shared` の外）
     cli/                               コマンド・引数・ヘルプ・標準入出力
     web/                               React の画面（app.html が入口）
       features/question/ features/compare/ features/session/ store/ markdown/

@@ -1,33 +1,21 @@
 // 管理 API の呼び出し（同じオリジン。Basic 認証は、ブラウザが付ける）。失敗は `Result`、ネットワークの異常はここで受けて失敗にする。
 import { fail, ok, type Result } from '../shared/result';
+import { type AggregateResult, parseAggregate } from './api/aggregate';
+import { type Invitee, type IssuedInvite, parseInvitees, parseIssuedList, parseReissued } from './api/invites';
+import { type ApiKey, type CreatedKey, type KeyScope, parseApiKeys, parseCreatedKey } from './api/keys';
+import { isRecord, parseAck } from './api/parse';
+import { parseResponses, type ResponseRow } from './api/responses';
 import {
   type Access,
-  type AggregateResult,
-  type ApiKey,
-  type CreatedKey,
-  type Invitee,
-  type IssuedInvite,
-  isRecord,
-  type KeyScope,
   type PasswordResult,
   type PublishResult,
-  parseAck,
-  parseAggregate,
-  parseApiKeys,
-  parseCreatedKey,
-  parseInvitees,
-  parseIssuedList,
   parsePasswordResult,
   parsePublishResult,
-  parseReissued,
-  parseResponses,
   parseSurveyList,
-  parseWhoami,
-  type ResponseRow,
   type Share,
   type SurveySummary,
-  type Whoami,
-} from './api';
+} from './api/survey';
+import { parseWhoami, type Whoami } from './api/whoami';
 
 export interface Failure {
   readonly kind: 'http' | 'network' | 'shape';

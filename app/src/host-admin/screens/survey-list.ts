@@ -1,5 +1,5 @@
 // 一覧：アンケートを、カードで。主な操作は「集計」。そのほかは「…」のメニュー（回答一覧・設定・削除）にまとめる。
-import type { SurveySummary } from '../api';
+import type { SurveySummary } from '../api/survey';
 import type { AdminContext } from '../context';
 import { formatDateTime, untilLabel } from '../datetime';
 import { el } from '../element';

@@ -1,6 +1,7 @@
 // 入口：埋め込みの定義を読み、ストア・保存・サーバー（AI モード・ホスト型）の同期をつないで、画面を描く。
 import { createRoot } from 'react-dom/client';
-import { invariant, startBrowserTheme } from '../shared';
+import { startBrowserTheme } from '../appearance/browser';
+import { invariant } from '../shared';
 import { App } from './App';
 import { embeddedFailureView } from './boot-view';
 import { readEmbedded } from './embedded';

@@ -1,5 +1,5 @@
 // 設定：公開の状態・パスワード・回答用の URL・削除。
-import type { SurveySummary } from '../api';
+import type { SurveySummary } from '../api/survey';
 import type { AdminContext } from '../context';
 import { el, on } from '../element';
 import { icon } from '../icons';

@@ -1,4 +1,5 @@
 // ホスト型の失敗（Error：想定内で、呼び出し元が対処する）。文字ではなく、判別共用体で持つ。
+import { invariant } from '../result';
 import type { InputIssue } from '../session';
 import type { Access, Share } from './ids';
 
@@ -102,4 +103,11 @@ export function describeHostError(e: HostError): readonly string[] {
     case 'invite-limit':
       return [`招待者は、1 つのアンケートに ${e.max} 人までです`];
   }
+}
+
+/** 失敗の 1 件目（`Result` の失敗には、理由が 1 つ以上ある）。HTTP の状態・JSON と、MCP の結果への変換は、呼び出し側で別 */
+export function firstError(errors: readonly HostError[]): HostError {
+  const [e] = errors;
+  invariant(e !== undefined, '失敗には、理由が 1 つ以上あります');
+  return e;
 }

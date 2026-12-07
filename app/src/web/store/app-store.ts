@@ -36,7 +36,8 @@ import { addedQuestions, arrivalOf, mergeSnapshot } from './live-merge';
 import { currentPage, currentPageIndex, locatePage, type Screen } from './navigation';
 import { checkPage } from './page-check';
 import { restore } from './restore';
-import { acceptPending, itemsOfSnapshot, mergeRoomItems, settlePending } from './room-merge';
+import { createRoomActions } from './room-actions';
+import { settlePending } from './room-merge';
 import { ANONYMOUS, participantName } from './room-name';
 import type {
   AppDeps,
@@ -568,140 +569,18 @@ export function createAppStore(deps: AppDeps): AppStore {
         }
       },
 
-      joinRoom(raw) {
-        const room = get().room;
-        invariant(room && deps.collab, '共同回答でないのに、名前を決めようとしました');
-        const name = participantName(raw);
-        deps.collab.names.save(name === ANONYMOUS ? '' : name);
-        set({ room: { ...room, name } });
-      },
-      adoptRoom(view) {
-        const s = get();
-        const room = s.room;
-        invariant(room, '共同回答でないのに、部屋の状態が届きました');
-        const { meta, room: snapshot } = view;
-        const merged = mergeRoomItems(view.survey, s.sheet, room, itemsOfSnapshot(view.survey, snapshot, {}));
-        const host = meta.host;
-        const passed = host !== null && deadlinePassed(host.deadline, now());
-        const closed = meta.closed || passed || host?.expired === true;
-        const submitted = snapshot.submittedAt !== null;
-        commit({
-          survey: view.survey,
-          hash: view.hash ?? s.hash,
-          sheet: {
-            ...merged.sheet,
-            startedAt: merged.sheet.startedAt ?? snapshot.startedAt,
-            updatedAt: snapshot.updatedAt ?? merged.sheet.updatedAt,
-            finished: submitted,
-          },
-          started: s.started || snapshot.items.length > 0, // 部屋の作成時刻（startedAt）は、「答え始めた」ではない
-          room: {
-            ...room,
-            you: snapshot.you ?? room.you,
-            participants: snapshot.participants,
-            seen: merged.seen,
-            pending: merged.pending,
-            rev: snapshot.rev,
-          },
-          ...withLink({
-            reachable: true,
-            closed,
-            closeMessage: meta.closeMessage,
-            host: host
-              ? hostWith({
-                  deadline: host.deadline,
-                  submitted,
-                  expired: host.expired || (passed && meta.closeMessage === ''),
-                })
-              : (s.link?.host ?? null),
-          }),
-        });
-        show(get().link?.closed ? 'done' : 'intro');
-      },
-      receiveRoomSnapshot(snapshot) {
-        const s = get();
-        const room = s.room;
-        invariant(room, '共同回答でないのに、部屋の状態が届きました');
-        const merged = mergeRoomItems(s.survey, s.sheet, room, itemsOfSnapshot(s.survey, snapshot, room.seen));
-        commit({
-          ...(merged.sheet === s.sheet ? {} : { sheet: merged.sheet }),
-          room: {
-            ...room,
-            you: snapshot.you ?? room.you,
-            participants: snapshot.participants,
-            seen: merged.seen,
-            pending: merged.pending,
-            rev: Math.max(room.rev, snapshot.rev),
-          },
-          ...withLink({ host: hostWith({ submitted: snapshot.submittedAt !== null }) }),
-        });
-      },
-      receiveRoomChange(change) {
-        const s = get();
-        const room = s.room;
-        invariant(room, '共同回答でないのに、部屋の変更が届きました');
-        const merged = mergeRoomItems(s.survey, s.sheet, room, change.items);
-        commit({
-          ...(merged.sheet === s.sheet ? {} : { sheet: merged.sheet }),
-          room: {
-            ...room,
-            participants: change.participants,
-            seen: merged.seen,
-            pending: merged.pending,
-            rev: Math.max(room.rev, change.rev),
-          },
-        });
-      },
-      receiveRoomPresence(participants) {
-        const room = get().room;
-        invariant(room, '共同回答でないのに、参加者の知らせが届きました');
-        set({ room: { ...room, participants } });
-      },
-      receiveRoomSubmitted(submitted) {
-        const room = get().room;
-        invariant(room, '共同回答でないのに、提出の知らせが届きました');
-        commit(withLink({ host: hostWith({ submitted: true }) }));
-        if (room.you === null || submitted.byPid !== room.you)
-          set({ toast: toast(`${submitted.by || ANONYMOUS}さんが提出しました`) });
-      },
-      focusQuestion(qid, typing) {
-        const room = get().room;
-        if (!room || (room.focus === qid && room.typing === typing)) return;
-        set({ room: { ...room, focus: qid, typing } }); // 同じカードの中で動いても、持っている更新は、取り込まない（「反映する」を、押せるように）
-      },
-      blurQuestion(qid) {
-        const room = get().room;
-        if (!room || room.focus !== qid) return;
-        set({ room: { ...room, focus: null, typing: false } });
-        settleRoom();
-      },
-      acceptRemote(qid) {
-        const s = get();
-        const room = s.room;
-        const accepted = room ? acceptPending(s.sheet, room.pending, qid) : null;
-        if (!room || !accepted) return;
-        const unsent = new Set(room.unsent);
-        unsent.delete(qid); // 取り込んだら、自分の（まだ送っていない）変更は、捨てる
-        commit({ sheet: accepted.sheet, room: { ...room, pending: accepted.pending, unsent } });
-      },
-      settleOps(sent, ack) {
-        const s = get();
-        const room = s.room;
-        invariant(room, '共同回答でないのに、変更の結果が届きました');
-        const unsent = new Set(room.unsent);
-        const seen = { ...room.seen };
-        const pending = { ...room.pending };
-        for (const [qid, answer] of sent) {
-          if (!ack.settled.includes(qid)) continue;
-          if (s.sheet.answers[qid] === answer) unsent.delete(qid); // あとから直していなければ、送り終えた
-          seen[qid] = Math.max(seen[qid] ?? 0, ack.rev);
-          if ((pending[qid]?.rev ?? Infinity) <= ack.rev) delete pending[qid]; // 自分の変更が、あと：自分の勝ち
-        }
-        set({ room: { ...room, unsent, seen, pending, rev: Math.max(room.rev, ack.rev) } });
-        settleRoom();
-        commit(withLink({ reachable: true }));
-        set({ savedAt: now() });
-      },
+      ...createRoomActions({
+        get,
+        set,
+        commit,
+        show,
+        withLink,
+        hostWith,
+        toast,
+        now,
+        settleRoom,
+        collab: deps.collab ?? null,
+      }),
 
       notify(message, ms) {
         set({ toast: toast(message, ms) });

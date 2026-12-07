@@ -14,7 +14,7 @@ import {
 } from '../../../shared';
 import { parseDefinition } from '../../definition';
 import { answerValue, pin } from '../../persistence/sheet-schema';
-import { NO_SERVER_META, type ServerMeta, serverMeta } from './api';
+import { NO_SERVER_META, questionId, type ServerMeta, serverMeta } from './api';
 import { type ApiFailure, createRequester, HOST_HEADERS, openEventStream, parseJson, summarize } from './http';
 
 /** 参加者（`pid` は、先頭 8 文字） */
@@ -114,16 +114,6 @@ export interface RoomApi {
   /** SSE につなぐ。切れたら、つなぎ直す */
   connect(events: RoomEvents): { close(): void };
 }
-
-const questionId = z.pipe(
-  z.string(),
-  z.transform((raw, ctx) => {
-    const parsed = parseQuestionId(raw);
-    if (parsed.ok) return parsed.value;
-    ctx.issues.push({ code: 'custom', message: String(parsed.errors), input: raw });
-    return z.NEVER;
-  }),
-);
 
 const entryPin = z.extend(pin, { where: z.catch(z.string(), '') });
 
