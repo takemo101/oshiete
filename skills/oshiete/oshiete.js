@@ -31,7 +31,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var import_node_child_process4 = __toESM(require("node:child_process"), 1);
 var import_node_crypto6 = __toESM(require("node:crypto"), 1);
 var import_node_fs20 = __toESM(require("node:fs"), 1);
-var import_node_path22 = __toESM(require("node:path"), 1);
+var import_node_path23 = __toESM(require("node:path"), 1);
 var import_promises3 = require("node:timers/promises");
 
 // src/server/host-dev.ts
@@ -2084,10 +2084,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path23) {
-  if (!path23)
+function getElementAtPath(obj, path24) {
+  if (!path24)
     return obj;
-  return path23.reduce((acc, key) => acc?.[key], obj);
+  return path24.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -2427,11 +2427,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path23, issues) {
+function prefixIssues(path24, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path23);
+    iss.path.unshift(path24);
     return iss;
   });
 }
@@ -2893,16 +2893,16 @@ function flattenError(error62, mapper = (issue3) => issue3.message) {
 }
 function formatError(error62, mapper = (issue3) => issue3.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path23 = []) => {
+  const processError = (error63, path24 = []) => {
     for (const issue3 of error63.issues) {
       if (issue3.code === "invalid_union" && issue3.errors.length) {
-        issue3.errors.map((issues) => processError({ issues }, [...path23, ...issue3.path]));
+        issue3.errors.map((issues) => processError({ issues }, [...path24, ...issue3.path]));
       } else if (issue3.code === "invalid_key") {
-        processError({ issues: issue3.issues }, [...path23, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path24, ...issue3.path]);
       } else if (issue3.code === "invalid_element") {
-        processError({ issues: issue3.issues }, [...path23, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path24, ...issue3.path]);
       } else {
-        const fullpath = [...path23, ...issue3.path];
+        const fullpath = [...path24, ...issue3.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue3));
         } else {
@@ -2941,17 +2941,17 @@ function formatError(error62, mapper = (issue3) => issue3.message) {
 }
 function treeifyError(error62, mapper = (issue3) => issue3.message) {
   const result = { errors: [] };
-  const processError = (error63, path23 = []) => {
+  const processError = (error63, path24 = []) => {
     var _a3;
     for (const issue3 of error63.issues) {
       if (issue3.code === "invalid_union" && issue3.errors.length) {
-        issue3.errors.map((issues) => processError({ issues }, [...path23, ...issue3.path]));
+        issue3.errors.map((issues) => processError({ issues }, [...path24, ...issue3.path]));
       } else if (issue3.code === "invalid_key") {
-        processError({ issues: issue3.issues }, [...path23, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path24, ...issue3.path]);
       } else if (issue3.code === "invalid_element") {
-        processError({ issues: issue3.issues }, [...path23, ...issue3.path]);
+        processError({ issues: issue3.issues }, [...path24, ...issue3.path]);
       } else {
-        const fullpath = [...path23, ...issue3.path];
+        const fullpath = [...path24, ...issue3.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue3));
           continue;
@@ -2990,8 +2990,8 @@ function treeifyError(error62, mapper = (issue3) => issue3.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path23 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path23) {
+  const path24 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path24) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -20129,13 +20129,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path23 = ref.slice(1).split("/").filter(Boolean);
-  if (path23.length === 0) {
+  const path24 = ref.slice(1).split("/").filter(Boolean);
+  if (path24.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path23[0] === defsKey) {
-    const key = path23[1] === void 0 ? void 0 : decodeJSONPointerSegment(path23[1]);
+  if (path24[0] === defsKey) {
+    const key = path24[1] === void 0 ? void 0 : decodeJSONPointerSegment(path24[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -21022,12 +21022,12 @@ var IssueCollector = class {
   constructor(outer) {
     this.outer = outer;
   }
-  error(path23, message) {
-    this.errors.push({ path: path23, message });
+  error(path24, message) {
+    this.errors.push({ path: path24, message });
   }
-  warn(path23, message) {
-    if (this.outer) this.outer.warn(path23, message);
-    else this.warnings.push({ path: path23, message });
+  warn(path24, message) {
+    if (this.outer) this.outer.warn(path24, message);
+    else this.warnings.push({ path: path24, message });
   }
   get failed() {
     return this.errors.length > 0;
@@ -23411,7 +23411,7 @@ var webRandom = {
 // src/shared/host/publish.ts
 var DEFINITION_MAX_BYTES = 18e5;
 var CLOSE_MESSAGE_MAX = 1e3;
-var invalid = (path23, message) => fail({ kind: "invalid-input", issues: [{ path: path23, message }] });
+var invalid = (path24, message) => fail({ kind: "invalid-input", issues: [{ path: path24, message }] });
 function parsePasswordChoice(body) {
   const { password: password2, noPassword } = body;
   if (noPassword !== void 0 && typeof noPassword !== "boolean")
@@ -23424,12 +23424,12 @@ function parsePasswordChoice(body) {
   }
   return ok(noPassword === true ? { kind: "none" } : void 0);
 }
-function parseDeadline(v, path23) {
+function parseDeadline(v, path24) {
   if (v === null) return ok(null);
   if (!isString(v) || !/^\d{4}-\d{2}-\d{2}/.test(v))
-    return invalid(path23, "ISO 8601 \u306E\u65E5\u6642\uFF08\u4F8B: 2026-12-31T23:59:00+09:00\uFF09\u304B null \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+    return invalid(path24, "ISO 8601 \u306E\u65E5\u6642\uFF08\u4F8B: 2026-12-31T23:59:00+09:00\uFF09\u304B null \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
   const ms = Date.parse(v);
-  return Number.isNaN(ms) ? invalid(path23, "\u65E5\u6642\u3068\u3057\u3066\u8AAD\u3081\u307E\u305B\u3093") : ok(new Date(ms).toISOString());
+  return Number.isNaN(ms) ? invalid(path24, "\u65E5\u6642\u3068\u3057\u3066\u8AAD\u3081\u307E\u305B\u3093") : ok(new Date(ms).toISOString());
 }
 var asBody = (raw2) => isObject2(raw2) ? ok(raw2) : invalid("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
 var surveyIssues = (issues) => ({
@@ -23716,7 +23716,7 @@ function compareQuestion(survey, id) {
   if (q.type !== "compare") return fail({ kind: "not-compare", question: id });
   return ok(q);
 }
-var remapSection = (path23, offset) => path23.replace(
+var remapSection = (path24, offset) => path24.replace(
   /^sections\[(\d+)\]/,
   (whole, i) => Number(i) >= offset ? `append[${Number(i) - offset}]` : whole
 );
@@ -23746,8 +23746,8 @@ function appendSections(current, append) {
   const parsed = parseSurvey(trial);
   if (!parsed.ok) {
     for (const issue3 of parsed.errors) {
-      const path23 = remapSection(issue3.path, offset);
-      if (!covered.has(path23)) errors.push({ kind: "invalid-definition", path: path23, message: issue3.message });
+      const path24 = remapSection(issue3.path, offset);
+      if (!covered.has(path24)) errors.push({ kind: "invalid-definition", path: path24, message: issue3.message });
     }
     return fail(...errors);
   }
@@ -23785,11 +23785,11 @@ function withOptions(raw2, additions) {
     raw2
   );
 }
-function remapAddition(path23, firstIndex, base) {
-  const m = /^(?:sections\[\d+\]\.)?questions\[\d+\]\(([^)]*)\)(.*)$/.exec(path23);
+function remapAddition(path24, firstIndex, base) {
+  const m = /^(?:sections\[\d+\]\.)?questions\[\d+\]\(([^)]*)\)(.*)$/.exec(path24);
   const qid = m?.[1];
   const i = qid === void 0 ? void 0 : firstIndex.get(qid);
-  if (m === null || qid === void 0 || i === void 0) return path23;
+  if (m === null || qid === void 0 || i === void 0) return path24;
   const tail2 = (m[2] ?? "").replace(/^\.options\[(\d+)\]/, (whole, k) => {
     const shifted = Number(k) - (base.get(qid) ?? 0);
     return shifted >= 0 ? `.options[${shifted}]` : whole;
@@ -24193,13 +24193,13 @@ function setZodMessages(messages) {
 }
 function issuesOf(error62, prefix, rootMessage, allowedKeys) {
   return error62.issues.map((issue3) => {
-    const path23 = [prefix, ...issue3.path.map(String)].filter((p) => p !== "").join(".");
+    const path24 = [prefix, ...issue3.path.map(String)].filter((p) => p !== "").join(".");
     if (issue3.code === "unrecognized_keys") {
       const allowed = allowedKeys ? `\uFF08\u4F7F\u3048\u308B\u306E\u306F ${allowedKeys.join("\u30FB")} \u3067\u3059\uFF09` : "";
-      return { path: path23, message: `\u672A\u77E5\u306E\u30AD\u30FC\u3067\u3059: ${issue3.keys.join("\u3001")}${allowed}` };
+      return { path: path24, message: `\u672A\u77E5\u306E\u30AD\u30FC\u3067\u3059: ${issue3.keys.join("\u3001")}${allowed}` };
     }
-    if (issue3.code === "invalid_type" && issue3.path.length === 0 && rootMessage) return { path: path23, message: rootMessage };
-    return { path: path23, message: issue3.message };
+    if (issue3.code === "invalid_type" && issue3.path.length === 0 && rootMessage) return { path: path24, message: rootMessage };
+    return { path: path24, message: issue3.message };
   });
 }
 function parseBy(schema, raw2, opts = {}) {
@@ -24900,7 +24900,7 @@ var ROOM_LIMITS = {
   contributorsMax: 50
 };
 var ANONYMOUS_NAME = "\u533F\u540D";
-var issue2 = (path23, message) => fail({ path: path23, message });
+var issue2 = (path24, message) => fail({ path: path24, message });
 function parseParticipantName(raw2) {
   if (raw2 === void 0 || raw2 === null) return ok(ANONYMOUS_NAME);
   if (typeof raw2 !== "string") return issue2("name", "\u6587\u5B57\u5217\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
@@ -24910,10 +24910,10 @@ function parseParticipantName(raw2) {
   if (/[\p{Cc}\u2028\u2029]/u.test(name)) return issue2("name", "\u5236\u5FA1\u6587\u5B57\u306F\u4F7F\u3048\u307E\u305B\u3093");
   return ok(name);
 }
-function parseFocus(raw2, path23) {
+function parseFocus(raw2, path24) {
   if (raw2 === null) return ok(null);
   const qid = parseQuestionId(raw2);
-  return qid.ok ? ok(qid.value) : issue2(path23, qid.errors.join(" "));
+  return qid.ok ? ok(qid.value) : issue2(path24, qid.errors.join(" "));
 }
 function bodyOf(raw2) {
   return isObject2(raw2) ? ok(raw2) : issue2("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
@@ -25460,6 +25460,14 @@ function extractEmbeddedSurvey(html) {
   }
 }
 
+// src/shared/theme/theme.ts
+var THEME_STORAGE_KEY = "oshiete-theme";
+var THEME_ATTRIBUTE = "data-theme";
+
+// src/shared/theme/boot-script.ts
+var THEME_BOOT_SCRIPT = `(function(){var r=document.documentElement;var t=null;try{t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)})}catch(e){t=null}if(t==="light"||t==="dark"){r.setAttribute(${JSON.stringify(THEME_ATTRIBUTE)},t)}else{r.removeAttribute(${JSON.stringify(THEME_ATTRIBUTE)})}})();
+`;
+
 // src/host/access-keys.ts
 var ACCESS_KEYS_TTL_MS = 60 * 60 * 1e3;
 var ACCESS_KEYS_REFRESH_MS = 60 * 1e3;
@@ -25622,26 +25630,26 @@ var throwNestingLimitExceeded = () => {
 };
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/url.js
-var splitPath = (path23) => {
-  const paths = path23.split("/");
+var splitPath = (path24) => {
+  const paths = path24.split("/");
   if (paths[0] === "") paths.shift();
   return paths;
 };
 var splitRoutingPath = (routePath2) => {
-  const { groups, path: path23 } = extractGroupsFromPath(routePath2);
-  const paths = splitPath(path23);
+  const { groups, path: path24 } = extractGroupsFromPath(routePath2);
+  const paths = splitPath(path24);
   return replaceGroupMarks(paths, groups);
 };
-var extractGroupsFromPath = (path23) => {
+var extractGroupsFromPath = (path24) => {
   const groups = [];
-  path23 = path23.replace(/\{[^}]+\}/g, (match2, index) => {
+  path24 = path24.replace(/\{[^}]+\}/g, (match2, index) => {
     const mark = `@${index}`;
     groups.push([mark, match2]);
     return mark;
   });
   return {
     groups,
-    path: path23
+    path: path24
   };
 };
 var replaceGroupMarks = (paths, groups) => {
@@ -25704,12 +25712,12 @@ var getPath = (request2) => {
       const queryIndex = url2.indexOf("?", i);
       const hashIndex = url2.indexOf("#", i);
       const end = queryIndex === -1 ? hashIndex === -1 ? void 0 : hashIndex : hashIndex === -1 ? queryIndex : Math.min(queryIndex, hashIndex);
-      const path23 = url2.slice(start, end);
-      const decoded = tryDecode(path23, decodeURIWithPreservedPercent);
-      if (/%(?![0-9A-Fa-f]{2})/.test(path23)) {
+      const path24 = url2.slice(start, end);
+      const decoded = tryDecode(path24, decodeURIWithPreservedPercent);
+      if (/%(?![0-9A-Fa-f]{2})/.test(path24)) {
         const rewritten = new URL("http://localhost");
         rewritten.pathname = decoded.replace(/[\\\t\n\r]/g, encodeURIComponent);
-        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path23.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
+        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path24.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
       }
       return decoded;
     } else if (charCode === 63 || charCode === 35) break;
@@ -25724,9 +25732,9 @@ var mergePath = (base, sub, ...rest) => {
   if (rest.length) sub = mergePath(sub, ...rest);
   return `${base?.[0] === "/" ? "" : "/"}${base}${sub === "/" ? "" : `${base?.at(-1) === "/" ? "" : "/"}${sub?.[0] === "/" ? sub.slice(1) : sub}`}`;
 };
-var checkOptionalParameter = (path23) => {
-  if (path23.charCodeAt(path23.length - 1) !== 63 || !path23.includes(":")) return null;
-  const segments = path23.split("/");
+var checkOptionalParameter = (path24) => {
+  if (path24.charCodeAt(path24.length - 1) !== 63 || !path24.includes(":")) return null;
+  const segments = path24.split("/");
   const results = [];
   let basePath = "";
   segments.forEach((segment) => {
@@ -25837,9 +25845,9 @@ var HonoRequest = class {
   */
   path;
   bodyCache = {};
-  constructor(request2, path23 = "/", matchResult = [[]]) {
+  constructor(request2, path24 = "/", matchResult = [[]]) {
     this.raw = request2;
-    this.path = path23;
+    this.path = path24;
     this.#matchResult = matchResult;
   }
   param(key) {
@@ -26534,14 +26542,14 @@ var UnsupportedPathError = class extends Error {
 var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/mount.js
-var countTrailingSlashes = (path23) => {
-  let index = path23.length;
-  while (index > 0 && path23.charCodeAt(index - 1) === 47) index--;
-  return path23.length - index;
+var countTrailingSlashes = (path24) => {
+  let index = path24.length;
+  while (index > 0 && path24.charCodeAt(index - 1) === 47) index--;
+  return path24.length - index;
 };
 var getPathPrefixLength = (c, pathPrefix, routePath2) => {
   if (!/[:*]/.test(pathPrefix)) return pathPrefix.length;
-  const path23 = c.req.path;
+  const path24 = c.req.path;
   const matchResult = c.req[GET_MATCH_RESULT];
   const paramNames = /* @__PURE__ */ new Set();
   let length = 0;
@@ -26557,8 +26565,8 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
       const value = matchResult.length === 2 ? matchResult[1][matchResult[0][c.req.routeIndex][1][pattern[1]]] : matchResult[0][c.req.routeIndex][1][pattern[1]];
       length += value.length + 1;
     } else if (pattern || part.endsWith("*")) {
-      const end = path23.indexOf("/", length + 1);
-      length = end === -1 ? path23.length : end;
+      const end = path24.indexOf("/", length + 1);
+      length = end === -1 ? path24.length : end;
     } else length += part.length + 1;
   }
   return length;
@@ -26566,23 +26574,23 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
 var createMountedRequest = (c, pathPrefix, routePath2) => {
   if (/[^/]\*$/.test(routePath2)) throw new Error(`mount(): Wildcard must follow "/" in "${routePath2}".`);
   const prefixLength = getPathPrefixLength(c, pathPrefix, routePath2);
-  const path23 = c.req.path.slice(prefixLength) || "/";
-  if (prefixLength > c.req.path.length || path23[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path23)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const path24 = c.req.path.slice(prefixLength) || "/";
+  if (prefixLength > c.req.path.length || path24[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path24)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawUrl = c.req.raw.url;
   if (/^[^/?#]*\/\/[^/?#\\]*[?#\\]/.test(rawUrl)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawPathEnd = rawUrl.search(/[?#]/);
   const rawTrailingSlashes = countTrailingSlashes(rawPathEnd === -1 ? rawUrl : rawUrl.slice(0, rawPathEnd));
   if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
   const url2 = new URL(rawUrl);
-  url2.pathname = path23.replace(/[\\\t\n\r]/g, encodeURIComponent);
-  if (path23.includes("%")) {
+  url2.pathname = path24.replace(/[\\\t\n\r]/g, encodeURIComponent);
+  if (path24.includes("%")) {
     let decoded;
     try {
-      decoded = decodeURI(path23);
+      decoded = decodeURI(path24);
     } catch {
     }
     if (decoded === void 0) {
-      if (tryDecode(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path23) throw new HTTPException(400, { message: "Invalid mounted path" });
+      if (tryDecode(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path24) throw new HTTPException(400, { message: "Invalid mounted path" });
     }
   }
   return new Request(url2, c.req.raw);
@@ -26628,8 +26636,8 @@ var Hono = class Hono2 {
         return this;
       };
     });
-    this.on = (method, path23, ...handlers) => {
-      for (const p of [path23].flat()) {
+    this.on = (method, path24, ...handlers) => {
+      for (const p of [path24].flat()) {
         this.#path = p;
         for (const m of [method].flat()) {
           const methodName = m.toUpperCase();
@@ -26683,8 +26691,8 @@ var Hono = class Hono2 {
   * app.route("/api", app2) // GET /api/user
   * ```
   */
-  route(path23, app) {
-    const subApp = this.basePath(path23);
+  route(path24, app) {
+    const subApp = this.basePath(path24);
     app.routes.map((r) => {
       let handler;
       if (app.errorHandler === errorHandler) handler = r.handler;
@@ -26709,9 +26717,9 @@ var Hono = class Hono2 {
   * const api = new Hono().basePath('/api')
   * ```
   */
-  basePath(path23) {
+  basePath(path24) {
     const subApp = this.#clone();
-    subApp._basePath = mergePath(this._basePath, path23);
+    subApp._basePath = mergePath(this._basePath, path24);
     return subApp;
   }
   /**
@@ -26789,7 +26797,7 @@ var Hono = class Hono2 {
   * })
   * ```
   */
-  mount(path23, applicationHandler, options) {
+  mount(path24, applicationHandler, options) {
     let replaceRequest;
     let optionHandler;
     if (options) {
@@ -26820,18 +26828,18 @@ var Hono = class Hono2 {
       if (res) return res;
       await next();
     };
-    this.#addRoute("ALL", mergePath(path23, "*"), handler);
+    this.#addRoute("ALL", mergePath(path24, "*"), handler);
     return this;
   }
-  #addRoute(method, path23, handler, baseRoutePath) {
-    path23 = mergePath(this._basePath, path23);
+  #addRoute(method, path24, handler, baseRoutePath) {
+    path24 = mergePath(this._basePath, path24);
     const r = {
       basePath: baseRoutePath !== void 0 ? mergePath(this._basePath, baseRoutePath) : this._basePath,
-      path: path23,
+      path: path24,
       method,
       handler
     };
-    this.router.add(method, path23, [handler, r]);
+    this.router.add(method, path24, [handler, r]);
     this.routes.push(r);
   }
   #handleError(err, c) {
@@ -26840,10 +26848,10 @@ var Hono = class Hono2 {
   }
   #dispatch(request2, executionCtx, env, method) {
     if (method === "HEAD") return (async () => new Response(null, await this.#dispatch(request2, executionCtx, env, "GET")))();
-    const path23 = this.getPath(request2, { env });
-    const matchResult = this.router.match(method, path23);
+    const path24 = this.getPath(request2, { env });
+    const matchResult = this.router.match(method, path24);
     const c = new Context(request2, {
-      path: path23,
+      path: path24,
       matchResult,
       env,
       executionCtx,
@@ -26931,19 +26939,19 @@ var createNullObject = () => /* @__PURE__ */ Object.create(null);
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/matcher.js
 var emptyParam = [];
-function match(method, path23) {
+function match(method, path24) {
   const matchers = this.buildAllMatchers();
-  const match2 = ((method2, path24) => {
+  const match2 = ((method2, path25) => {
     const matcher = matchers[method2] || matchers["ALL"];
-    const staticMatch = matcher[2][path24];
+    const staticMatch = matcher[2][path25];
     if (staticMatch) return staticMatch;
-    const match3 = path24.match(matcher[0]);
+    const match3 = path25.match(matcher[0]);
     if (!match3) return [[], emptyParam];
     const index = match3.indexOf("", 1);
     return [matcher[1][index], match3];
   });
   this.match = match2;
-  return match2(method, path23);
+  return match2(method, path24);
 }
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/node.js
@@ -27036,11 +27044,11 @@ var Trie = class {
   #root = new Node();
   #index = 0;
   paths = createNullObject();
-  insert(path23, isStatic) {
+  insert(path24, isStatic) {
     const keys = [];
     if (isStatic) {
-      this.#root.insert(path23.split(""), -1, [], this.#context, keys);
-      this.paths[path23] = [
+      this.#root.insert(path24.split(""), -1, [], this.#context, keys);
+      this.paths[path24] = [
         -1,
         [],
         keys
@@ -27049,7 +27057,7 @@ var Trie = class {
     }
     const paramAssoc = [];
     const groups = [];
-    let markedPath = path23;
+    let markedPath = path24;
     for (let i = 0; ; ) {
       let replaced = false;
       markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
@@ -27070,7 +27078,7 @@ var Trie = class {
       }
     }
     this.#root.insert(tokens, this.#index, paramAssoc, this.#context, keys);
-    this.paths[path23] = [
+    this.paths[path24] = [
       this.#index++,
       paramAssoc,
       keys
@@ -27123,14 +27131,14 @@ var RegExpRouter = class {
     this.#handlers = { ["ALL"]: [] };
     this.#tries = { ["ALL"]: new Trie() };
   }
-  #insertPath(method, path23) {
+  #insertPath(method, path24) {
     try {
-      this.#tries[method].insert(path23, !/\*|\/:/.test(path23));
+      this.#tries[method].insert(path24, !/\*|\/:/.test(path24));
     } catch (e) {
-      throw e === PATH_ERROR ? new UnsupportedPathError(path23) : e;
+      throw e === PATH_ERROR ? new UnsupportedPathError(path24) : e;
     }
   }
-  add(method, path23, handler) {
+  add(method, path24, handler) {
     const handlers = this.#handlers;
     if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     const tries = this.#tries;
@@ -27139,12 +27147,12 @@ var RegExpRouter = class {
       handlers[method] = [...handlers["ALL"]];
       for (const p in tries["ALL"].paths) this.#insertPath(method, p);
     }
-    if (path23 === "/*") path23 = "*";
+    if (path24 === "/*") path24 = "*";
     const methods = method === "ALL" ? Object.keys(handlers) : [method];
-    const paths = checkOptionalParameter(path23) || [path23];
-    for (const path24 of paths) for (const m of methods) {
-      if (!tries[m].paths[path24]) this.#insertPath(m, path24);
-      handlers[m].push([handler, path24]);
+    const paths = checkOptionalParameter(path24) || [path24];
+    for (const path25 of paths) for (const m of methods) {
+      if (!tries[m].paths[path25]) this.#insertPath(m, path25);
+      handlers[m].push([handler, path25]);
     }
   }
   match = match;
@@ -27169,14 +27177,14 @@ var RegExpRouter = class {
       }, createNullObject())];
     });
     const wildcards = Object.keys(own2).filter((p) => endsWithWildcard(trie.paths[p][2]));
-    for (const path23 in trie.paths) {
-      const [index, , keys] = trie.paths[path23];
-      const indexes2 = [...own2[path23]];
-      for (const p of wildcards) if (p !== path23 && covers(trie.paths[p][2], keys)) indexes2.push(...own2[p]);
+    for (const path24 in trie.paths) {
+      const [index, , keys] = trie.paths[path24];
+      const indexes2 = [...own2[path24]];
+      for (const p of wildcards) if (p !== path24 && covers(trie.paths[p][2], keys)) indexes2.push(...own2[p]);
       const data = indexes2.sort((a, b) => a - b).map((i) => entries[i]);
       if (index === -1) {
         const last = Math.max(-1, ...data.flatMap(([, map2]) => Object.values(map2)));
-        staticMap[path23] = [data, last === -1 ? emptyParam : path23.match(regexp).slice(0, last + 1)];
+        staticMap[path24] = [data, last === -1 ? emptyParam : path24.match(regexp).slice(0, last + 1)];
       } else handlerData[index] = data;
     }
     return [
@@ -27195,15 +27203,15 @@ var SmartRouter = class {
   constructor(init2) {
     this.#routers = init2.routers;
   }
-  add(method, path23, handler) {
+  add(method, path24, handler) {
     if (!this.#routes) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     this.#routes.push([
       method,
-      path23,
+      path24,
       handler
     ]);
   }
-  match(method, path23) {
+  match(method, path24) {
     if (!this.#routes) throw new Error("Fatal error");
     const routers = this.#routers;
     const routes = this.#routes;
@@ -27214,7 +27222,7 @@ var SmartRouter = class {
       const router = routers[i];
       try {
         for (let i2 = 0, len2 = routes.length; i2 < len2; i2++) router.add(...routes[i2]);
-        res = router.match(method, path23);
+        res = router.match(method, path24);
       } catch (e) {
         if (e instanceof UnsupportedPathError) continue;
         throw e;
@@ -27243,9 +27251,9 @@ var Node3 = class Node4 {
   #patterns = [];
   #pattern;
   #params = emptyParams;
-  insert(method, path23, handler) {
+  insert(method, path24, handler) {
     let curNode = this;
-    const parts = splitRoutingPath(path23);
+    const parts = splitRoutingPath(path24);
     const possibleKeys = /* @__PURE__ */ new Set();
     let i = 0;
     for (const p of parts) {
@@ -27283,11 +27291,11 @@ var Node3 = class Node4 {
       }
     }
   }
-  search(method, path23) {
+  search(method, path24) {
     const handlerSets = [];
     this.#params = emptyParams;
     let curNodes = [this];
-    const parts = splitPath(path23);
+    const parts = splitPath(path24);
     const curNodesQueue = [];
     const len = parts.length;
     let partOffsets = null;
@@ -27323,13 +27331,13 @@ var Node3 = class Node4 {
           if (matcher !== true) {
             if (!partOffsets) {
               partOffsets = [];
-              let offset = path23[0] === "/" ? 1 : 0;
+              let offset = path24[0] === "/" ? 1 : 0;
               for (let p = 0; p < len; p++) {
                 partOffsets[p] = offset;
                 offset += parts[p].length + 1;
               }
             }
-            const restPathString = path23.slice(partOffsets[i]);
+            const restPathString = path24.slice(partOffsets[i]);
             const m = matcher.exec(restPathString);
             if (m) {
               if (!Object.hasOwn(params, name)) params[name] = m[0];
@@ -27370,11 +27378,11 @@ var Node3 = class Node4 {
 var TrieRouter = class {
   name = "TrieRouter";
   #node = new Node3();
-  add(method, path23, handler) {
-    for (const result of checkOptionalParameter(path23) || [path23]) this.#node.insert(method, result, handler);
+  add(method, path24, handler) {
+    for (const result of checkOptionalParameter(path24) || [path24]) this.#node.insert(method, result, handler);
   }
-  match(method, path23) {
-    return this.#node.search(method, path23);
+  match(method, path24) {
+    return this.#node.search(method, path24);
   }
 };
 
@@ -27570,7 +27578,10 @@ input{box-sizing:border-box;width:100%;font:inherit;padding:.5rem .6rem;border:1
 button{margin-top:1rem;font:inherit;padding:.5rem 1.25rem;border:0;border-radius:.4rem;background:#1d4ed8;color:#fff;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
 .err{color:#b91c1c;font-weight:600}
-@media (prefers-color-scheme:dark){body{background:#0f172a;color:#e2e8f0}main{background:#1e293b;border-color:#475569}input{background:#0f172a;color:inherit}.err{color:#fca5a5}}`;
+/* \u5916\u89B3\uFF1AOS \u306B\u5F93\u3046\uFF08\u65E2\u5B9A\uFF09\u304B\u3001/theme.js \u304C\u4ED8\u3051\u308B <html data-theme> \u3067\u9078\u3076\u3002\u6697\u3044\u8272\u306F\u30012 \u901A\u308A\u306B\u9069\u7528\u3059\u308B\uFF08\u4E2D\u8EAB\u306F\u540C\u3058\uFF09 */
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) body{background:#0f172a;color:#e2e8f0}:root:not([data-theme=light]) main{background:#1e293b;border-color:#475569}:root:not([data-theme=light]) input{background:#0f172a;color:inherit}:root:not([data-theme=light]) .err{color:#fca5a5}}
+:root[data-theme=dark] body{background:#0f172a;color:#e2e8f0}:root[data-theme=dark] main{background:#1e293b;border-color:#475569}:root[data-theme=dark] input{background:#0f172a;color:inherit}:root[data-theme=dark] .err{color:#fca5a5}`;
 function page(title, body) {
   return `<!doctype html>
 <html lang="ja">
@@ -27578,6 +27589,7 @@ function page(title, body) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<script src="/theme.js"></script>
 <title>${escapeHtml(title)}</title>
 <style>${STYLE}</style>
 </head>
@@ -27635,7 +27647,7 @@ var ADMIN_CSP = [
   "base-uri 'none'",
   "frame-ancestors 'none'"
 ].join("; ");
-var PLAIN_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+var PLAIN_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 function statusOf2(e) {
   switch (e.kind) {
     case "not-found":
@@ -27768,6 +27780,7 @@ function createHostApp(deps) {
   );
   app.get("/", (c) => c.html(rootPage(), 200, { "content-security-policy": PLAIN_CSP }));
   app.get("/favicon.ico", (c) => c.body(null, 204));
+  app.get("/theme.js", (c) => c.body(THEME_BOOT_SCRIPT, 200, { "content-type": "text/javascript; charset=utf-8" }));
   const asset = async (name, contentType2, headers = {}) => {
     const got = await deps.assets.get(name);
     if (got === void 0 || !got.ok) return new Response("\u898B\u3064\u304B\u308A\u307E\u305B\u3093\n", { status: 404 });
@@ -29367,6 +29380,8 @@ var BOOLEAN_FLAGS = {
   force: "force",
   "dry-run": "dryRun",
   "no-password": "noPassword",
+  "no-backup": "noBackup",
+  "keep-data": "keepData",
   help: "help",
   version: "version"
 };
@@ -29390,7 +29405,9 @@ var VALUE_FLAGS = {
   share: "share",
   password: "password",
   deadline: "deadline",
-  message: "message"
+  message: "message",
+  backup: "backup",
+  confirm: "confirm"
 };
 var SHORT_FLAGS = { "-h": "help", "-v": "version", "-o": "out" };
 function parseArgs(argv) {
@@ -29402,6 +29419,8 @@ function parseArgs(argv) {
     force: false,
     dryRun: false,
     noPassword: false,
+    noBackup: false,
+    keepData: false,
     help: false,
     version: false
   };
@@ -30388,6 +30407,22 @@ function readWranglerConfig(text, file2) {
   const db = parsed.data.d1_databases[0];
   return ok({ name: parsed.data.name, databaseName: db?.database_name ?? "", databaseId: db?.database_id ?? "" });
 }
+var DestroySchema = external_exports.object({
+  name: external_exports.string().min(1),
+  d1_databases: external_exports.array(external_exports.object({ database_name: external_exports.string().min(1) })).optional()
+});
+function readDestroyTargets(text, file2) {
+  let raw2;
+  try {
+    raw2 = JSON.parse(stripJsonc(text));
+  } catch (e) {
+    return fail(`${file2} \u3092\u8AAD\u3081\u307E\u305B\u3093: ${e instanceof Error ? e.message : e}`);
+  }
+  const parsed = DestroySchema.safeParse(raw2);
+  if (!parsed.success) return fail(`${file2} \u306B\u3001name\uFF08Worker \u306E\u540D\u524D\uFF09\u304C\u5FC5\u8981\u3067\u3059`);
+  const { name, d1_databases } = parsed.data;
+  return ok({ name, databaseName: d1_databases?.[0]?.database_name ?? `${name}-db` });
+}
 var DATABASE_ID = /("database_id"\s*:\s*)"[^"]*"/;
 function setDatabaseId(text, id) {
   if (!DATABASE_ID.test(text)) return fail('wrangler.jsonc \u306B "database_id" \u306E\u884C\u304C\u3042\u308A\u307E\u305B\u3093\u3002\u624B\u3067\u66F8\u304D\u8DB3\u3057\u3066\u304F\u3060\u3055\u3044');
@@ -30549,6 +30584,16 @@ function init(args, ctx) {
   };
 }
 
+// src/cli/commands/host/wrangler-output.ts
+var WRANGLER = ["--yes", "wrangler"];
+var TAIL_LINES = 12;
+function tail(out, secrets) {
+  let text = `${out.stdout}
+${out.stderr}`;
+  for (const s of secrets) if (s.length >= 4) text = text.replaceAll(s, "***");
+  return text.split(/\r?\n/).filter((l) => l.trim() !== "").slice(-TAIL_LINES).join("\n");
+}
+
 // src/cli/commands/host/wrangler-vars.ts
 function skipTrivia(text, from) {
   let i = from;
@@ -30689,7 +30734,6 @@ ${lines.map((l) => `${l},`).join("\n")}`;
 }
 
 // src/cli/commands/host/deploy.ts
-var WRANGLER = ["--yes", "wrangler"];
 var ADMINS_SECRET = "OSHIETE_ADMINS";
 var SESSION_SECRET = "OSHIETE_SESSION_SECRET";
 var VAR_AUTH = "OSHIETE_AUTH";
@@ -30699,14 +30743,7 @@ var HIDDEN = "\uFF08\u5024\u306F\u6A19\u6E96\u5165\u529B\u3067\u6E21\u3057\u307E
 var UUID = /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/;
 var DATABASE_ID_LINE = /database_id["']?\s*[:=]\s*["']([0-9a-fA-F-]{36})["']/;
 var WORKERS_URL = /https:\/\/[A-Za-z0-9._-]+\.workers\.dev/;
-var TAIL_LINES = 12;
 var show = (s) => `npx ${[...WRANGLER, ...s.args].join(" ")}${s.stdin === void 0 ? "" : `  ${HIDDEN}`}`;
-function tail(out, secrets) {
-  let text = `${out.stdout}
-${out.stderr}`;
-  for (const s of secrets) if (s.length >= 4) text = text.replaceAll(s, "***");
-  return text.split(/\r?\n/).filter((l) => l.trim() !== "").slice(-TAIL_LINES).join("\n");
-}
 function adminsSource(args, ctx, auth) {
   const file2 = args.flags.adminsFile;
   let raw2;
@@ -30927,57 +30964,8 @@ ${out.stderr}`;
   }
 }
 
-// src/cli/commands/host/dev.ts
-var import_node_path19 = __toESM(require("node:path"), 1);
-var DEFAULT_PORT = 8787;
-async function dev(args, ctx) {
-  const root = projectRoot(args.flags, ctx.cwd);
-  const port = args.flags.port === void 0 ? DEFAULT_PORT : Number(args.flags.port);
-  if (!Number.isInteger(port) || port < 0 || port > 65535)
-    return failure2([`--port \u306F\u30010\u301C65535 \u306E\u6574\u6570\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044: ${JSON.stringify(args.flags.port)}`]);
-  const authText = ctx.host.env("OSHIETE_AUTH");
-  const authMode = authText === void 0 || authText === "" ? void 0 : parseAuthMode(authText);
-  if (authMode && !authMode.ok) return failure2(authMode.errors.map((e) => `OSHIETE_AUTH: ${e}`));
-  const auth = authMode?.value ?? "basic";
-  const raw2 = ctx.host.env("OSHIETE_ADMINS");
-  if (raw2 === void 0 || raw2.trim() === "")
-    return failure2([
-      auth === "access" ? "\u7BA1\u7406\u8005\u3092\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS \u306B\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF081 \u884C\u306B 1 \u3064\uFF1A\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u3001\u307E\u305F\u306F token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID>\uFF09\u3002\u4F8B: OSHIETE_AUTH=access OSHIETE_ADMINS=me@example.com oshiete host dev" : "\u7BA1\u7406\u8005\u3092\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS \u306B\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF081 \u884C\u306B 1 \u4EBA\uFF1A\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3002\u4F8B: OSHIETE_ADMINS=admin:secret oshiete host dev"
-    ]);
-  const admins = parseAdmins2(raw2, auth);
-  if (!admins.ok) return failure2(admins.errors.map((e) => `OSHIETE_ADMINS: ${e}`));
-  const server = await ctx.host.startDev({
-    port,
-    dir: import_node_path19.default.join(oshieteDir(root), "host-dev"),
-    admins: admins.value.text,
-    sessionSecret: ctx.host.env("OSHIETE_SESSION_SECRET") || void 0,
-    publicDir: import_node_path19.default.join(ctx.host.templateDir, "public"),
-    // 認証の設定は、検査せずに、そのまま渡す（足りなければ、管理者の経路が 503 になる）。JWKS のファイルは、手元の試し用
-    auth,
-    accessTeam: ctx.host.env("OSHIETE_ACCESS_TEAM") || void 0,
-    accessAud: ctx.host.env("OSHIETE_ACCESS_AUD") || void 0,
-    accessJwksFile: ctx.host.env("OSHIETE_ACCESS_JWKS_FILE") || void 0
-  });
-  ctx.lines.begin();
-  await ctx.lines.write(
-    JSON.stringify({
-      ok: true,
-      url: server.url,
-      adminUrl: `${server.url}/admin`,
-      auth,
-      ...auth === "access" ? {
-        note: "\u7BA1\u7406\u753B\u9762\u30FB\u7BA1\u7406\u8005 API \u306F\u3001Cloudflare Access \u306E JWT\uFF08\u30D8\u30C3\u30C0\u30FC Cf-Access-Jwt-Assertion \u304B Cookie CF_Authorization\uFF09\u3092\u3001OSHIETE_ACCESS_TEAM\u30FBOSHIETE_ACCESS_AUD\u30FBOSHIETE_ACCESS_JWKS_FILE\uFF08\u624B\u5143\u306E\u8A66\u3057\u7528\u306E\u516C\u958B\u9375\uFF09\u3067\u691C\u8A3C\u3057\u307E\u3059\u3002OSHIETE_ADMINS \u306F\u3001\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u30FBtoken:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID> \u3067\u3059\u3002Ctrl-C \u3067\u6B62\u307E\u308A\u307E\u3059"
-      } : {
-        user: admins.value.firstUser,
-        note: "\u7BA1\u7406\u753B\u9762\u30FB\u7BA1\u7406\u8005 API \u306F Basic \u8A8D\u8A3C\uFF08OSHIETE_ADMINS \u306E\u30E6\u30FC\u30B6\u30FC\u540D\u3068\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3067\u3059\u3002Ctrl-C \u3067\u6B62\u307E\u308A\u307E\u3059",
-        next: `OSHIETE_HOST_PASSWORD=\u2026 oshiete host publish survey.json --share distribute --url ${server.url} --user ${admins.value.firstUser}`
-      }
-    })
-  );
-  await ctx.host.interrupted();
-  await server.close();
-  return void 0;
-}
+// src/cli/commands/host/destroy.ts
+var import_node_path20 = __toESM(require("node:path"), 1);
 
 // src/cli/commands/host/schemas.ts
 var Share = external_exports.enum(["distribute", "collaborate"]);
@@ -31264,6 +31252,249 @@ function connect(args, ctx) {
   return ok({ root, client: new HttpHostClient({ baseUrl, credentials: credentials.value, fetch: ctx.host.fetch }) });
 }
 
+// src/cli/commands/host/pull.ts
+var import_node_path19 = __toESM(require("node:path"), 1);
+function writeAnswerFiles(out, body) {
+  const checked = inspectSurvey(body.survey).result;
+  const survey = checked.ok ? checked.value : void 0;
+  const files = [];
+  for (const r of body.responses) {
+    const name = `${r.rid}.md`;
+    writeOutputFile(import_node_path19.default.join(out, name), toAnswersFile(survey, r.doc));
+    files.push(name);
+  }
+  return files;
+}
+async function pull(args, ctx) {
+  const id = sessionArg(args.pos[0], "host pull <id> [--out <dir>] [--csv <file>]");
+  if (!id.ok) return failure2(id.errors);
+  const conn = connect(args, ctx);
+  if (!conn.ok) return failure2(conn.errors);
+  const { client, root } = conn.value;
+  const got = await client.responses(id.value);
+  if (!got.ok) return failure2(got.errors);
+  const out = args.flags.out ? import_node_path19.default.resolve(ctx.cwd, args.flags.out) : import_node_path19.default.join(oshieteDir(root), "host-answers", id.value);
+  const files = writeAnswerFiles(out, got.value);
+  let csvFile;
+  if (args.flags.csv) {
+    const csv = await client.tableCsv(id.value);
+    if (!csv.ok) return failure2(csv.errors, { out, files });
+    csvFile = import_node_path19.default.resolve(ctx.cwd, args.flags.csv);
+    writeOutputFile(csvFile, csv.value);
+  }
+  const submitted = got.value.responses.filter((r) => r.status === "submitted").length;
+  return {
+    ok: true,
+    id: id.value,
+    out,
+    count: files.length,
+    submitted,
+    partial: files.length - submitted,
+    files,
+    ...csvFile === void 0 ? {} : { csv: csvFile }
+  };
+}
+
+// src/cli/commands/host/destroy.ts
+var ALREADY_GONE = /does not exist|not found|couldn'?t find|could not find|no such|\b10007\b|\b7404\b/i;
+var show2 = (s) => `npx ${[...WRANGLER, ...s.args].join(" ")}`;
+async function backupAll(args, ctx, dir) {
+  const conn = connect(args, ctx);
+  if (!conn.ok) return { ok: false, errors: conn.errors };
+  const { client } = conn.value;
+  const list2 = await client.listSurveys();
+  if (!list2.ok) return { ok: false, errors: list2.errors };
+  const surveys = [];
+  for (const s of list2.value) {
+    const id = parseSurveyId(s.id);
+    if (!id.ok) return { ok: false, errors: [`\u30DB\u30B9\u30C8\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306E id \u304C\u3001\u4E0D\u6B63\u3067\u3059: ${JSON.stringify(s.id)}`] };
+    const responses = await client.responses(id.value);
+    if (!responses.ok) return { ok: false, errors: responses.errors };
+    const definition = await client.definitionText(id.value);
+    if (!definition.ok) return { ok: false, errors: definition.errors };
+    const csv = await client.tableCsv(id.value);
+    if (!csv.ok) return { ok: false, errors: csv.errors };
+    const out = import_node_path20.default.join(dir, id.value);
+    writeAnswerFiles(out, responses.value);
+    writeOutputFile(import_node_path20.default.join(out, "definition.survey.json"), definition.value);
+    writeOutputFile(import_node_path20.default.join(out, "table.csv"), csv.value);
+    surveys.push({ id: id.value, respondents: responses.value.responses.length });
+  }
+  return { ok: true, backup: { dir, surveys } };
+}
+async function destroy(args, ctx) {
+  const { flags } = args;
+  const root = projectRoot(flags, ctx.cwd);
+  const dirName = flags.dir ?? DEFAULT_DIR;
+  const dir = import_node_path20.default.resolve(root, dirName);
+  const configName = `${dirName}/wrangler.jsonc`;
+  const text = readInputText(import_node_path20.default.join(dir, "wrangler.jsonc"), configName);
+  if (!text.ok)
+    return failure2([
+      ...text.errors,
+      "\u6D88\u3059\u5BFE\u8C61\u306E Worker \u306E\u540D\u524D\u3092\u3001wrangler.jsonc \u304B\u3089\u8AAD\u307F\u307E\u3059\uFF08--dir \u3067\u5834\u6240\u3092\u6307\u5B9A\u3067\u304D\u307E\u3059\uFF09"
+    ]);
+  const target = readDestroyTargets(text.value, configName);
+  if (!target.ok) return failure2(target.errors);
+  const { name, databaseName } = target.value;
+  const dry = flags.dryRun;
+  const errors = [];
+  if (flags.backup !== void 0 && flags.noBackup) errors.push("--backup \u3068 --no-backup \u306F\u3001\u540C\u6642\u306B\u4F7F\u3048\u307E\u305B\u3093");
+  else if ((flags.backup === void 0 || flags.backup === "") && !flags.noBackup)
+    errors.push(
+      "\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\u306E\u6307\u5B9A\u304C\u5FC5\u8981\u3067\u3059\u3002\u6D88\u3059\u524D\u306B\u3001\u5168\u30A2\u30F3\u30B1\u30FC\u30C8\u3092\u66F8\u304D\u51FA\u3059\u306A\u3089 --backup <dir>\uFF08\u4F8B: --backup backup/\uFF09\u3001\u66F8\u304D\u51FA\u3055\u305A\u306B\u6D88\u3059\u306A\u3089 --no-backup \u3092\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044"
+    );
+  if (!dry) {
+    if (flags.confirm === void 0)
+      errors.push(
+        `\u6D88\u3059\u5BFE\u8C61\u306F\u3001Worker\u300C${name}\u300D${flags.keepData ? "" : `\u3068 D1\u300C${databaseName}\u300D`}\u3067\u3059\u3002\u9593\u9055\u3044\u306A\u3051\u308C\u3070\u3001--confirm ${name} \u3092\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044`
+      );
+    else if (flags.confirm !== name)
+      errors.push(
+        `--confirm \u304C\u3001wrangler.jsonc \u306E name \u3068\u4E00\u81F4\u3057\u307E\u305B\u3093\uFF08\u6307\u5B9A: ${JSON.stringify(flags.confirm)}\u3001name: ${JSON.stringify(name)}\uFF09\u3002\u4F55\u3082\u5B9F\u884C\u3057\u3066\u3044\u307E\u305B\u3093`
+      );
+  }
+  if (errors.length > 0) return failure2(errors, { worker: name, d1: flags.keepData ? null : databaseName });
+  const steps = [
+    { label: `Worker\u300C${name}\u300D\u3092\u6D88\u3059`, args: ["delete", name, "--force"] },
+    ...flags.keepData ? [] : [{ label: `D1\u300C${databaseName}\u300D\u3092\u6D88\u3059`, args: ["d1", "delete", databaseName, "-y"] }]
+  ];
+  const backupDir = flags.backup === void 0 ? void 0 : import_node_path20.default.resolve(ctx.cwd, flags.backup);
+  const base = { worker: name, d1: flags.keepData ? null : databaseName };
+  const warnings = [];
+  if (dry)
+    return {
+      ok: true,
+      dryRun: true,
+      ...base,
+      cwd: dir,
+      backup: backupDir === void 0 ? null : { dir: backupDir, surveys: [] },
+      commands: steps.map(show2),
+      done: [],
+      remaining: steps.map((s) => s.label),
+      warnings: [
+        ...backupDir === void 0 ? ["--no-backup \u306A\u306E\u3067\u3001\u56DE\u7B54\u306F\u3001\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\u3055\u308C\u305A\u306B\u6D88\u3048\u307E\u3059"] : [
+          `--dry-run \u306A\u306E\u3067\u3001\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\u306F\u53D6\u3063\u3066\u3044\u307E\u305B\u3093\uFF08\u5B9F\u884C\u3067\u306F\u3001\u5168\u30A2\u30F3\u30B1\u30FC\u30C8\u3092 ${backupDir}/<id>/ \u306B\u66F8\u304D\u51FA\u3057\u3066\u304B\u3089\u6D88\u3057\u307E\u3059\uFF09`
+        ]
+      ],
+      next: []
+    };
+  let backup = null;
+  if (backupDir !== void 0) {
+    const result = await backupAll(args, ctx, backupDir);
+    if (!result.ok)
+      return failure2(
+        [...result.errors, "\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\u306B\u5931\u6557\u3057\u305F\u306E\u3067\u3001\u4F55\u3082\u6D88\u3057\u3066\u3044\u307E\u305B\u3093\uFF08\u56DE\u7B54\u3082\u3001Worker \u3082\u3001D1 \u3082\u3001\u305D\u306E\u307E\u307E\u3067\u3059\uFF09"],
+        { ...base, backup: null, done: [], remaining: steps.map((s) => s.label) }
+      );
+    backup = result.backup;
+  } else warnings.push("--no-backup \u3092\u6307\u5B9A\u3057\u305F\u306E\u3067\u3001\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\u306F\u53D6\u3063\u3066\u3044\u307E\u305B\u3093");
+  const done2 = [];
+  for (const [i, step] of steps.entries()) {
+    const out = await ctx.host.runner.run({
+      command: "npx",
+      args: [...WRANGLER, ...step.args],
+      cwd: dir
+    });
+    if (out.code === 0) done2.push(step.label);
+    else if (ALREADY_GONE.test(`${out.stdout}
+${out.stderr}`)) {
+      done2.push(`${step.label}\uFF08\u3059\u3067\u306B\u7121\u3044\uFF09`);
+      warnings.push(
+        `\u300C${step.label}\u300D\u306F\u3001wrangler \u306E\u51FA\u529B\u306E\u6587\u8A00\uFF08not found \u7CFB\uFF09\u3067\u3001\u3059\u3067\u306B\u7121\u3044\u3068\u5224\u65AD\u3057\u307E\u3057\u305F\u3002\u6587\u8A00\u306B\u983C\u3063\u305F\u5224\u65AD\u3067\u3059\u3002\u9055\u3063\u3066\u3044\u305F\u3089\u3001Cloudflare \u306E\u30C0\u30C3\u30B7\u30E5\u30DC\u30FC\u30C9\u3067\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044`
+      );
+    } else
+      return failure2([`wrangler \u306E\u300C${step.label}\u300D\u306B\u5931\u6557\u3057\u307E\u3057\u305F\uFF08\u7D42\u4E86\u30B3\u30FC\u30C9 ${out.code}\uFF09`, tail(out, [])], {
+        ...base,
+        backup,
+        done: done2,
+        remaining: steps.slice(i).map((s) => s.label),
+        warnings,
+        next: ["\u539F\u56E0\u3092\u76F4\u3057\u3066\u3001\u540C\u3058\u30B3\u30DE\u30F3\u30C9\u3092\u3001\u3082\u3046\u4E00\u5EA6\u5B9F\u884C\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u6E08\u3093\u3060\u624B\u9806\u306F\u3001\u98DB\u3070\u3055\u308C\u307E\u3059\uFF09"]
+      });
+  }
+  const config2 = readHostConfig(root);
+  if (!config2.ok) return failure2(config2.errors, { ...base, backup, done: done2, remaining: [] });
+  if (config2.value.url !== void 0 || config2.value.adminsSet || config2.value.sessionSecretSet) {
+    const saved = updateHostConfig(root, { url: void 0, adminsSet: void 0, sessionSecretSet: void 0 });
+    if (!saved.ok) return failure2(saved.errors, { ...base, backup, done: done2, remaining: [] });
+  }
+  return {
+    ok: true,
+    dryRun: false,
+    ...base,
+    backup,
+    done: done2,
+    remaining: [],
+    warnings,
+    next: [
+      ...config2.value.auth === "access" ? [
+        "Cloudflare Zero Trust \u306E\u30C0\u30C3\u30B7\u30E5\u30DC\u30FC\u30C9\u3067\u3001Access \u306E\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u3068\u3001\u30B5\u30FC\u30D3\u30B9\u30C8\u30FC\u30AF\u30F3\u3092\u6D88\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u3053\u306E\u30B3\u30DE\u30F3\u30C9\u3067\u306F\u3001\u6D88\u3057\u3066\u3044\u307E\u305B\u3093\uFF09"
+      ] : [],
+      "Durable Objects\u30FB\u30B7\u30FC\u30AF\u30EC\u30C3\u30C8\u30FB\u30AB\u30B9\u30BF\u30E0\u30C9\u30E1\u30A4\u30F3\u304C\u3001Cloudflare \u306B\u6B8B\u3063\u3066\u3044\u306A\u3044\u304B\u3092\u3001\u30C0\u30C3\u30B7\u30E5\u30DC\u30FC\u30C9\u3067\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF08\u78BA\u304B\u3081\u3066\u3044\u307E\u305B\u3093\uFF09",
+      ...flags.keepData ? [
+        `D1\u300C${databaseName}\u300D\u306F\u3001\u6D88\u3057\u3066\u3044\u307E\u305B\u3093\uFF08--keep-data\uFF09\u3002\u3044\u3089\u306A\u3051\u308C\u3070: npx wrangler d1 delete ${databaseName}`
+      ] : [],
+      `\u624B\u5143\u306E ${dirName}/\u30FB\u7BA1\u7406\u8005\u306E\u4E00\u89A7\uFF08admins.txt \u306A\u3069\uFF09${backup ? `\u30FB\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\uFF08${backup.dir}\uFF09` : ""}\u306F\u3001\u6D88\u3057\u3066\u3044\u307E\u305B\u3093\u3002\u3044\u3089\u306A\u3044\u3082\u306E\u3092\u3001\u624B\u3067\u6D88\u3057\u3066\u304F\u3060\u3055\u3044`,
+      ...flags.keepData ? [] : [
+        `\u3082\u3046\u4E00\u5EA6\u30C7\u30D7\u30ED\u30A4\u3059\u308B\u3068\u304D\u306F\u3001${dirName}/wrangler.jsonc \u306E "database_id" \u3092\u3001\u7A7A "" \u306B\u623B\u3057\u3066\u304F\u3060\u3055\u3044\uFF08D1 \u3092\u4F5C\u308A\u76F4\u3057\u307E\u3059\uFF09`
+      ]
+    ]
+  };
+}
+
+// src/cli/commands/host/dev.ts
+var import_node_path21 = __toESM(require("node:path"), 1);
+var DEFAULT_PORT = 8787;
+async function dev(args, ctx) {
+  const root = projectRoot(args.flags, ctx.cwd);
+  const port = args.flags.port === void 0 ? DEFAULT_PORT : Number(args.flags.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535)
+    return failure2([`--port \u306F\u30010\u301C65535 \u306E\u6574\u6570\u3067\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044: ${JSON.stringify(args.flags.port)}`]);
+  const authText = ctx.host.env("OSHIETE_AUTH");
+  const authMode = authText === void 0 || authText === "" ? void 0 : parseAuthMode(authText);
+  if (authMode && !authMode.ok) return failure2(authMode.errors.map((e) => `OSHIETE_AUTH: ${e}`));
+  const auth = authMode?.value ?? "basic";
+  const raw2 = ctx.host.env("OSHIETE_ADMINS");
+  if (raw2 === void 0 || raw2.trim() === "")
+    return failure2([
+      auth === "access" ? "\u7BA1\u7406\u8005\u3092\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS \u306B\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF081 \u884C\u306B 1 \u3064\uFF1A\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u3001\u307E\u305F\u306F token:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID>\uFF09\u3002\u4F8B: OSHIETE_AUTH=access OSHIETE_ADMINS=me@example.com oshiete host dev" : "\u7BA1\u7406\u8005\u3092\u3001\u74B0\u5883\u5909\u6570 OSHIETE_ADMINS \u306B\u5165\u308C\u3066\u304F\u3060\u3055\u3044\uFF081 \u884C\u306B 1 \u4EBA\uFF1A\u30E6\u30FC\u30B6\u30FC\u540D:\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3002\u4F8B: OSHIETE_ADMINS=admin:secret oshiete host dev"
+    ]);
+  const admins = parseAdmins2(raw2, auth);
+  if (!admins.ok) return failure2(admins.errors.map((e) => `OSHIETE_ADMINS: ${e}`));
+  const server = await ctx.host.startDev({
+    port,
+    dir: import_node_path21.default.join(oshieteDir(root), "host-dev"),
+    admins: admins.value.text,
+    sessionSecret: ctx.host.env("OSHIETE_SESSION_SECRET") || void 0,
+    publicDir: import_node_path21.default.join(ctx.host.templateDir, "public"),
+    // 認証の設定は、検査せずに、そのまま渡す（足りなければ、管理者の経路が 503 になる）。JWKS のファイルは、手元の試し用
+    auth,
+    accessTeam: ctx.host.env("OSHIETE_ACCESS_TEAM") || void 0,
+    accessAud: ctx.host.env("OSHIETE_ACCESS_AUD") || void 0,
+    accessJwksFile: ctx.host.env("OSHIETE_ACCESS_JWKS_FILE") || void 0
+  });
+  ctx.lines.begin();
+  await ctx.lines.write(
+    JSON.stringify({
+      ok: true,
+      url: server.url,
+      adminUrl: `${server.url}/admin`,
+      auth,
+      ...auth === "access" ? {
+        note: "\u7BA1\u7406\u753B\u9762\u30FB\u7BA1\u7406\u8005 API \u306F\u3001Cloudflare Access \u306E JWT\uFF08\u30D8\u30C3\u30C0\u30FC Cf-Access-Jwt-Assertion \u304B Cookie CF_Authorization\uFF09\u3092\u3001OSHIETE_ACCESS_TEAM\u30FBOSHIETE_ACCESS_AUD\u30FBOSHIETE_ACCESS_JWKS_FILE\uFF08\u624B\u5143\u306E\u8A66\u3057\u7528\u306E\u516C\u958B\u9375\uFF09\u3067\u691C\u8A3C\u3057\u307E\u3059\u3002OSHIETE_ADMINS \u306F\u3001\u30E1\u30FC\u30EB\u30A2\u30C9\u30EC\u30B9\u30FBtoken:<\u30AF\u30E9\u30A4\u30A2\u30F3\u30C8 ID> \u3067\u3059\u3002Ctrl-C \u3067\u6B62\u307E\u308A\u307E\u3059"
+      } : {
+        user: admins.value.firstUser,
+        note: "\u7BA1\u7406\u753B\u9762\u30FB\u7BA1\u7406\u8005 API \u306F Basic \u8A8D\u8A3C\uFF08OSHIETE_ADMINS \u306E\u30E6\u30FC\u30B6\u30FC\u540D\u3068\u30D1\u30B9\u30EF\u30FC\u30C9\uFF09\u3067\u3059\u3002Ctrl-C \u3067\u6B62\u307E\u308A\u307E\u3059",
+        next: `OSHIETE_HOST_PASSWORD=\u2026 oshiete host publish survey.json --share distribute --url ${server.url} --user ${admins.value.firstUser}`
+      }
+    })
+  );
+  await ctx.host.interrupted();
+  await server.close();
+  return void 0;
+}
+
 // src/cli/commands/host/export.ts
 var USAGE2 = "host export <id> [--html] [-o <file>] [--force]";
 var BAD_REPLY = "\u30B5\u30FC\u30D0\u30FC\u306E\u8FD4\u4E8B\u3092\u8AAD\u3081\u307E\u305B\u3093\u3002oshiete \u306E\u30D0\u30FC\u30B8\u30E7\u30F3\u304C\u3001\u30DB\u30B9\u30C8\u3068\u5408\u3063\u3066\u3044\u308B\u304B\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044";
@@ -31371,45 +31602,6 @@ async function publish(args, ctx) {
   };
 }
 
-// src/cli/commands/host/pull.ts
-var import_node_path20 = __toESM(require("node:path"), 1);
-async function pull(args, ctx) {
-  const id = sessionArg(args.pos[0], "host pull <id> [--out <dir>] [--csv <file>]");
-  if (!id.ok) return failure2(id.errors);
-  const conn = connect(args, ctx);
-  if (!conn.ok) return failure2(conn.errors);
-  const { client, root } = conn.value;
-  const got = await client.responses(id.value);
-  if (!got.ok) return failure2(got.errors);
-  const out = args.flags.out ? import_node_path20.default.resolve(ctx.cwd, args.flags.out) : import_node_path20.default.join(oshieteDir(root), "host-answers", id.value);
-  const checked = inspectSurvey(got.value.survey).result;
-  const survey = checked.ok ? checked.value : void 0;
-  const files = [];
-  for (const r of got.value.responses) {
-    const name = `${r.rid}.md`;
-    writeOutputFile(import_node_path20.default.join(out, name), toAnswersFile(survey, r.doc));
-    files.push(name);
-  }
-  let csvFile;
-  if (args.flags.csv) {
-    const csv = await client.tableCsv(id.value);
-    if (!csv.ok) return failure2(csv.errors, { out, files });
-    csvFile = import_node_path20.default.resolve(ctx.cwd, args.flags.csv);
-    writeOutputFile(csvFile, csv.value);
-  }
-  const submitted = got.value.responses.filter((r) => r.status === "submitted").length;
-  return {
-    ok: true,
-    id: id.value,
-    out,
-    count: files.length,
-    submitted,
-    partial: files.length - submitted,
-    files,
-    ...csvFile === void 0 ? {} : { csv: csvFile }
-  };
-}
-
 // src/cli/commands/host/state.ts
 var LABEL = {
   open: "\u516C\u958B\u4E2D",
@@ -31507,7 +31699,8 @@ var HOST_SUBS = [
   "close",
   "hide",
   "open",
-  "password"
+  "password",
+  "destroy"
 ];
 var isHostSub = (s) => HOST_SUBS.some((n) => n === s);
 
@@ -31523,7 +31716,8 @@ var HANDLERS = {
   close,
   hide: hide2,
   open: open2,
-  password
+  password,
+  destroy
 };
 async function host(args, ctx) {
   const sub = args.pos[0];
@@ -31650,11 +31844,11 @@ async function poll(args, ctx) {
 
 // src/cli/commands/open.ts
 var import_node_fs19 = __toESM(require("node:fs"), 1);
-var import_node_path21 = __toESM(require("node:path"), 1);
+var import_node_path22 = __toESM(require("node:path"), 1);
 var looksLikeSurveyFile = (target, cwd) => {
   if (/\.json$/i.test(target)) return true;
   try {
-    return import_node_fs19.default.statSync(import_node_path21.default.resolve(cwd, target)).isFile();
+    return import_node_fs19.default.statSync(import_node_path22.default.resolve(cwd, target)).isFile();
   } catch {
     return false;
   }
@@ -31825,7 +32019,7 @@ async function watch(args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.4.3" : "0.0.0-dev";
+var VERSION = true ? "0.5.0" : "0.0.0-dev";
 
 // src/cli/help.ts
 var ROOT_OPT = {
@@ -31884,6 +32078,16 @@ var CONN_AUTH_OPT = {
   flag: "--auth <basic|access>",
   text: "\u7BA1\u7406\u8005\u306E\u8A8D\u8A3C\u306E\u65B9\u5F0F\uFF08\u65E2\u5B9A: .oshiete/host.json \u306E auth\u3001\u306A\u3051\u308C\u3070 basic\uFF09\u3002access \u306E\u3068\u304D\u306F\u3001\u74B0\u5883\u5909\u6570 OSHIETE_HOST_ACCESS_CLIENT_ID\u30FBOSHIETE_HOST_ACCESS_CLIENT_SECRET\uFF08Access \u306E\u30B5\u30FC\u30D3\u30B9\u30C8\u30FC\u30AF\u30F3\u3002\u4FDD\u5B58\u3057\u306A\u3044\uFF09"
 };
+var BACKUP_OPT = {
+  flag: "--backup <dir>",
+  text: "\u6D88\u3059\u524D\u306B\u3001\u5168\u30A2\u30F3\u30B1\u30FC\u30C8\u3092 <dir>/<id>/ \u306B\u66F8\u304D\u51FA\u3059\uFF08<rid>.md\u30FBdefinition.survey.json\u30FBtable.csv\uFF09\u30021 \u3064\u3067\u3082\u5931\u6557\u3057\u305F\u3089\u3001\u4F55\u3082\u6D88\u3055\u306A\u3044\u3002--no-backup \u306E\u3069\u3061\u3089\u304B\u304C\u5FC5\u9808"
+};
+var NO_BACKUP_OPT = { flag: "--no-backup", text: "\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\u3092\u53D6\u3089\u305A\u306B\u6D88\u3059\uFF08\u56DE\u7B54\u306F\u3001\u623B\u305B\u306A\u3044\uFF09" };
+var CONFIRM_OPT = {
+  flag: "--confirm <Worker \u540D>",
+  text: "wrangler.jsonc \u306E name \u3068\u3001\u540C\u3058\u540D\u524D\uFF08\u6253\u3061\u9593\u9055\u3044\u3067\u6D88\u3055\u306A\u3044\u305F\u3081\u306E\u78BA\u8A8D\uFF09\u3002--dry-run \u306E\u3068\u304D\u306F\u3001\u7701\u3051\u308B"
+};
+var KEEP_DATA_OPT = { flag: "--keep-data", text: "D1\uFF08\u56DE\u7B54\u306E\u30C7\u30FC\u30BF\u30D9\u30FC\u30B9\uFF09\u306F\u3001\u6D88\u3055\u306A\u3044\uFF08Worker \u3060\u3051\u6D88\u3059\uFF09" };
 var DRY_RUN_OPT = { flag: "--dry-run", text: "\u5B9F\u884C\u3059\u308B\u30B3\u30DE\u30F3\u30C9\u3060\u3051\u3092\u51FA\u3059\uFF08\u79D8\u5BC6\u306F\u3001\u4F0F\u305B\u308B\u3002\u4F55\u3082\u5B9F\u884C\u3057\u306A\u3044\uFF09" };
 var PORT_OPT = { flag: "--port <N>", text: "\u5F85\u3061\u53D7\u3051\u308B\u30DD\u30FC\u30C8\uFF08\u65E2\u5B9A: 8787\uFF09" };
 var URL_OPT = {
@@ -32150,6 +32354,39 @@ var HOST_DOCS = {
     options: [PASSWORD_OPT, NO_PASSWORD_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
     output: ['{"ok", "id", "noPassword", "password"?, "note"}', FAIL],
     examples: [{ note: "\u4F5C\u308A\u76F4\u3059", cmd: ["oshiete host password hearing"] }]
+  },
+  destroy: {
+    synopsis: "host destroy",
+    summary: "\u30C7\u30D7\u30ED\u30A4\u3057\u305F\u30DB\u30B9\u30C8\uFF08Worker \u3068 D1\uFF09\u3092\u6D88\u3059\uFF08\u53D6\u308A\u8FD4\u3057\u304C\u3064\u304B\u306A\u3044\uFF09",
+    usage: "host destroy [--dir oshiete-host] (--backup <dir> | --no-backup) --confirm <Worker \u540D> [--keep-data] [--dry-run]",
+    detail: [
+      "\u53D6\u308A\u8FD4\u3057\u304C\u3064\u304B\u306A\u3044\u306E\u3067\u3001\u6B21\u3092\u6E80\u305F\u3055\u306A\u3044\u3068\u3001\u4F55\u3082\u5B9F\u884C\u3057\u306A\u3044\uFF1A--confirm \u304C wrangler.jsonc \u306E name \u3068\u4E00\u81F4\u3059\u308B\uFF08--dry-run \u306F\u3001\u7701\u3051\u308B\uFF09\u3002--backup <dir> \u304B --no-backup \u306E\u3001\u3069\u3061\u3089\u304B\u3092\u4ED8\u3051\u308B\u3002",
+      "--backup <dir>\uFF1A\u30C7\u30D7\u30ED\u30A4\u6E08\u307F\u306E\u30DB\u30B9\u30C8\u304B\u3089\u3001\u5168\u30A2\u30F3\u30B1\u30FC\u30C8\u3092 <dir>/<id>/ \u306B\u66F8\u304D\u51FA\u3057\u3066\u304B\u3089\u6D88\u3059\uFF08<rid>.md \u306F host pull \u3068\u540C\u3058\u3002definition.survey.json \u306F host export \u306E\u5B9A\u7FA9\u3002table.csv\uFF09\u30021 \u3064\u3067\u3082\u5931\u6557\u3057\u305F\u3089\u3001\u4F55\u3082\u6D88\u3055\u306A\u3044\u3002\u63A5\u7D9A\u306F\u3001\u307B\u304B\u306E host \u30B3\u30DE\u30F3\u30C9\u3068\u540C\u3058\uFF08host.json\u30FB\u74B0\u5883\u5909\u6570\u3002basic \u304B access\uFF09\u3002",
+      "\u6D88\u3059\u9806\uFF1Anpx --yes wrangler delete <name> --force \u2192 npx --yes wrangler d1 delete <D1 \u540D> -y\uFF08--keep-data \u306E\u3068\u304D\u306F\u3001D1 \u306F\u6B8B\u3059\uFF09\u3002\u9014\u4E2D\u3067\u5931\u6557\u3057\u305F\u3089\u3001\u305D\u3053\u3067\u6B62\u307E\u308A\u3001done\u30FBremaining \u306B\u3001\u6E08\u3093\u3060\u3082\u306E\u3068\u6B8B\u308A\u3092\u51FA\u3059\u3002\u540C\u3058\u30B3\u30DE\u30F3\u30C9\u3067\u3001\u7D9A\u304D\u304B\u3089\u6D88\u305B\u308B\uFF08\u3059\u3067\u306B\u7121\u3044\u3082\u306E\u306F\u3001\u6E08\u307F\u3068\u3057\u3066\u98DB\u3070\u3059\u3002wrangler \u306E\u30A8\u30E9\u30FC\u6587\u306B\u983C\u308B\u5224\u65AD\u306A\u306E\u3067\u3001warnings \u306B\u51FA\u3059\uFF09\u3002",
+      "\u6210\u529F\u3059\u308B\u3068\u3001.oshiete/host.json \u306E url\uFF08\u3068\u3001\u8A2D\u5B9A\u6E08\u307F\u306E\u76EE\u5370\uFF09\u3092\u6D88\u3059\u3002\u624B\u5143\u306E\u30D5\u30A1\u30A4\u30EB\uFF08oshiete-host/\u30FB\u7BA1\u7406\u8005\u306E\u4E00\u89A7\u30FB\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\uFF09\u306F\u3001\u6D88\u3055\u306A\u3044\u3002Access\u30FBDurable Objects\u30FB\u30B7\u30FC\u30AF\u30EC\u30C3\u30C8\u30FB\u30AB\u30B9\u30BF\u30E0\u30C9\u30E1\u30A4\u30F3\u306E\u5F8C\u7247\u3065\u3051\u306F\u3001next \u306B\u51FA\u3059\uFF08\u624B\u3067\u884C\u3046\uFF09\u3002"
+    ],
+    options: [
+      DIR_OPT,
+      BACKUP_OPT,
+      NO_BACKUP_OPT,
+      CONFIRM_OPT,
+      KEEP_DATA_OPT,
+      DRY_RUN_OPT,
+      URL_OPT,
+      USER_OPT,
+      CONN_AUTH_OPT,
+      ROOT_OPT
+    ],
+    output: [
+      '{"ok", "dryRun", "worker", "d1" | null, "backup": {dir, surveys: [{id, respondents}]} | null, "done": [], "remaining": [], "warnings": [], "next": [\u624B\u3067\u884C\u3046\u3053\u3068\u2026]}   --dry-run \u306F\u3001"commands": [\u4E88\u5B9A\u306E\u30B3\u30DE\u30F3\u30C9] \u3082\u4ED8\u304F\uFF08\u4F55\u3082\u5B9F\u884C\u30FB\u63A5\u7D9A\u3057\u306A\u3044\uFF09',
+      FAIL
+    ],
+    examples: [
+      { note: "\u4E88\u5B9A\u3092\u898B\u308B", cmd: ["oshiete host destroy --backup backup/ --dry-run"] },
+      { note: "\u30D0\u30C3\u30AF\u30A2\u30C3\u30D7\u3092\u53D6\u3063\u3066\u3001\u6D88\u3059", cmd: ["oshiete host destroy --backup backup/ --confirm my-proj"] },
+      { note: "Worker \u3060\u3051\u6D88\u3059\uFF08D1 \u306F\u6B8B\u3059\uFF09", cmd: ["oshiete host destroy --no-backup --keep-data --confirm my-proj"] }
+    ],
+    see: "host pull\u30FBhost export"
   }
 };
 var HOST_COMMANDS = HOST_SUBS.map((sub) => ({
@@ -32654,8 +32891,8 @@ async function runCli(argv, ctx) {
 }
 
 // src/cli/main.ts
-var publicDir = () => process.env.OSHIETE_PUBLIC_DIR ? import_node_path22.default.resolve(process.env.OSHIETE_PUBLIC_DIR) : import_node_path22.default.join(__dirname, "public");
-var hostTemplateDir = () => process.env.OSHIETE_HOST_DIR ? import_node_path22.default.resolve(process.env.OSHIETE_HOST_DIR) : import_node_path22.default.join(__dirname, "host");
+var publicDir = () => process.env.OSHIETE_PUBLIC_DIR ? import_node_path23.default.resolve(process.env.OSHIETE_PUBLIC_DIR) : import_node_path23.default.join(__dirname, "public");
+var hostTemplateDir = () => process.env.OSHIETE_HOST_DIR ? import_node_path23.default.resolve(process.env.OSHIETE_HOST_DIR) : import_node_path23.default.join(__dirname, "host");
 function untilInterrupted() {
   const { promise: promise2, resolve } = Promise.withResolvers();
   process.once("SIGINT", () => resolve());

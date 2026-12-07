@@ -1,6 +1,6 @@
 // 入口：埋め込みの定義を読み、ストア・保存・サーバー（AI モード・ホスト型）の同期をつないで、画面を描く。
 import { createRoot } from 'react-dom/client';
-import { invariant } from '../shared';
+import { invariant, startBrowserTheme } from '../shared';
 import { App } from './App';
 import { embeddedFailureView } from './boot-view';
 import { readEmbedded } from './embedded';
@@ -18,6 +18,9 @@ import { createBrowserPreferenceStore } from './persistence/ui-preferences';
 import { createAppStore } from './store/app-store';
 import { AppStoreProvider } from './store/context';
 import './styles/app.css';
+
+// 保存された外観（ライト・ダーク・自動）を、描く前に反映する（ちらつき防止）
+startBrowserTheme();
 
 async function boot(): Promise<void> {
   const host = document.getElementById('app');

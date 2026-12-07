@@ -58,7 +58,7 @@ Bash の呼び出しごとに関数が残らないことがある。`oshiete: co
 | `oshiete followup survey.json answers.md -o next.json` | 未回答・わからない・途中だけの、次回用の定義を作る |
 | `oshiete open survey.json` | AI モードを始める（URL を出す） |
 | `oshiete poll <session>` / `watch` / `pull` / `apply` / `status` / `stop` | AI モードのループ（`references/live.md`）。待ち方は、環境で違う（手順 3-B） |
-| `oshiete host <init\|deploy\|dev\|publish\|status\|pull\|close\|hide\|open\|password>` | ホスト型（Cloudflare）。`references/host.md` |
+| `oshiete host <init\|deploy\|dev\|publish\|status\|pull\|export\|close\|hide\|open\|password\|destroy>` | ホスト型（Cloudflare）。`references/host.md`。`destroy`（Worker と D1 を消す）は、取り返しがつかない：ユーザーの明示の依頼があるときだけ |
 
 出力は、どれも JSON 1 つ。`ok: false` のときは `errors` を読んで直す。
 

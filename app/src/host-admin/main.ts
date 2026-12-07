@@ -1,4 +1,5 @@
 // 管理画面の入口（esbuild で `admin.js` にする。`admin.html` が読む）。
+import { startBrowserTheme } from '../shared/theme';
 import { mountAdmin } from './app';
 
 async function copyText(text: string): Promise<boolean> {
@@ -9,6 +10,9 @@ async function copyText(text: string): Promise<boolean> {
     return false; // 許可がない・使えない環境：画面が「手でコピーしてください」と案内する
   }
 }
+
+// 保存された外観（ライト・ダーク・自動）を、描く前に反映する（ちらつき防止）
+startBrowserTheme();
 
 const root = document.getElementById('admin');
 if (root === null) throw new Error('#admin がありません');

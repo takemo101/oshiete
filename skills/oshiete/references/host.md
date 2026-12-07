@@ -120,6 +120,23 @@ oshiete host export <id> --html -o hearing.html         # オフライン用の�
 - 管理画面（`<URL>/admin`）からも、同じものを取り出せる：「設定」タブの「書き出し」、または一覧の「…」メニューの「定義（JSON）をダウンロード」「HTML（オフライン用）をダウンロード」。
 - 実際の Cloudflare で、HTML（`mermaid.min.js` を静的アセットから取る経路）は、未確認。
 
+### ホスト型を消す（`host destroy`）
+
+Worker と D1 を消す。**取り返しがつかない。** ユーザーが明示的に頼んだときだけ（§7）。
+
+```bash
+oshiete host destroy --backup backup/ --dry-run                  # 消す予定を見る（何も実行・接続しない）
+oshiete host destroy --backup backup/ --confirm <Worker 名>      # バックアップを取って、消す
+oshiete host destroy --no-backup --keep-data --confirm <Worker 名>   # Worker だけ消す（D1・回答は残す）
+```
+
+- **何も実行しない条件**：`--confirm` が `wrangler.jsonc` の `name` と一致しない（`--dry-run` は省ける）。`--backup <dir>` も `--no-backup` もない（`--dry-run` でも）。両方は、同時に使えない。
+- **`--backup <dir>`**：全アンケートを `<dir>/<id>/`（`<rid>.md`・`definition.survey.json`・`table.csv`）に書き出してから消す。**1 つでも失敗したら、何も消さない。** 接続は、ほかの `host` コマンドと同じ（`host.json`・環境変数。basic か access）。
+- **消す順**：`wrangler delete <名前> --force` → `wrangler d1 delete <D1 名> -y`（`--keep-data` で D1 は残す）。途中で失敗したら、`done`・`remaining` を出して止まる。**同じコマンドで、続きから消せる**（「すでに無い」は、wrangler のエラー文〔`does not exist`・`not found`・`Couldn't find`・コード 10007・7404〕で見分けて飛ばし、`warnings` に出す）。
+- **成功したら**：`.oshiete/host.json` から `url`・`adminsSet`・`sessionSecretSet` を消す（`user`・`auth` は残す）。手元のファイル（`oshiete-host/`・管理者の一覧・バックアップ）は、**消さない**。
+- **`next` に出る後片づけは、ユーザーが手で行う**：Access のアプリケーション・サービストークン（ダッシュボード）、Durable Objects・シークレット・カスタムドメインの残り（確かめていない）。D1 を消したあと、もう一度デプロイするなら、`wrangler.jsonc` の `"database_id"` を、空 `""` に戻す。
+- **未確認**：偽の wrangler を使う自動テストで確かめた。実際の Cloudflare では、実行していない。
+
 ## 5. 管理者のログインを Cloudflare Access にする
 
 Basic の代わりに、管理者のログインを Cloudflare Access にできる（任意）。**Access は、管理者の経路（`/admin*`・`/api/admin/*`）だけ**。回答者は、どちらの方式でも、アンケートごとのパスワードのまま（回答者の `/s/…` は、Access の外）。Worker が、Access の JWT を、毎回、Cloudflare の公開鍵で検証する。
@@ -179,6 +196,10 @@ Basic の代わりに、管理者のログインを Cloudflare Access にでき�
 | 管理画面で、共同回答の「削除」が、失敗する | できない（作っていない。`response-not-found`）。やり直すなら、新しい `id` で公開し直す |
 | `export` が、既存のファイルで断る | 元の定義を失わないため、上書きしない。ユーザーに確かめて、別の `-o` か `--force` を使う |
 | `deploy` が、wrangler で止まる | `npx wrangler login` 済みか（または `CLOUDFLARE_API_TOKEN`）。出力の `errors` を、ユーザーに見せる。**実際の Cloudflare は、未確認** |
+| `host destroy`：`--confirm が、wrangler.jsonc の name と一致しません` | 何も実行していない。消す Worker の名前を、ユーザーに、打ち直してもらう |
+| `host destroy`：`バックアップの指定が必要です` | `--backup <dir>` か `--no-backup` が要る（`--dry-run` でも）。**`--no-backup` を、AI が選ばない**（ユーザーに、回答を失ってよいか確かめる） |
+| `host destroy`：`バックアップに失敗したので、何も消していません` | 接続・認証（`OSHIETE_HOST_PASSWORD`・`--url`）か、Worker が動いていない。直して、やり直す。何も消えていない |
+| `host destroy`：`wrangler の「…」に失敗しました` | `done`・`remaining` を、ユーザーに見せる。原因を直して、同じコマンドを、もう一度実行する |
 | access：`Access の認証に失敗しました`（401） | サービストークンの ID・Secret（環境変数 `OSHIETE_HOST_ACCESS_CLIENT_ID`・`OSHIETE_HOST_ACCESS_CLIENT_SECRET`）が違う、または Access の Service Auth ポリシーが、そのトークンを許していない。ユーザーに、環境変数とポリシーを確かめてもらう（値は、聞き出さない）。ブラウザなら、ログインし直す |
 | access：`管理者として認められませんでした`（403） | Access は通ったが、`OSHIETE_ADMINS` に、その人（メールアドレス）か `token:<Client ID>` がいない。`admins.txt` を直して、`oshiete host deploy --auth access --admins-file admins.txt`。Access 側のポリシーが断っている場合もある |
 | access：`Access のログイン画面へ、リダイレクトされました`（3xx） | サービストークンが、Access に認められていない。ポリシー・Include のトークン・アプリケーションが `/admin*` と `/api/admin/*` を含むことを、ユーザーに確かめてもらう |
@@ -196,6 +217,7 @@ Basic の代わりに、管理者のログインを Cloudflare Access にでき�
 - **Cloudflare のダッシュボードでの作業（Access のアプリケーション・ポリシー・サービストークンの作成）は、ユーザーが行う。** あなたは、代わりにしない・API トークンを作らない・聞き出さない。
 - **Access は、管理者の経路（`/admin*`・`/api/admin/*`）だけ。** 回答者の `/s/…` を Access の対象にしない（ホスト全体を保護しようとしているユーザーには、止めて、§5 を伝える）。
 - 公開・状態の変更（特に `hide`・`close`・`--force`・パスワードの作り直し）は、回答者に影響する。**ユーザーの依頼があるときだけ**する。
+- **`host destroy`（Worker と D1 を消す）は、取り返しがつかない。ユーザーの明示の依頼があるときだけ実行する**（AI が、勝手に実行しない・提案のついでに実行しない）。**`--confirm` に使う Worker の名前は、ユーザーに打ってもらう**（`wrangler.jsonc` から読んで、あなたが補わない）。**`--no-backup` を、あなたが選ばない**（回答を失ってよいと、ユーザーが言ったときだけ）。`--dry-run`（バックアップは `--backup <dir>`）で、対象を見せるのは、よい。後片づけ（Access・Durable Objects・シークレット・カスタムドメイン）は、`next` を、ユーザーに伝える（ダッシュボードは、ユーザーが操作する）。
 - 回答は、Worker（ユーザーの Cloudflare）に送られる。**第三者のサービスには、送らない。**
 - **共同回答の回答者は、名前（表示用・任意）を入力する**。名前は、回答と一緒に保存され、管理者に見える。名前を、本人の確認に使わない。
 - `wrangler` は、同梱していない（`npx --yes wrangler`）。ほかのコマンドで、Cloudflare を操作しない。

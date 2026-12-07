@@ -3,7 +3,7 @@
 //
 //   管理者（Basic か Cloudflare Access）  GET /admin・/admin.js・/admin.css・/api/admin/*（定義・単体 HTML の書き出しも）
 //   回答者（パスワード→署名つきクッキー）  GET /s/:id・POST /s/:id/unlock・/api/s/:id/*
-//   公開  GET /・/vendor/mermaid.min.js・/assets/*
+//   公開  GET /・/theme.js・/vendor/mermaid.min.js・/assets/*
 //
 // 守り：どの応答にも no-store・nosniff。`/api/` の書き込みは `X-Requested-With: oshiete` が要り、`Origin` があれば自分のオリジンだけ。
 // 閲覧禁止（hidden）のアンケートは、回答者の経路すべてで、存在しないものと同じ 404。
@@ -58,6 +58,7 @@ import {
   type SurveyId,
   saveResponse,
   stripForCustomer,
+  THEME_BOOT_SCRIPT,
   throttleKey,
   unlockSurvey,
   usesMermaid,
@@ -90,9 +91,9 @@ const ADMIN_CSP = [
   "base-uri 'none'",
   "frame-ancestors 'none'",
 ].join('; ');
-/** スクリプトのない、サーバーの簡素な HTML の CSP */
+/** サーバーの簡素な HTML（入口・パスワード・見つかりません）の CSP。スクリプトは、同じオリジンの `/theme.js`（外観の反映）だけ */
 const PLAIN_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 type FailStatus = 400 | 401 | 403 | 404 | 409 | 413 | 429;
 
@@ -266,6 +267,8 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
   /* ---------- 公開 ---------- */
   app.get('/', (c) => c.html(rootPage(), 200, { 'content-security-policy': PLAIN_CSP }));
   app.get('/favicon.ico', (c) => c.body(null, 204));
+  // 保存された外観を、描く前に `<html data-theme>` へ反映する（簡素なページと管理画面が読む。中身は、固定の短い文）
+  app.get('/theme.js', (c) => c.body(THEME_BOOT_SCRIPT, 200, { 'content-type': 'text/javascript; charset=utf-8' }));
 
   const asset = async (name: string, contentType: string, headers: Record<string, string> = {}): Promise<Response> => {
     const got = await deps.assets.get(name);

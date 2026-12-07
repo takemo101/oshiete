@@ -1,8 +1,10 @@
 // 管理画面の本体：枠（細いヘッダ・短い知らせ）と、ハッシュのルーティング。
+import { browserTheme } from '../shared/theme';
 import { createAdminClient } from './client';
 import type { AdminContext } from './context';
 import { el } from './element';
 import { icon } from './icons';
+import { themeMenu } from './parts/theme-menu';
 import { createToaster } from './parts/toast';
 import { whoParts } from './parts/who';
 import { hrefOf, parseRoute, type Route } from './route';
@@ -27,6 +29,7 @@ export interface AdminApp {
 export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
   const main = el('main', { id: 'main', class: 'main' });
   const toaster = createToaster();
+  const appearance = themeMenu(browserTheme(), (message) => toaster.show(message));
   /** ログイン中の名前（`whoami` が返ってから出す。返らなければ、空のまま） */
   const who = el('span', { class: 'who' });
   const listLink = el('a', { class: 'nav-link', href: hrefOf({ kind: 'list' }) }, 'アンケート');
@@ -49,6 +52,7 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
           who,
           listLink,
           el('a', { class: 'btn primary sm', href: hrefOf({ kind: 'publish' }) }, icon('plus', 16), '公開する'),
+          appearance.node,
         ),
       ),
     ),
@@ -127,6 +131,9 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
         await current;
       } while (current !== pending);
     },
-    stop: () => env.window.removeEventListener('hashchange', onHashChange),
+    stop: () => {
+      env.window.removeEventListener('hashchange', onHashChange);
+      appearance.stop();
+    },
   };
 }

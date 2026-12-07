@@ -27,6 +27,8 @@ node skills/oshiete/oshiete.js --help
 
 **`pnpm build` は、`skills/oshiete/` を書き換える**（生成物。コミットする）。`pnpm build` は、`build:web`・`build:cli`・`build:host` を順に動かす。`build:host`（`app/scripts/build-host.ts`）は、ホスト型のデプロイの材料（`worker.js`・`schema.sql`・`wrangler.template.jsonc`・`public/`・ライセンス）を `skills/oshiete/host/` に出す。見本の `skills/oshiete/examples/sample.html` は、`pnpm build` のあとに `pnpm build:examples` で作り直す（画面か、`sample.survey.json` を変えたとき。テストは見ない）。試すだけなら、`pnpm --dir app exec tsx scripts/build-web.ts --outdir /tmp/…`・`scripts/build-cli.ts --outdir /tmp/…`・`scripts/build-host.ts --outdir /tmp/…` で、別の場所に出す。
 
+ルートの `justfile`（`just` が要る。`just` だけで、操作の一覧が出る）に、よく使う操作（開発の `build`・`check`・`test`・`e2e`・`verify`、ホスト型の `host-dev`・`host-deploy`・`host-publish`・`host-pull`・`host-destroy` など）が入っている。ホスト型の操作は、ルートの `admins.txt`（1 行目：`ユーザー名:パスワード`。Git の対象外）の、パスワードを読む（引数・シェルの履歴に残さない）。
+
 ## 検証の入口
 
 | 目的 | コマンド | 内容 |

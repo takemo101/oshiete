@@ -287,3 +287,17 @@
 | `gh pr merge 16 --merge`（`--delete-branch` なし）→ `gh api -X DELETE …/refs/heads/docs/but-flow` → `but pull` | merge できた。`but pull` が「docs/but-flow - integrated」。HEAD は `main`（merge 後の `860affd`）に戻り、`but status` は clean |
 
 確認していない範囲：複数 branch の並行・積んだ PR・衝突（使い捨ての clone では、確認した）。`but` の更新（0.23.2 → 0.23.5 の案内が出ている。更新は、していない）。
+
+### 2026-12-07：外観の切り替え・`host destroy`・justfile（0.5.0）
+
+| 確認 | 結果 |
+|---|---|
+| `pnpm build` → `typecheck` → `lint` → `test` | 型・lint とも問題なし。vitest 1036 件が通った（新規：外観 27 件・`host destroy` 17 件ほか） |
+| `pnpm test:e2e`（実 Chrome） | 95 件が通った（新規：`e2e/theme.spec.ts` 6 件） |
+| 外観：OS=ライトで「ダーク」を選ぶ → 暗くなる → 再読み込みしても保つ。OS=ダークで「ライト」→ 明るくなる。「自動」→ OS に従う | e2e で確認（アンケート画面・管理画面） |
+| 外観：Mermaid の図が、切り替えで描き直される | e2e で確認 |
+| 外観：自動（OS ライト／ダーク）・ライト・ダークの 4 状態の目視（管理画面・アンケート・パスワード画面） | 実 Chrome で目視。コントラストの崩れなし |
+| `host destroy`：確認の不一致・バックアップの指定なし・順序・`--keep-data`・`--dry-run`・再実行・秘密を出さない | 偽の wrangler と偽の管理者 API で、17 件が通った |
+| `just host-destroy-dry` | `--dry-run` の出力（予定のコマンドと対象）を確認した |
+
+確認していない範囲：実際の Cloudflare での `host destroy`（wrangler のフラグの実在だけ確認。「すでに無い」の見分けは、wrangler のエラー文に頼る）。AI モードのローカルサーバー（`server/`）の簡素なページには、`/theme.js` がない。Safari・Firefox での外観の切り替え。

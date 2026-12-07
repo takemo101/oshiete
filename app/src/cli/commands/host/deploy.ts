@@ -13,9 +13,9 @@ import { type HostConfig, readHostConfig, updateHostConfig } from './config';
 import type { ProcessOutcome } from './env';
 import { DEFAULT_DIR } from './init';
 import { ensureRoomSetup, readWranglerConfig, setDatabaseId } from './wrangler-config';
+import { tail, WRANGLER } from './wrangler-output';
 import { ensureVars, readVars } from './wrangler-vars';
 
-const WRANGLER = ['--yes', 'wrangler'] as const;
 const ADMINS_SECRET = 'OSHIETE_ADMINS';
 const SESSION_SECRET = 'OSHIETE_SESSION_SECRET';
 const VAR_AUTH = 'OSHIETE_AUTH';
@@ -25,7 +25,6 @@ const HIDDEN = '（値は標準入力で渡します。伏せています）';
 const UUID = /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/;
 const DATABASE_ID_LINE = /database_id["']?\s*[:=]\s*["']([0-9a-fA-F-]{36})["']/;
 const WORKERS_URL = /https:\/\/[A-Za-z0-9._-]+\.workers\.dev/;
-const TAIL_LINES = 12;
 
 /** 実行する wrangler のコマンド 1 つ（`stdin` は、実際に流す値。表示するときは、伏せる） */
 interface Step {
@@ -37,17 +36,6 @@ interface Step {
 
 const show = (s: Step): string =>
   `npx ${[...WRANGLER, ...s.args].join(' ')}${s.stdin === undefined ? '' : `  ${HIDDEN}`}`;
-
-/** 出力から、伏せたい文字を除いて、最後の数行だけにする */
-function tail(out: ProcessOutcome, secrets: readonly string[]): string {
-  let text = `${out.stdout}\n${out.stderr}`;
-  for (const s of secrets) if (s.length >= 4) text = text.replaceAll(s, '***');
-  return text
-    .split(/\r?\n/)
-    .filter((l) => l.trim() !== '')
-    .slice(-TAIL_LINES)
-    .join('\n');
-}
 
 /** シークレットの元：`--admins-file`、なければ環境変数 `OSHIETE_ADMINS`。どちらもなければ undefined */
 function adminsSource(args: Args, ctx: CliContext, auth: AuthMode): Result<Admins | undefined, string> {

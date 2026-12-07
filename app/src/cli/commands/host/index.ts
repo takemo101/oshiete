@@ -2,6 +2,7 @@
 import type { Args } from '../../args';
 import { type CliContext, failure, type Output } from '../../context';
 import { deploy } from './deploy';
+import { destroy } from './destroy';
 import { dev } from './dev';
 import { hostExport } from './export';
 import { init } from './init';
@@ -26,6 +27,7 @@ const HANDLERS: Record<HostSub, Handler> = {
   hide,
   open,
   password,
+  destroy,
 };
 
 export async function host(args: Args, ctx: CliContext): Promise<Output | undefined> {

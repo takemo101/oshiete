@@ -65,8 +65,16 @@
     --admin-gutter: 24px;
   }
 }
+/* 外観：OS に従う（既定）か、<html data-theme> で選ぶ。暗い色は 2 通りに適用する：OS が暗く、ライトを選んでいないとき／ダークを選んだとき。
+   2 つのブロックは、完全に同じ中身にする（test/web/theme-css.test.ts が確かめる） */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --paper: oklch(19% 0.02 265);
     --surface: oklch(23% 0.02 265);
     --sunken: oklch(16.5% 0.02 265);
@@ -94,6 +102,34 @@
     --on-solid: oklch(20% 0.02 265);
     --shadow-pop: 0 8px 24px oklch(5% 0.02 265 / 0.55), 0 1px 3px oklch(5% 0.02 265 / 0.4);
   }
+}
+:root[data-theme="dark"] {
+  --paper: oklch(19% 0.02 265);
+  --surface: oklch(23% 0.02 265);
+  --sunken: oklch(16.5% 0.02 265);
+  --hover: oklch(21% 0.02 265);
+  --line: oklch(31% 0.02 265);
+  --line-strong: oklch(56% 0.02 265);
+  --ink: oklch(93% 0.01 265);
+  --ink-soft: oklch(72% 0.015 265);
+  --accent: oklch(74% 0.12 268);
+  --on-accent: oklch(20% 0.03 268);
+  --accent-ink: color-mix(in oklab, var(--accent) 78%, white);
+  --accent-strong: color-mix(in oklab, var(--accent) 86%, white);
+  --accent-soft: color-mix(in oklab, var(--accent) 16%, var(--surface));
+  --accent-wash: color-mix(in oklab, var(--accent) 24%, var(--surface));
+  --accent-mid: color-mix(in oklab, var(--accent) 70%, var(--surface));
+  --ok: oklch(72% 0.11 165);
+  --ok-ink: oklch(78% 0.11 165);
+  --ok-soft: color-mix(in oklab, var(--ok) 14%, var(--surface));
+  --warn: oklch(78% 0.13 75);
+  --warn-ink: oklch(80% 0.12 75);
+  --warn-soft: color-mix(in oklab, var(--warn) 14%, var(--surface));
+  --danger: oklch(70% 0.15 25);
+  --danger-ink: oklch(76% 0.13 25);
+  --danger-soft: color-mix(in oklab, var(--danger) 14%, var(--surface));
+  --on-solid: oklch(20% 0.02 265);
+  --shadow-pop: 0 8px 24px oklch(5% 0.02 265 / 0.55), 0 1px 3px oklch(5% 0.02 265 / 0.4);
 }
 
 @keyframes rise {
@@ -673,6 +709,14 @@ h2:focus {
 }
 .menu-item.danger {
   color: var(--danger-ink);
+}
+.menu-item[role="menuitemradio"] .menu-check {
+  margin-left: auto;
+  color: var(--accent-ink);
+  visibility: hidden;
+}
+.menu-item[role="menuitemradio"][aria-checked="true"] .menu-check {
+  visibility: visible;
 }
 
 /* ---------- 空・読み込み・失敗・知らせ ---------- */

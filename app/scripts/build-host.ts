@@ -96,7 +96,7 @@ async function bundleWorker(outDir: string): Promise<string[]> {
 }
 
 /** 管理画面（admin.html・admin.css・admin.js）。ソースがなければ、失敗（ホスト型の管理画面は、必須） */
-async function buildAdmin(publicDir: string): Promise<void> {
+export async function buildAdmin(publicDir: string): Promise<void> {
   for (const name of ['admin.html', 'admin.css']) {
     fs.copyFileSync(need(path.join(adminSrc, name), `src/host-admin/${name}`), path.join(publicDir, name));
   }

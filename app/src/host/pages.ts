@@ -1,4 +1,4 @@
-// サーバーが直接出す、簡素な HTML：入口・パスワードの入力画面。画面のバンドルは、読まない（スクリプトなし）。
+// サーバーが直接出す、簡素な HTML：入口・パスワードの入力画面。画面のバンドルは、読まない（スクリプトは、外観を反映する `/theme.js` だけ）。
 import { escapeHtml } from '../shared';
 
 const STYLE = `body{font:16px/1.7 system-ui,sans-serif;margin:0;padding:2rem 1rem;background:#f8fafc;color:#0f172a}
@@ -9,7 +9,10 @@ input{box-sizing:border-box;width:100%;font:inherit;padding:.5rem .6rem;border:1
 button{margin-top:1rem;font:inherit;padding:.5rem 1.25rem;border:0;border-radius:.4rem;background:#1d4ed8;color:#fff;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
 .err{color:#b91c1c;font-weight:600}
-@media (prefers-color-scheme:dark){body{background:#0f172a;color:#e2e8f0}main{background:#1e293b;border-color:#475569}input{background:#0f172a;color:inherit}.err{color:#fca5a5}}`;
+/* 外観：OS に従う（既定）か、/theme.js が付ける <html data-theme> で選ぶ。暗い色は、2 通りに適用する（中身は同じ） */
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) body{background:#0f172a;color:#e2e8f0}:root:not([data-theme=light]) main{background:#1e293b;border-color:#475569}:root:not([data-theme=light]) input{background:#0f172a;color:inherit}:root:not([data-theme=light]) .err{color:#fca5a5}}
+:root[data-theme=dark] body{background:#0f172a;color:#e2e8f0}:root[data-theme=dark] main{background:#1e293b;border-color:#475569}:root[data-theme=dark] input{background:#0f172a;color:inherit}:root[data-theme=dark] .err{color:#fca5a5}`;
 
 function page(title: string, body: string): string {
   return `<!doctype html>
@@ -18,6 +21,7 @@ function page(title: string, body: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<script src="/theme.js"></script>
 <title>${escapeHtml(title)}</title>
 <style>${STYLE}</style>
 </head>

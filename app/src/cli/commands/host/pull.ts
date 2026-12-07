@@ -5,7 +5,22 @@ import { inspectSurvey, toAnswersFile } from '../../../shared';
 import type { Args } from '../../args';
 import { type CliContext, failure, type Output, sessionArg } from '../../context';
 import { writeOutputFile } from '../../prepare';
+import type { ResponsesBody } from './client';
 import { connect } from './connect';
+
+/** 回答を、回答者ごとに `<out>/<rid>.md`（回答ファイル）で書く。書いたファイル名を返す */
+export function writeAnswerFiles(out: string, body: ResponsesBody): string[] {
+  // 定義が読めれば、読みやすい Markdown に、定義の情報を使う（読めなくても、回答ファイルは書ける）
+  const checked = inspectSurvey(body.survey).result;
+  const survey = checked.ok ? checked.value : undefined;
+  const files: string[] = [];
+  for (const r of body.responses) {
+    const name = `${r.rid}.md`;
+    writeOutputFile(path.join(out, name), toAnswersFile(survey, r.doc));
+    files.push(name);
+  }
+  return files;
+}
 
 export async function pull(args: Args, ctx: CliContext): Promise<Output> {
   const id = sessionArg(args.pos[0], 'host pull <id> [--out <dir>] [--csv <file>]');
@@ -20,15 +35,7 @@ export async function pull(args: Args, ctx: CliContext): Promise<Output> {
   const out = args.flags.out
     ? path.resolve(ctx.cwd, args.flags.out)
     : path.join(oshieteDir(root), 'host-answers', id.value);
-  // 定義が読めれば、読みやすい Markdown に、定義の情報を使う（読めなくても、回答ファイルは書ける）
-  const checked = inspectSurvey(got.value.survey).result;
-  const survey = checked.ok ? checked.value : undefined;
-  const files: string[] = [];
-  for (const r of got.value.responses) {
-    const name = `${r.rid}.md`;
-    writeOutputFile(path.join(out, name), toAnswersFile(survey, r.doc));
-    files.push(name);
-  }
+  const files = writeAnswerFiles(out, got.value);
   let csvFile: string | undefined;
   if (args.flags.csv) {
     const csv = await client.tableCsv(id.value);
