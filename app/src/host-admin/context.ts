@@ -12,6 +12,8 @@ export interface AdminContext {
   readonly toast: (message: string) => void;
   /** 文字をファイルとして保存する（ブラウザのダウンロード。招待の URL の一覧を、手元に残すとき） */
   readonly saveText: (filename: string, text: string) => void;
+  /** MCP の URL（このオリジンの `/mcp`） */
+  readonly mcpUrl: string;
   /** 回答者の URL（このオリジンの `/s/<id>`） */
   readonly respondentUrl: (id: string) => string;
 }

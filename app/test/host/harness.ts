@@ -154,6 +154,8 @@ export function makeHarness(
     adminAuth?: AdminAuthSetting;
     accessKeys?: AccessKeys;
     random?: RandomSource;
+    /** MCP の書き方の文書。`null` で、なし（既定は、ある） */
+    guides?: { schema: string; design: string } | null;
   } = {},
 ) {
   let nowMs = Date.parse('2026-12-06T00:00:00.000Z');
@@ -183,6 +185,11 @@ export function makeHarness(
     },
     adminAuth: opts.adminAuth,
     accessKeys: opts.accessKeys,
+    guides:
+      opts.guides === null
+        ? undefined
+        : (opts.guides ?? { schema: '# スキーマ\n定義の書き方', design: '# 設計\n質問の作り方' }),
+    version: '1.2.3',
     clientIp: (req) => req.headers.get('x-test-ip') ?? 'test-ip',
   });
 

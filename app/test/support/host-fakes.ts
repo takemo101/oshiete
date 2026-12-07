@@ -56,6 +56,17 @@ export function makeHostTemplate(dir: string): string {
   return dir;
 }
 
+/** 偽のホストが持つ API キー（`secret` は、作った応答だけが返す） */
+export interface FakeKey {
+  id: string;
+  name: string;
+  secret: string;
+  scope: 'full' | 'read';
+  createdAt: string;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+}
+
 export interface FakeResponseRow {
   readonly rid: string;
   /** 招待のアンケートだけ：招待者の名前（記名） */
@@ -208,6 +219,8 @@ export class FakeHostApi {
     return s.invites;
   }
 
+  readonly keys: FakeKey[] = [];
+  private nextKeyId = 1;
   private nextInviteId = 1;
 
   private invitesRoute(
@@ -289,6 +302,51 @@ export class FakeHostApi {
     return failBody(404, 'not found');
   }
 
+  private keysRoute(req: SeenRequest, id: string | undefined, b: Record<string, unknown>): Response {
+    const view = (k: FakeKey): Record<string, unknown> => ({
+      id: k.id,
+      name: k.name,
+      prefix: k.secret.slice(0, 10),
+      scope: k.scope,
+      createdAt: k.createdAt,
+      expiresAt: k.expiresAt,
+    });
+    if (id === undefined && req.method === 'GET')
+      return json(200, {
+        keys: this.keys.map((k) => ({
+          ...view(k),
+          lastUsedAt: k.lastUsedAt,
+          status: k.expiresAt !== null && Date.parse(k.expiresAt) <= this.now ? 'expired' : 'active',
+        })),
+      });
+    if (id === undefined && req.method === 'POST') {
+      if (typeof b.name !== 'string' || b.name.trim() === '')
+        return inviteError(400, 'invalid-key', '名前が、使えません');
+      if (typeof b.expiresAt === 'string' && Date.parse(b.expiresAt) <= this.now)
+        return inviteError(400, 'invalid-key', '期限は、未来の時刻にしてください');
+      if (this.keys.length >= 50) return inviteError(409, 'key-limit', 'キーが、上限に達しています');
+      const n = this.nextKeyId++;
+      const key: FakeKey = {
+        id: `key_${String(n).padStart(4, '0')}`,
+        name: b.name,
+        secret: `osk_${crypto.randomBytes(32).toString('base64url')}`,
+        scope: b.scope === 'read' ? 'read' : 'full',
+        createdAt: '2026-12-07T00:00:00.000Z',
+        expiresAt: typeof b.expiresAt === 'string' ? b.expiresAt : null,
+        lastUsedAt: null,
+      };
+      this.keys.push(key);
+      return json(201, { key: view(key), secret: key.secret });
+    }
+    if (id !== undefined && req.method === 'DELETE') {
+      const at = this.keys.findIndex((k) => k.id === id);
+      if (at < 0) return inviteError(404, 'key-not-found', 'キーが見つかりません');
+      this.keys.splice(at, 1);
+      return json(200, { ok: true });
+    }
+    return failBody(404, 'not found');
+  }
+
   private change(s: FakeSurvey): Response {
     const sum = this.summary(s) as { effectiveStatus: string };
     return json(200, { ok: true, status: s.status, effectiveStatus: sum.effectiveStatus, deadline: s.deadline });
@@ -302,6 +360,8 @@ export class FakeHostApi {
         200,
         [...this.surveys.values()].map((s) => this.summary(s)),
       );
+    const k = /^\/api\/admin\/keys(?:\/([^/]+))?$/.exec(req.path);
+    if (k) return this.keysRoute(req, k[1], (req.body ?? {}) as Record<string, unknown>);
     const m = /^\/api\/admin\/surveys\/([^/]+)(?:\/(.+))?$/.exec(req.path);
     if (!m?.[1]) return failBody(404, 'not found');
     const id = decodeURIComponent(m[1]);

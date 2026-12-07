@@ -12,7 +12,7 @@ import {
   newInviteId,
   newInviteToken,
   parseInviteId,
-  parseInviteName,
+  parseLabel,
   parsePid,
   parseRid,
   parseStoredPid,
@@ -100,12 +100,12 @@ describe('招待者の状態（導出）：revoked → submitted → expired →
 
 describe('名前', () => {
   it('前後の空白を除く。1〜60 文字（コードポイント）。内側の空白・記号・絵文字・日本語は、使える', () => {
-    expect(parseInviteName('  山田 太郎 ')).toEqual({ ok: true, value: '山田 太郎' });
-    expect(parseInviteName('a'.repeat(60)).ok).toBe(true);
-    expect(parseInviteName('😀'.repeat(60)).ok).toBe(true);
-    expect(parseInviteName('😀'.repeat(61)).ok).toBe(false);
-    expect(parseInviteName('a'.repeat(61)).ok).toBe(false);
-    expect(parseInviteName("O'Brien <a&b>").ok).toBe(true);
+    expect(parseLabel('  山田 太郎 ')).toEqual({ ok: true, value: '山田 太郎' });
+    expect(parseLabel('a'.repeat(60)).ok).toBe(true);
+    expect(parseLabel('😀'.repeat(60)).ok).toBe(true);
+    expect(parseLabel('😀'.repeat(61)).ok).toBe(false);
+    expect(parseLabel('a'.repeat(61)).ok).toBe(false);
+    expect(parseLabel("O'Brien <a&b>").ok).toBe(true);
   });
 
   it('空・空白だけ・文字列でない・制御文字・改行・タブ・見えない文字・向きの上書きは、通らない', () => {
@@ -125,7 +125,7 @@ describe('名前', () => {
       undefined,
       {},
     ]) {
-      expect(parseInviteName(bad).ok, String(JSON.stringify(bad))).toBe(false);
+      expect(parseLabel(bad).ok, String(JSON.stringify(bad))).toBe(false);
     }
   });
 });

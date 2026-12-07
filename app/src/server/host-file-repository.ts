@@ -2,11 +2,15 @@
 //   <dir>/surveys/<id>.json                アンケートの行（shared/host/records.ts の形）
 //   <dir>/responses/<id>/<pid>.json        回答の行（招待のアンケートでは、pid は招待者の ID）
 //   <dir>/invites/<id>.json                招待者の行の配列（token は、ハッシュだけ）
+//   <dir>/api-keys.json                    API キーの行の配列（秘密は、ハッシュだけ）
 // 総当たり対策の記録は、メモリだけ（再起動で消える。開発用）。同期の I/O だが、読む → 書くが 1 回の同期の区間なので、重ならない。
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  type ApiKeyId,
   type AttemptLog,
+  apiKeyFromRow,
+  apiKeyToRow,
   countOf,
   type HostRepository,
   InMemoryAttemptLog,
@@ -23,6 +27,7 @@ import {
   type ResponseMark,
   responseFromRow,
   responseToRow,
+  type StoredApiKey,
   type StoredInvite,
   type StoredResponse,
   type StoredSurvey,
@@ -167,5 +172,42 @@ export class FileHostRepository implements HostRepository {
       this.readInvites(id).filter((i) => i.id !== invite),
     );
     fs.rmSync(this.responseFile(id, pidOfInvite(invite)), { force: true });
+  }
+
+  /* ---- API キー（1 つのファイル） ---- */
+
+  private readApiKeys(): StoredApiKey[] {
+    const rows = readJsonFile(path.join(this.dir, 'api-keys.json'));
+    return Array.isArray(rows) ? rows.map(apiKeyFromRow) : [];
+  }
+
+  private writeApiKeys(keys: readonly StoredApiKey[]): void {
+    writeJsonAtomic(path.join(this.dir, 'api-keys.json'), keys.map(apiKeyToRow), 0o600);
+  }
+
+  async listApiKeys(): Promise<readonly StoredApiKey[]> {
+    return this.readApiKeys().sort((a, b) => a.createdAt.localeCompare(b.createdAt)); // 同時刻は、足した順
+  }
+
+  async findApiKeyByHash(keyHash: string): Promise<StoredApiKey | undefined> {
+    return this.readApiKeys().find((k) => k.keyHash === keyHash);
+  }
+
+  async addApiKey(key: StoredApiKey): Promise<boolean> {
+    const keys = this.readApiKeys();
+    if (keys.some((k) => k.keyHash === key.keyHash)) return false;
+    this.writeApiKeys([...keys, key]);
+    return true;
+  }
+
+  async deleteApiKey(id: ApiKeyId): Promise<boolean> {
+    const keys = this.readApiKeys();
+    if (!keys.some((k) => k.id === id)) return false;
+    this.writeApiKeys(keys.filter((k) => k.id !== id));
+    return true;
+  }
+
+  async touchApiKey(id: ApiKeyId, at: string): Promise<void> {
+    this.writeApiKeys(this.readApiKeys().map((k) => (k.id === id ? { ...k, lastUsedAt: at } : k)));
   }
 }

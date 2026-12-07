@@ -1,8 +1,8 @@
 // ホスト型のポート。実装（アダプタ）は外側：host/d1-repository.ts（D1）・server/host-file-repository.ts（ファイル）・memory.ts（テスト）。
 import type { SurveyId } from '../ids';
 import type { Clock } from '../session';
-import type { InviteId, Pid } from './ids';
-import type { ResponseMark, StoredInvite, StoredResponse, StoredSurvey } from './types';
+import type { ApiKeyId, InviteId, Pid } from './ids';
+import type { ResponseMark, StoredApiKey, StoredInvite, StoredResponse, StoredSurvey } from './types';
 
 export interface RespondentCounts {
   readonly total: number;
@@ -50,6 +50,18 @@ export interface HostRepository {
   recordInviteOpen(id: SurveyId, invite: InviteId, at: string): Promise<void>;
   /** 招待者と、その人の回答を消す */
   deleteInvite(id: SurveyId, invite: InviteId): Promise<void>;
+
+  /* ---- API キー（`/mcp`）---- */
+  /** 作成順 */
+  listApiKeys(): Promise<readonly StoredApiKey[]>;
+  /** 秘密のハッシュで引く（一意） */
+  findApiKeyByHash(keyHash: string): Promise<StoredApiKey | undefined>;
+  /** 足す。ハッシュが重なれば、足さずに false */
+  addApiKey(key: StoredApiKey): Promise<boolean>;
+  /** 消す（すぐ使えなくなる）。あれば true */
+  deleteApiKey(id: ApiKeyId): Promise<boolean>;
+  /** 最後に使った時刻 */
+  touchApiKey(id: ApiKeyId, at: string): Promise<void>;
   readonly attempts: AttemptLog;
 }
 

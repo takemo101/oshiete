@@ -9,8 +9,11 @@ export const UNLOCK_LIMIT = 5;
 /** 管理者の Basic：10 分で 20 回まで（失敗の数） */
 export const ADMIN_LIMIT = 20;
 
-export const throttleKey = (scope: 'unlock' | 'admin' | 'invite', sid: string, ip: string): Promise<string> =>
-  sha256Hex(`${scope}\u0000${sid}\u0000${ip}`);
+export const throttleKey = (
+  scope: 'unlock' | 'admin' | 'invite' | 'mcp' | 'mcp-auth',
+  sid: string,
+  ip: string,
+): Promise<string> => sha256Hex(`${scope}\u0000${sid}\u0000${ip}`);
 
 export async function isThrottled(log: AttemptLog, key: string, nowMs: number, limit: number): Promise<boolean> {
   return (await log.count(key, nowMs - THROTTLE_WINDOW_MS)) >= limit;

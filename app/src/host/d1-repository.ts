@@ -1,7 +1,10 @@
 // `HostRepository` の D1 アダプタ。行の形は shared/host/records.ts（保存の境界）。スキーマは schema.sql。
 // D1 の型（`@cloudflare/workers-types`）は、依存に足さない：使う部分だけを、構造で書く。
 import {
+  type ApiKeyId,
   type AttemptLog,
+  apiKeyFromRow,
+  apiKeyToRow,
   type HostRepository,
   type InviteId,
   invariant,
@@ -14,6 +17,7 @@ import {
   responseFromRow,
   responseMarkFromRow,
   responseToRow,
+  type StoredApiKey,
   type StoredInvite,
   type StoredResponse,
   type StoredSurvey,
@@ -273,5 +277,45 @@ export class D1HostRepository implements HostRepository {
       this.db.prepare('DELETE FROM responses WHERE survey_id = ? AND pid = ?').bind(id, invite),
       this.db.prepare('DELETE FROM invites WHERE survey_id = ? AND id = ?').bind(id, invite),
     ]);
+  }
+
+  /* ---- API キー ---- */
+
+  async listApiKeys(): Promise<readonly StoredApiKey[]> {
+    const { results } = await this.db.prepare('SELECT * FROM api_keys ORDER BY created_at ASC, rowid ASC').all();
+    return results.map(apiKeyFromRow);
+  }
+
+  async findApiKeyByHash(keyHash: string): Promise<StoredApiKey | undefined> {
+    const row = await this.db.prepare('SELECT * FROM api_keys WHERE key_hash = ?').bind(keyHash).first();
+    return row === null || row === undefined ? undefined : apiKeyFromRow(row);
+  }
+
+  async addApiKey(key: StoredApiKey): Promise<boolean> {
+    const r = apiKeyToRow(key);
+    try {
+      await this.db
+        .prepare(
+          `INSERT INTO api_keys (id, name, key_hash, prefix, scope, created_at, expires_at, last_used_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(r.id, r.name, r.key_hash, r.prefix, r.scope, r.created_at, r.expires_at, r.last_used_at)
+        .run();
+      return true;
+    } catch (fault) {
+      if (isUniqueViolation(fault)) return false;
+      throw fault;
+    }
+  }
+
+  async deleteApiKey(id: ApiKeyId): Promise<boolean> {
+    const found = await this.db.prepare('SELECT id FROM api_keys WHERE id = ?').bind(id).first();
+    if (found === null || found === undefined) return false;
+    await this.db.prepare('DELETE FROM api_keys WHERE id = ?').bind(id).run();
+    return true;
+  }
+
+  async touchApiKey(id: ApiKeyId, at: string): Promise<void> {
+    await this.db.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?').bind(at, id).run();
   }
 }

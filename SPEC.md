@@ -19,6 +19,7 @@
     - **配布**（`distribute`）：回答者が、おのおの匿名で答えます（1 人に 1 つの回答）。管理者が集計します。
     - **共同回答**（`collaborate`）：集まった全員で、**1 つの回答を、同時に編集します**（部屋は、アンケートごとに 1 つ）。「いま n 人」「◯◯さんが編集中」が見えます。
     - 配り方は、アンケートごとに、**パスワードで入る**（配布・共同回答）か、**招待した人の専用 URL で入る**（招待モード。記名）かを選べます。
+    - **MCP**：AI（MCP クライアント）が、API キーで、ホストの `/mcp` に接続し、アンケートの追加・編集・削除・結果の読み取りができます（F75〜F80。[docs/mcp.md](docs/mcp.md)）。
     - **実際の Cloudflare は、未確認です**（§6）。
 - 質問の中身は、Markdown・画像・Mermaid の図・draw.io の図です。デザイン案の比較（`compare`）もできます。
 - 動く環境は Node.js 22 以上です。確認したのは macOS と Chrome だけです（§6）。
@@ -176,6 +177,12 @@
 | F72 | 招待者の**管理**：追加（1 回に 200 人・1 アンケート 1000 人まで。名前の重複は、1 人も作らずに `409`）・URL の**再発行**（古い URL はすぐ無効・回答は残る）・**取り消し**（回答は残る）・**削除**（回答も消える）・期限の変更・名前の変更。状態は、未開封・開いた・回答中・提出済み・期限切れ・取り消し（導出）。開封の回数・最終アクセスを見られる | 同上 | 同上 |
 | F73 | 管理画面の**招待**：公開の手順で「招待」を選べる。アンケートの「招待」タブに、統計・一覧・行の操作・「招待者を追加」（名前を 1 行に 1 人で貼る）。**URL は、追加・再発行の直後に、1 回だけ**出す（コピー・ファイルとして保存）。管理 API は `GET/POST …/invites`・`…/:inviteId/reissue`・`…/revoke`・`PATCH`・`DELETE`（URL は、追加・再発行の応答だけ） | 同上 | 同上 |
 | F74 | CLI の**招待**：`host publish --access invite`、`host invite add\|list\|reissue\|revoke\|remove\|expire\|rename`。**URL は、画面（標準出力・標準エラー・エラー文）に出さず、`--out` のファイル（権限 600。既存なら `--force` なしで失敗）にだけ書く**（`名前<TAB>URL`）。出力の JSON に、URL・token は含まれない。`host destroy --backup` は、招待者の一覧（`invites.csv`。URL なし）も書く | [CLI（ホスト型）](docs/design.md#cliホスト型)・[host.md](skills/oshiete/references/host.md#招待モードhost-invite) | 実装済み・自動テストと、手元の Node（`host dev`）で確認／実際の Cloudflare は未確認 |
+| F75 | **API キー**：形式 `osk_`＋32 バイトの乱数。**D1 にはハッシュだけ**を保存する（秘密は、作った瞬間の応答だけ）。1 つのホストに 50 個まで。**複数・有効期限つき（無期限もある）**。**削除するとすぐ使えない**。権限は `full`（全部）と `read`（読み取りだけ）。管理は、管理画面と CLI だけ（`/mcp` のツールにはしない）。**キーでは `/api/admin/*` に入れない**（`401`）。新しい表 `api_keys` だけを足す（既存の表は変えない） | [MCP サーバーと API キー](docs/design.md#mcp-サーバーと-api-キー) | 実装済み・自動テストと、手元（`host dev`・`wrangler dev --local`）での実際の Chrome・実際の Claude Code で確認／実際の Cloudflare・Access のバイパス・ほかのクライアントは未確認 |
+| F76 | **`/mcp`**：`POST` だけ（ほかは `405`）。Streamable HTTP の、ステートレス・JSON 返し（SSE なし）。認証は `Authorization: Bearer osk_…` だけ（ない・不正・期限切れ・削除済みは、区別せず `401`）。`Origin` が他サイトなら `403`。回数の制限：成功したリクエストをキーごとに 1 分 120 回（`429`）、認証の失敗は接続元ごとに 10 分 20 回（`429`）。JSON-RPC 2.0（版 `2025-11-25`・`2025-06-18`・`2025-03-26`。バッチは受けない）。1 回の結果は 200KB まで（超えたら切り詰める）。自前の JSON-RPC（依存を足さない） | 同上 | 同上 |
+| F77 | **ツール 19 個**（`oshiete_` 接頭）：**読み取り 8**（一覧・詳細・定義・集計・回答〔ページ分け〕・招待者・検査・書き方）と、**書き込み 11**（公開・定義の差し替え・状態・期限・パスワード・削除・招待者の追加・取り消し・削除・期限・名前）。`read` のキーは、書き込みを拒否する。**定義の差し替えは、回答が 0 件のときだけ**（あれば `has-responses`）。**削除は、確認の引数を渡さないと、何もしない**（`confirmId`・回答があれば `confirmResponses`・招待者は `confirmName`）。**招待の URL は、返さない**。業務の失敗は `isError` の JSON `{ok:false, kind, message}`。`tools/list` に `readOnlyHint`・`destructiveHint` が付く | 同上 | 同上 |
+| F78 | **リソース**：`oshiete://guide/schema`（定義の書き方）・`oshiete://guide/design`（質問の作り方）（`text/markdown`）。ビルド時に `skills/oshiete/references/` から Worker に埋め込む。同じ内容を `oshiete_get_authoring_guide` でも返す | 同上 | 同上 |
+| F79 | **管理画面の「API キー」**：作成（名前・権限・期限〔7 日／30 日／90 日／1 年／無期限〕）・一覧（prefix・権限・期限・最終使用）・削除（確認つき）。**作った直後に、秘密を 1 回だけ**表示する（コピー・保存）。同時に、**接続の設定の例**（Claude Code・Cursor・Codex）を出す（キー入りは、作った直後の 1 回だけ） | 同上 | 同上 |
+| F80 | **CLI `host key add\|list\|delete`**：`add --name <名前> [--scope full\|read] [--expires <ISO> \| --days <n>（1〜3650）] --out <file> [--force]`。**秘密は、画面に出さず、`--out` のファイル（権限 600）にだけ書く**。出力に秘密を含まない（無期限は `unlimited:true`）。`delete` は、id か名前（複数に一致したら失敗）で指す。`destroy` のバックアップには、キーを含めない | [CLI（ホスト型）](docs/design.md#cliホスト型)・[host.md](skills/oshiete/references/host.md#mcp-の-api-キーhost-key) | 実装済み・自動テストと、手元の Node（`host dev`）で確認／実際の Cloudflare は未確認 |
 
 ## 4. 非機能要件
 
@@ -217,6 +224,7 @@
 - **共同回答**（F54〜F60）：実際の Cloudflare の Durable Objects（デプロイ・SQLite バックエンドのマイグレーション・SSE の長い接続）。Durable Objects の上限と課金（大勢が同時に入るとき）。Safari・Firefox・実機のタッチ。確かめたのは、自動テスト（実際の HTTP と SSE を含む）・`wrangler dev --local` の本物の Durable Objects・Node の `oshiete host dev` ＋ 実際の Chrome の 2 つの窓です。
 - **定義の書き出し**（F63）：実際の Cloudflare の Workers で、静的アセット（`ASSETS`）から `mermaid.min.js` を取って、HTML（オフライン用）を組み立てる経路。確かめたのは、自動テストと、ローカルのホスト・実際の Chrome です。
 - **招待モード**（F68〜F74）：実際の Cloudflare・実際の D1 での `UNIQUE` 制約（招待者の名前・token のハッシュ）の挙動・Cloudflare Access モードとの組み合わせ。更新（`init --force` → `deploy`）で、新しい表（`survey_access`・`invites`）が足されること（`schema.sql` は新しい表だけで、既存の表を変えない）の、実際の Cloudflare での確認。確かめたのは、自動テスト・手元の `oshiete host dev`・`wrangler dev --local`・実際の Chrome（公開→招待者の追加→URL〔`303`〕→回答・提出・再開→再発行→取り消し→期限切れ→管理画面→CSV・`pull` の名前）です。
+- **MCP サーバーと API キー**（F75〜F80）：実際の Cloudflare（`/mcp`・D1 の `api_keys`・実際の `wrangler deploy` での更新）。**Access のバイパス**（実際の Access で、`/mcp` が対象外になること。Destinations を `/admin*`・`/api/admin/*` の 2 つだけにしていれば、対象外のはずですが、確かめていません）。**Claude Code 以外のクライアント**（Cursor・Codex・ChatGPT・Claude Desktop など。接続の設定の例は、各クライアントの文書に基づく記述で、確かめていません）。確かめたのは、自動テスト・手元の `oshiete host dev`・`wrangler dev --local`・実際の Chrome（キーの作成・1 回だけの表示・削除）・実際の Claude Code（`claude mcp add --transport http`。`oshiete_list_surveys` を呼んで一覧を得た）・`curl`（`initialize`・`tools/list`・`tools/call`・`read` のキーの書き込み拒否・削除したキーが `401`・キーで `/api/admin/*` が `401`）です。
 - **本物の draw.io アプリが書き出した XML**での draw.io の図（F42）。確かめたのは、実際の書き出しに似せて手で書いた XML 3 種類（業務フローのスイムレーン・シーケンス図・分岐のフローチャート）です。
 - メール添付をそのまま開いたときの保存の挙動。企業のポリシーで localStorage が制限される環境。
 - Excel・Numbers で、書き出した CSV を開くこと（RFC 4180 の解析での読み戻しと、数式として実行されない無害化は確かめました）。
@@ -230,6 +238,7 @@
 - **複数の部屋**（1 つのアンケートに、複数のグループ）・文字単位の同時編集（CRDT）・ロック・履歴の巻き戻し：作っていません。
 - **AWS Lambda でのホスト型**：作る予定は、ありません（保存先・同時編集・デプロイが重いため。[判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06)）。
 - **回答者の認証に Cloudflare Access を使うこと**：作っていません（回答者を Access にすると、匿名でなくなるため。回答者は、アンケートごとのパスワードのままです。[判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06)）。
+- **MCP のそのほか**：キー以外の認証（OAuth）・招待 URL の再発行のツール・回答ファイルの取り込み・キーの管理のツール・ツールごと／アンケートごとの細かい権限：作っていません（[判断 16](docs/decisions.md#16-mcp-サーバー--worker-自身が自前の-json-rpc-で受ける2026-12-07)）。
 
 ## 8. 利用者の判断
 
@@ -264,3 +273,4 @@
 | 2026-12-06 | **共同回答の作り**：1 アンケートに、部屋は 1 つ。衝突は、**質問ごとの後勝ち**＋「編集中」の表示（ロックしない）。配信は、**WebSocket ではなく SSE**（Node と Workers で、同じ契約にするため）。状態は **Durable Objects**（SQLite）が持つ | [判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06) |
 | 2026-12-07 | 管理者の認証は、**Basic か Cloudflare Access から選べる**。**Access は管理者だけ**で、回答者には使わない（回答者は、アンケートごとのパスワードのまま。回答者を Access にすると、匿名でなくなるため） | [判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06) |
 | 2026-12-07 | **招待モード**を足す：名前ごとの専用 URL（パスワードなし）で、本人だけが答える。**記名**（回答は、名前に結びつく）。**提出後も、期限までは見直して直せる**。メールでは招待しない（URL は、管理者が渡す） | [判断 15](docs/decisions.md#15-招待モード--名前ごとの専用-url-で記名で答える2026-12-07) |
+| 2026-12-07 | **MCP サーバー**（`/mcp`）と **API キー**を足す：AI が、アンケートの追加・編集・削除・結果の読み取りをできる。**編集は、回答がないときだけ**。権限は、基本は全部（キーは、複数・有効期限つき〔無期限もある〕・削除ですぐ無効）。**取り込みは、結果を読むだけ** | [判断 16](docs/decisions.md#16-mcp-サーバー--worker-自身が自前の-json-rpc-で受ける2026-12-07) |

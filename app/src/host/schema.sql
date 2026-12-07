@@ -58,3 +58,16 @@ CREATE TABLE IF NOT EXISTS invites (
 );
 
 CREATE INDEX IF NOT EXISTS invites_by_survey ON invites (survey_id, created_at);
+
+-- API キー（`/mcp` に入る鍵）。既存の表は、変えない（新しい表だけ）。
+-- 秘密（osk_…）は、SHA-256 のハッシュだけ（平文は、作った応答だけ）。prefix は、一覧で見分けるための先頭。
+CREATE TABLE IF NOT EXISTS api_keys (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  prefix TEXT NOT NULL,
+  scope TEXT NOT NULL CHECK (scope IN ('full', 'read')),
+  created_at TEXT NOT NULL,
+  expires_at TEXT,
+  last_used_at TEXT
+);

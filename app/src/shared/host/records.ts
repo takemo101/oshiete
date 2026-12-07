@@ -4,8 +4,8 @@ import { z } from 'zod';
 import type { AnswerSheet } from '../answers';
 import { asSurveyHash, parseOptionId, parseSurveyId, toPercent } from '../ids';
 import { invariant } from '../result';
-import { ACCESSES, PUBLISH_STATUSES, parseInviteId, parseStoredPid, SHARES } from './ids';
-import type { ResponseMark, StoredInvite, StoredResponse, StoredSurvey } from './types';
+import { ACCESSES, KEY_SCOPES, PUBLISH_STATUSES, parseApiKeyId, parseInviteId, parseStoredPid, SHARES } from './ids';
+import type { ResponseMark, StoredApiKey, StoredInvite, StoredResponse, StoredSurvey } from './types';
 
 export interface SurveyRow {
   readonly id: string;
@@ -257,4 +257,57 @@ export function responseMarkFromRow(row: unknown): ResponseMark {
   const pid = parseStoredPid(r.data.pid);
   invariant(pid.ok, '保存された回答の pid が、正しくありません');
   return { pid: pid.value, startedAt: r.data.started_at, submittedAt: r.data.submitted_at };
+}
+
+/* ---------- API キー ---------- */
+
+/** `api_keys` の行（D1 の列・ファイルの JSON） */
+export interface ApiKeyRow {
+  readonly id: string;
+  readonly name: string;
+  readonly key_hash: string;
+  readonly prefix: string;
+  readonly scope: string;
+  readonly created_at: string;
+  readonly expires_at: string | null;
+  readonly last_used_at: string | null;
+}
+
+export const apiKeyToRow = (k: StoredApiKey): ApiKeyRow => ({
+  id: k.id,
+  name: k.name,
+  key_hash: k.keyHash,
+  prefix: k.prefix,
+  scope: k.scope,
+  created_at: k.createdAt,
+  expires_at: k.expiresAt,
+  last_used_at: k.lastUsedAt,
+});
+
+const ApiKeyRowSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  key_hash: z.string(),
+  prefix: z.string(),
+  scope: z.enum(KEY_SCOPES),
+  created_at: z.string(),
+  expires_at: z.string().nullable(),
+  last_used_at: z.string().nullable(),
+});
+
+export function apiKeyFromRow(row: unknown): StoredApiKey {
+  const r = ApiKeyRowSchema.safeParse(row);
+  invariant(r.success, '保存された API キーの行が、読めません');
+  const id = parseApiKeyId(r.data.id);
+  invariant(id.ok, '保存された API キーの id が、正しくありません');
+  return {
+    id: id.value,
+    name: r.data.name,
+    keyHash: r.data.key_hash,
+    prefix: r.data.prefix,
+    scope: r.data.scope,
+    createdAt: r.data.created_at,
+    expiresAt: r.data.expires_at,
+    lastUsedAt: r.data.last_used_at,
+  };
 }

@@ -10,6 +10,7 @@ import { whoParts } from './parts/who';
 import { hrefOf, parseRoute, type Route } from './route';
 import { mountAggregate } from './screens/aggregate';
 import { mountInvites } from './screens/invites';
+import { mountKeys } from './screens/keys';
 import { mountPublish } from './screens/publish';
 import { mountResponses } from './screens/responses';
 import { mountSettings } from './screens/settings';
@@ -35,6 +36,7 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
   /** ログイン中の名前（`whoami` が返ってから出す。返らなければ、空のまま） */
   const who = el('span', { class: 'who' });
   const listLink = el('a', { class: 'nav-link', href: hrefOf({ kind: 'list' }) }, 'アンケート');
+  const keysLink = el('a', { class: 'nav-link', href: hrefOf({ kind: 'keys' }) }, 'API キー');
   root.replaceChildren(
     el(
       'header',
@@ -53,6 +55,7 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
           { class: 'nav', 'aria-label': '主なメニュー' },
           who,
           listLink,
+          keysLink,
           el('a', { class: 'btn primary sm', href: hrefOf({ kind: 'publish' }) }, icon('plus', 16), '公開する'),
           appearance.node,
         ),
@@ -70,6 +73,7 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
     client: createAdminClient(env.fetch),
     copyText: env.copyText,
     saveText: env.saveText,
+    mcpUrl: `${env.window.location.origin}/mcp`,
     toast: toaster.show,
     respondentUrl: (id) => `${env.window.location.origin}/s/${encodeURIComponent(id)}`,
     navigate: (route, message) => {
@@ -91,6 +95,8 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
         return mountSurveyList(page, ctx);
       case 'publish':
         return mountPublish(page, ctx);
+      case 'keys':
+        return mountKeys(page, ctx);
       case 'aggregate':
         return mountAggregate(page, ctx, route.id);
       case 'responses':
@@ -117,6 +123,8 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
     pendingNotice = undefined;
     if (route.kind === 'list') listLink.setAttribute('aria-current', 'page');
     else listLink.removeAttribute('aria-current');
+    if (route.kind === 'keys') keysLink.setAttribute('aria-current', 'page');
+    else keysLink.removeAttribute('aria-current');
     main.replaceChildren(page);
     pending = Promise.resolve(mountRoute(route, page)).then(() => {
       if (mine === generation) page.querySelector<HTMLElement>('h2')?.focus();

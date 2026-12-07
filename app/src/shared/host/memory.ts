@@ -1,8 +1,9 @@
 // インメモリの `HostRepository`（テスト・`host dev` の試作）。
 import type { SurveyId } from '../ids';
+import type { ApiKeyId } from './ids';
 import { type InviteId, type Pid, pidOfInvite } from './ids';
 import type { AttemptLog, HostRepository, RespondentCounts } from './ports';
-import type { ResponseMark, StoredInvite, StoredResponse, StoredSurvey } from './types';
+import type { ResponseMark, StoredApiKey, StoredInvite, StoredResponse, StoredSurvey } from './types';
 
 /** `putResponse` の規則（startedAt・提出済みの印を残す）。アダプタが、同じ規則で書く */
 export function mergeResponse(existing: StoredResponse | undefined, next: StoredResponse): StoredResponse {
@@ -64,6 +65,7 @@ export class InMemoryHostRepository implements HostRepository {
   private readonly surveys = new Map<SurveyId, StoredSurvey>();
   private readonly responses = new Map<SurveyId, Map<Pid, StoredResponse>>();
   private readonly invites = new Map<InviteId, StoredInvite>();
+  private readonly apiKeys = new Map<ApiKeyId, StoredApiKey>();
   readonly attempts = new InMemoryAttemptLog();
 
   async getSurvey(id: SurveyId): Promise<StoredSurvey | undefined> {
@@ -148,5 +150,28 @@ export class InMemoryHostRepository implements HostRepository {
     if ((await this.getInvite(id, invite)) === undefined) return;
     this.invites.delete(invite);
     this.responses.get(id)?.delete(pidOfInvite(invite));
+  }
+
+  async listApiKeys(): Promise<readonly StoredApiKey[]> {
+    return [...this.apiKeys.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt)); // 同時刻は、足した順
+  }
+
+  async findApiKeyByHash(keyHash: string): Promise<StoredApiKey | undefined> {
+    return [...this.apiKeys.values()].find((k) => k.keyHash === keyHash);
+  }
+
+  async addApiKey(key: StoredApiKey): Promise<boolean> {
+    if ([...this.apiKeys.values()].some((k) => k.keyHash === key.keyHash)) return false;
+    this.apiKeys.set(key.id, key);
+    return true;
+  }
+
+  async deleteApiKey(id: ApiKeyId): Promise<boolean> {
+    return this.apiKeys.delete(id);
+  }
+
+  async touchApiKey(id: ApiKeyId, at: string): Promise<void> {
+    const found = this.apiKeys.get(id);
+    if (found !== undefined) this.apiKeys.set(id, { ...found, lastUsedAt: at });
   }
 }

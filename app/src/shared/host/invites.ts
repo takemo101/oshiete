@@ -5,9 +5,9 @@ import { isObject } from '../json';
 import { fail, ok, type Result } from '../result';
 import type { HostError } from './errors';
 import { type InviteId, parseInviteId, pidOfInvite } from './ids';
-import { parseInviteName } from './invite-name';
 import { type InviteStatus, type InviteTally, inviteDeadline, inviteStatus, tallyInvites } from './invite-status';
 import { hashInviteToken, isInviteTokenFormat, newInviteId, newInviteToken } from './invite-token';
+import { parseLabel } from './label';
 import type { HostCore } from './ports';
 import { parseDeadline } from './publish';
 import { isThrottled, throttleKey, UNLOCK_LIMIT } from './throttle';
@@ -152,7 +152,7 @@ export async function addInvites(
   const names: string[] = [];
   const bad: string[] = [];
   for (const raw of rawNames) {
-    const name = parseInviteName(raw);
+    const name = parseLabel(raw);
     if (name.ok) names.push(name.value);
     else bad.push(typeof raw === 'string' ? raw : String(raw));
   }
@@ -233,7 +233,7 @@ export async function patchInvite(
   if (!found.ok) return found;
   let name = found.value.name;
   if (rawBody.name !== undefined) {
-    const parsed = parseInviteName(rawBody.name);
+    const parsed = parseLabel(rawBody.name);
     if (!parsed.ok) return fail({ kind: 'invalid-name', names: [String(rawBody.name)] });
     name = parsed.value;
   }

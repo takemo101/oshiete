@@ -33,7 +33,17 @@ export type HostError =
   | { readonly kind: 'not-password-survey' }
   | { readonly kind: 'invite-limit'; readonly max: number }
   /** 取り消された招待の URL（回答者に、専用のページを出す） */
-  | { readonly kind: 'invite-revoked' };
+  | { readonly kind: 'invite-revoked' }
+  /** API キーの認証に失敗（ない・形が違う・期限切れ・削除済み。区別しない） */
+  | { readonly kind: 'unauthorized' }
+  /** API キーの入力の誤り（名前・権限・期限） */
+  | { readonly kind: 'invalid-key'; readonly issues: readonly InputIssue[] }
+  | { readonly kind: 'key-limit'; readonly max: number }
+  | { readonly kind: 'key-not-found' }
+  /** 回答があるので、定義を差し替えられない */
+  | { readonly kind: 'has-responses'; readonly responses: number }
+  /** 同じ ID のアンケートが、すでにある */
+  | { readonly kind: 'already-exists'; readonly id: string };
 
 export function describeHostError(e: HostError): readonly string[] {
   switch (e.kind) {
@@ -73,6 +83,20 @@ export function describeHostError(e: HostError): readonly string[] {
       return ['招待のアンケートではありません（招待者は、招待のアンケートだけに作れます）'];
     case 'not-password-survey':
       return ['招待のアンケートには、パスワードはありません'];
+    case 'unauthorized':
+      return ['認証が必要です'];
+    case 'invalid-key':
+      return e.issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message));
+    case 'key-limit':
+      return [`API キーは、1 つのホストに ${e.max} 個までです。使わないキーを、削除してください`];
+    case 'key-not-found':
+      return ['その API キーは、ありません'];
+    case 'has-responses':
+      return [
+        `回答が ${e.responses} 件あるので、定義を差し替えられません。新しい ID で公開し直すか、回答を pull で取ってから、削除してください`,
+      ];
+    case 'already-exists':
+      return [`ID「${e.id}」のアンケートは、すでにあります（定義の ID を変えてください）`];
     case 'invite-revoked':
       return ['この招待は、取り消されました'];
     case 'invite-limit':

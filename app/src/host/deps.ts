@@ -1,5 +1,7 @@
 // ホスト型のアプリが使うもの（ポートと、組み立ての材料）。Workers でも Node でも、同じアプリに、これを渡す。
+
 import type { AccessKeys, AdminAuthSetting, Clock, HostRepository, RandomSource, RoomPort } from '../shared';
+import type { Guides } from './embedded';
 
 /** 静的アセット（画面・管理画面・mermaid）。Workers は `ASSETS` バインディング、Node はファイル。ないときは undefined */
 export interface HostAssets {
@@ -30,5 +32,9 @@ export interface HostDeps {
    * 総当たり対策のための、接続元の識別。Workers は `cf-connecting-ip`（Cloudflare が付け直す）。
    * 信頼できる値がないときは、全員が同じ「不明」になる（安全な側：全員で回数を分け合う）。
    */
+  /** 定義の書き方（MCP のリソース・ツール）。Worker はビルド時に埋め込む。なければ、読めない旨を返す */
+  readonly guides?: Guides;
+  /** oshiete の版（MCP の serverInfo）。なければ 0.0.0-dev */
+  readonly version?: string;
   readonly clientIp?: (req: Request, env: unknown) => string;
 }

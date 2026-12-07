@@ -31,6 +31,9 @@ export interface Flags {
   readonly expires?: string;
   readonly at?: string;
   readonly to?: string;
+  // API キー（`host key add`）
+  readonly scope?: string;
+  readonly days?: string;
   /** `--name` を、書いた順に、すべて（`host invite add` は、何度でも書ける。`name` は、最後の 1 つ） */
   readonly names: readonly string[];
   readonly noOpen: boolean;
@@ -78,7 +81,9 @@ type ValueFlag =
   | 'namesFile'
   | 'expires'
   | 'at'
-  | 'to';
+  | 'to'
+  | 'scope'
+  | 'days';
 type BooleanFlag =
   | 'noOpen'
   | 'html'
@@ -135,6 +140,8 @@ const VALUE_FLAGS: Readonly<Record<string, ValueFlag>> = {
   expires: 'expires',
   at: 'at',
   to: 'to',
+  scope: 'scope',
+  days: 'days',
 };
 /** 短い形：`-h` ＝ `--help`、`-v` ＝ `--version`、`-o 値` ＝ `--out 値` */
 const SHORT_FLAGS: Readonly<Record<string, string>> = { '-h': 'help', '-v': 'version', '-o': 'out' };

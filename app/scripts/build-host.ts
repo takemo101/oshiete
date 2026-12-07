@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { readVersion } from './build-cli';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(here, '..');
@@ -18,6 +19,8 @@ const hostSrc = path.join(appDir, 'src', 'host');
 const adminSrc = path.join(appDir, 'src', 'host-admin');
 /** 画面（app.html）・mermaid の出どころ（build-web の出力） */
 const webPublic = path.join(skillDir, 'public');
+/** MCP が返す、書き方の文書の出どころ */
+const referencesDir = path.join(skillDir, 'references');
 
 /** `--outdir <dir>`・`--outdir=<dir>` */
 function outdirArg(argv: readonly string[]): string {
@@ -77,6 +80,20 @@ async function bundleWorker(outDir: string): Promise<string[]> {
     legalComments: 'none',
     logLevel: 'silent',
     metafile: true,
+    // 版と、MCP が返す書き方の文書を、埋め込む（Worker は、実行時にファイルを読まない）
+    define: {
+      __OSHIETE_VERSION__: JSON.stringify(readVersion()),
+      __OSHIETE_GUIDES__: JSON.stringify({
+        schema: fs.readFileSync(
+          need(path.join(referencesDir, 'schema.md'), 'skills/oshiete/references/schema.md'),
+          'utf8',
+        ),
+        design: fs.readFileSync(
+          need(path.join(referencesDir, 'design-guide.md'), 'skills/oshiete/references/design-guide.md'),
+          'utf8',
+        ),
+      }),
+    },
     absWorkingDir: appDir,
   });
   const code = fs.readFileSync(path.join(outDir, 'worker.js'), 'utf8');

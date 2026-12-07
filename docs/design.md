@@ -406,6 +406,8 @@ D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`res
 | `oshiete host invite reissue <id> <名前\|inv_…> --out <file> [--force]` | URL を再発行する（古い URL は、すぐ無効。回答は、残る）。URL は `--out` にだけ |
 | `oshiete host invite revoke\|remove <id> <名前\|inv_…>` | URL を無効にする（回答は残る）／招待者と回答を消す |
 | `oshiete host invite expire <id> <名前\|inv_…> (--at <ISO> \| --clear)`・`invite rename <id> <名前\|inv_…> --to <新しい名前>` | 招待者の期限を変える・なくす／名前を変える。名前は一意なので、名前でも指せる |
+| `oshiete host key add --name <名前> [--scope full\|read] [--expires <ISO> \| --days <n>] --out <file> [--force]` | MCP の API キーを作る。**秘密（`osk_…`）は、画面に出さず、`--out` のファイル（権限 600。既存なら `--force` なしで失敗）にだけ書く**（1 行）。`--days` は 1〜3650。期限を省くと、無期限。出力 `{ok, id, name, prefix, scope, expiresAt \| unlimited:true, out, note}`（秘密を含まない） |
+| `oshiete host key list`・`host key delete <id\|名前>` | キーの一覧（名前・prefix・権限・期限・最終使用・状態。秘密なし。`{ok, total, keys}`）／キーを消す（すぐ使えなくなる。名前が複数のキーに一致したら失敗。id で指す） |
 | `oshiete host close <id> [--message …]` / `host hide <id>` / `host open <id> [--deadline <ISO>\|none]` / `host password <id> [--password … \| --no-password]` | 参照のみにする（公開停止）／閲覧禁止にする／公開に戻す／パスワードを変える |
 | `oshiete host destroy [--dir …] (--backup <dir> \| --no-backup) --confirm <Worker 名> [--keep-data] [--dry-run]` | デプロイした Worker と D1 を消す（**取り返しがつかない**。下の「ホスト型を消す」）。`--dry-run` は、予定のコマンドだけを出す（通信しない） |
 
@@ -541,10 +543,79 @@ type RoomEvent = { kind: 'change'; rev: number; changes: { qid; entry: AnswerEnt
 
 **画面（回答者）**：記名であることを、導入画面と、ヘッダーの小さな表示（「◯◯さんとして回答中」）で言う。導入画面：「◯◯さんとして回答しています。この URL は、あなた専用です。ほかの人に教えないでください。回答は、お名前と結びついて記録されます」。`#oshiete-live` の `respondent` は、`{kind: "invite", name}`（password では `{kind: "anonymous"}`）。配布（匿名）の文言は、そのまま。取り消し・案内・使えないリンクは、サーバーの簡素なページ。
 
-**CLI**（詳しくは「CLI（ホスト型）」）：`host publish <survey.json> --share distribute --access invite`。`host invite add|list|reissue|revoke|remove|expire|rename`。**URL は、画面（標準出力・標準エラー・エラー文）に出さず、`--out` のファイル（権限 600。既存なら `--force` なしで失敗）にだけ書く**（`名前<TAB>URL` を 1 行ずつ）。出力の JSON は、URL・token を含まない。AI のコンテキストに、URL を返さないための設計（MCP は、まだ作っていない）。
+**CLI**（詳しくは「CLI（ホスト型）」）：`host publish <survey.json> --share distribute --access invite`。`host invite add|list|reissue|revoke|remove|expire|rename`。**URL は、画面（標準出力・標準エラー・エラー文）に出さず、`--out` のファイル（権限 600。既存なら `--force` なしで失敗）にだけ書く**（`名前<TAB>URL` を 1 行ずつ）。出力の JSON は、URL・token を含まない。AI のコンテキストに、URL を返さないための設計（MCP のツールも、同じ方針：招待の URL を返さない。「MCP サーバーと API キー」）。
 
 **既知の限界**
 
 - **URL を知っている人は、その人として回答できる。** 転送された URL を、サーバーは、防げない（URL そのものが、秘密）。管理者は、**開封の回数・最終アクセス**で気づき、**再発行**で、古い URL を無効にできる。
 - メールなどの送信は、しない（URL を本人に渡すのは、管理者）。招待者の自己登録・開封の通知も、作っていない。
 - **確かめたこと**：自動テスト（`app/test/host/invite.test.ts` ほか）と、手元（`oshiete host dev`・`wrangler dev --local`）での、実際の Chrome の通し（公開→招待者の追加→URL〔`303`・token が消える〕→回答・提出・再開→再発行で旧 URL が `404`→取り消し〔`403`〕→期限切れで参照のみ→管理画面の一覧・URL の 1 回表示・CSV の名前・`pull` の名前）。**未確認**：実際の Cloudflare・実際の D1 での `UNIQUE` 制約の挙動・Cloudflare Access モードとの組み合わせ。
+
+### MCP サーバーと API キー
+
+**利用者の決定**（2026-12-07）：AI（MCP クライアント）から、ホストのアンケートの**追加・編集・削除・結果の読み取り**ができる。Worker 自身が MCP サーバー（`POST /mcp`）になり、URL と `Authorization: Bearer <API キー>` だけで接続する。**編集は、回答がないときだけ**差し替えられる。権限は、基本は全部できる（キーは、複数・有効期限つき〔無期限もある〕で、追加で作れ、**削除すると使えなくなる**）。**取り込みは、結果を読むだけ**（回答ファイルの取り込みは、しない）。
+
+**API キー**
+
+- 形式：`osk_` ＋ 32 バイトの乱数の base64url（43 文字）。**D1 には、SHA-256 のハッシュだけ**を保存する（平文は、作った瞬間の応答だけ。ログ・エラーに出さない）。一覧に出す識別用の `prefix`＝`osk_` ＋先頭 6 文字。
+- 項目：`id`（`key_`＋乱数）・`name`（用途のメモ。1〜60 文字）・`scope`（`full`｜`read`。既定 `full`）・`createdAt`・`expiresAt`（ISO。`null`＝無期限）・`lastUsedAt`（`/mcp` を使うと更新する。1 分以内の更新は、間引く）。状態（導出）：`active`｜`expired`。**1 つのホストに、50 個まで**（超えたら `409` `key-limit`）。
+- **新しい表だけ**：`schema.sql` に `api_keys (id, name, key_hash UNIQUE, prefix, scope CHECK ('full','read'), created_at, expires_at, last_used_at)` を足す（`CREATE TABLE IF NOT EXISTS`）。既存の表は、変えない。メモリ・ファイル（`host dev`）・D1 で、同じ振る舞い。
+- **管理 API**（**管理者の認証〔Basic／Access〕だけ**。**API キーでは、`/api/admin/*` に入れない**：`Authorization: Bearer osk_…` は `401`）：
+
+| メソッド・パス | 内容 |
+| --- | --- |
+| `GET /api/admin/keys` | `{keys: [{id, name, prefix, scope, createdAt, expiresAt, lastUsedAt, status}]}`（作成順。秘密・ハッシュを含まない） |
+| `POST /api/admin/keys` | 本文 `{name, scope?, expiresAt?: string \| null}` → `201 {key: {id, name, prefix, scope, createdAt, expiresAt}, secret: "osk_…"}`（**`secret` は、この応答だけ**）。`expiresAt` は、未来の時刻だけ。名前の不正・過去の期限は `400` `invalid-key`。50 個を超えると `409` `key-limit` |
+| `DELETE /api/admin/keys/:id` | → `{ok: true}`。**すぐ無効**。なければ `404` `key-not-found` |
+
+- CLI（上の「CLI（ホスト型）」）：`host key add|list|delete`。`destroy` のバックアップには、含めない（キーは、移さない）。
+
+**`/mcp`**（Worker と `host dev` の両方）
+
+- `POST /mcp` だけ（`GET`・`DELETE`・`OPTIONS` は `405`・`Allow: POST`）。Streamable HTTP の、**ステートレス**・**JSON で返す**（SSE は使わない）。
+- **認証**：`Authorization: Bearer osk_…` のみ（管理者の Basic・Access は、受けない）。ない・形が違う・知らない・期限切れ・削除済みは、**区別せず** `401`（`WWW-Authenticate: Bearer`）。`Origin` ヘッダーがあって、同じオリジンでなければ `403`（CORS は、開けない）。**Access のデプロイでも、キーで認証する**（下の「Access との関係」）。
+- **回数の制限**：成功した（認証が通った）リクエストを、キーごとに数え、**1 分に 120 回**まで（超えたら `429`・`Retry-After: 60`）。**認証の失敗**は、接続元（IP）ごとに、**10 分に 20 回**まで（超えたら `429`）。
+- **プロトコル**：JSON-RPC 2.0。`initialize`（受ける版：`2025-11-25`・`2025-06-18`・`2025-03-26`。ほかを求められたら `2025-11-25` を返す）・`notifications/initialized`（`202`・本文なし）・`ping`・`tools/list`・`tools/call`・`resources/list`・`resources/read`。ほかのメソッドは `-32601`。バッチは `-32600`（`400`）。本文が JSON でなければ `-32700`（`400`）。`Mcp-Protocol-Version` ヘッダーが未対応の版なら `400`。未知のツール名は `-32602`、未知のリソースは `-32002`。`serverInfo`＝`{name: "oshiete", version}`・`capabilities`＝`{tools: {}, resources: {}}`・`instructions`（最初に書き方を読む・書き込みと削除は利用者の依頼があるときだけ、など）。
+- **`tools/call` の結果**：`{content: [{type: "text", text: <JSON の文字列>}]}`。**業務の失敗**（見つからない・回答がある・権限がない・確認が違う）は、`isError: true` で、`text` が `{"ok": false, "kind", "message"}`（日本語の文）。JSON-RPC の `error` は、プロトコルの誤りだけ。引数は、境界で `zod/mini` で検査する（`inputSchema` は、手書きの JSON Schema。`additionalProperties: false`）。**1 回の結果は、最大 200KB**（超えたら、切り詰めて `truncated: true` と続きの取り方を書く）。`tools/list` に、各ツールの `annotations`（`readOnlyHint`・`destructiveHint`）が付く。
+- **秘密を、ログ・結果に出さない。招待の URL・token は、ツールの結果に出さない**（再発行は、ツールにしない）。
+
+**ツール**（19 個。`oshiete_` 接頭。`read` のキーは、**読み取り（8 個）だけ**：書き込み（11 個）は、`isError` `read-only-key`「この API キーは、読み取り専用です」）：
+
+| ツール | 権限 | 副作用 | 秘密を返すか |
+| --- | --- | --- | --- |
+| `oshiete_list_surveys` | 読み取り | なし | 返さない（id・title・share・access・status・deadline・回答者数） |
+| `oshiete_get_survey {id}` | 読み取り | なし | 返さない（パスワードは、有無だけ。招待は集計） |
+| `oshiete_get_definition {id}` | 読み取り | なし | **管理者用の定義**（`intent` などを含む。顧客向けではない） |
+| `oshiete_get_aggregate {id}` | 読み取り | なし | 記名のアンケートでは、**名前が入る**（個人情報） |
+| `oshiete_get_responses {id, limit?, cursor?}` | 読み取り | なし | `{total, responses: [{rid, name?, contributors?, status, submittedAt, updatedAt, answers}], nextCursor?}`。`limit` は 1〜200（既定 50）。記名は `name`（**個人情報**）。切り詰めたら `truncated: true` ＋ `nextCursor` |
+| `oshiete_list_invites {id}` | 読み取り | なし | 返さない（URL・token なし） |
+| `oshiete_validate_survey {definition}` | 読み取り | なし（保存しない。`oshiete check` と同じ検査） | 返さない |
+| `oshiete_get_authoring_guide` | 読み取り | なし | 返さない（定義の書き方・質問の作り方） |
+| `oshiete_publish_survey {definition, share?, access?, password?, deadline?}` | **書き込み** | 新しく公開する（`host publish` と同じ規則。ID の衝突は `already-exists`） | `password.mode: auto` のとき、**作ったパスワードを、この結果に 1 回だけ** |
+| `oshiete_update_survey {id, definition}` | **書き込み** | 定義を差し替える。**回答が 1 件もないときだけ**（あれば `has-responses`）。`id`・`share`・`access`・期限・パスワードは、変えない。応答は `{ok, hash}` | 返さない |
+| `oshiete_set_status {id, status, message?}` | **書き込み** | `open`／`closed`（参照のみ）／`hidden`（閲覧禁止） | 返さない |
+| `oshiete_set_deadline {id, deadline \| null}` | **書き込み** | 締め切りを変える | 返さない |
+| `oshiete_set_password {id, mode, value?}` | **書き込み** | パスワードを変える（password のアンケートだけ。招待は `not-password-survey`）。回答者は、入り直し | `mode: auto` のとき、**作ったパスワードを、この結果に 1 回だけ** |
+| `oshiete_delete_survey {id, confirmId, confirmResponses?}` | **書き込み・破壊的** | 削除（回答も消える。**元に戻せない**）。`confirmId` が `id` と違えば、何もしない。回答があるとき、`confirmResponses` が回答者数と違えば、何もしない（件数をエラーに書く） | 返さない |
+| `oshiete_add_invites {id, names, expiresAt?}` | **書き込み** | 招待者を足す（招待のアンケートだけ。重複は、1 人も作らない）。結果は `{id, name, expiresAt}` | **URL は返さない**（「管理画面の『招待』タブで『URL を再発行』して受け取る」と書く） |
+| `oshiete_revoke_invite {id, invite}` | **書き込み** | URL を無効にする（回答は残る）。`invite` は、名前か `inv_…` | 返さない |
+| `oshiete_remove_invite {id, invite, confirmName}` | **書き込み・破壊的** | 招待者と、その人の回答を消す（**元に戻せない**）。`confirmName` が名前と違えば、何もしない | 返さない |
+| `oshiete_set_invite_expiry {id, invite, expiresAt \| null}`・`oshiete_rename_invite {id, invite, name}` | **書き込み** | 招待者の期限を変える・名前を変える | 返さない |
+
+- **説明文（`description`）は、AI が読む**：何をするか・副作用・元に戻せないか・必要な権限・秘密を返すか、を短く書く。削除の 2 つには、「利用者の明示の依頼があるときだけ使う」と書く。
+- **作っていないツール**：招待 URL の再発行（URL を返すため）・回答ファイルの取り込み・キーの管理（キーは、管理画面と CLI だけ）。
+
+**リソース**：`resources/list`・`resources/read`。`oshiete://guide/schema`（定義の書き方）・`oshiete://guide/design`（質問の作り方）。`text/markdown`。内容は、ビルド時に `skills/oshiete/references/` から、Worker に埋め込む（実行時に、ファイルを読まない）。同じ内容は、`oshiete_get_authoring_guide` でも読める。
+
+**管理画面の「API キー」**：ヘッダーのナビ（「アンケート」の隣）。作成（名前・権限〔全部／読み取りのみ〕・期限〔7 日／30 日／90 日／1 年／無期限〕）・一覧（名前・prefix・権限・期限〔あと n 日／期限切れ／無期限〕・最終使用）・削除（確認つき）。作った直後に、**秘密を 1 回だけ**出す（コピー・ファイルとして保存・「二度と表示されません」）。同時に、**接続の設定の例**（この Worker の `https://…/mcp` と `Authorization: Bearer <キー>`）：Claude Code（`claude mcp add --transport http oshiete <URL> --header "Authorization: Bearer <キー>"`）・Cursor（`mcp.json`）・Codex（`config.toml`）。キー入りの例は、作った直後の 1 回だけ（閉じたら消える。一覧では `<キー>` のまま）。キーは、画面の変数にだけ持ち、閉じたら捨てる。Access のデプロイでは、`/mcp` を Access の対象外にする必要がある旨を、1 文出す。
+
+**Access との関係**：Access は、**管理者の経路（`/admin*`・`/api/admin/*`）だけ**を守る（「管理者の認証の方式」）。**`/mcp` は、その外**で、Worker の API キーで認証する。したがって、Access のアプリケーションの Destinations を、`<ホスト>/admin*` と `<ホスト>/api/admin/*` の **2 つだけ**にしていれば、`/mcp` は、何もしなくても、対象外（バイパス）になる。**ホスト全体を Access にしていると、`/mcp` が Access に止められる**（`/mcp` を、Bypass のポリシーで、対象外にする）。`host deploy --auth access` の出力の `next` に、手順 7 として 1 行出る。
+
+**方式の判断**（試作〔スパイク〕の結果。`worker.js` の大きさで比べた）：**自前の JSON-RPC**にした（依存を足さない。増えたのは、約 70KB〔書き方の文書・ツールを含む〕）。公式 SDK ＋ `@hono/mcp` は、+300KB 超で、ajv が `new Function` を使うため Workers で動かない（見送り）。公式 v2 の `createMcpHandler` は、+300KB 超で、`zod/mini` の警告が出る（次点）。
+
+**既知の限界**
+
+- キーを持つ人は、その権限で、アンケートを扱える（`read` なら、記名の回答・個人情報も読める）。キーは、**パスワードと同じ秘密**として扱い、不要になったら削除する。無期限のキーは、削除するまで、使える。
+- 認証は、API キーだけ（OAuth は、作っていない）。MCP のクライアントは、`Authorization` ヘッダーを設定できるものに、限られる。
+- 回数の制限は、成功したリクエストを数える（1 分に 120 回）。
+- **確かめたこと**：自動テスト（`app/test/host/mcp.test.ts` ほか）と、手元（`oshiete host dev`・`wrangler dev --local`）での、実際の Chrome（キーの作成・1 回だけの表示・削除）と、実際の Claude Code（`claude mcp add --transport http`）：キーの作成（CLI・画面）→ `curl` で `initialize`・`tools/list`・`tools/call` → `read` のキーの書き込み拒否 → 削除したキーが `401` → キーで `/api/admin/*` は `401` → 実 Claude Code で `oshiete_list_surveys` を呼んで、一覧を得た。**未確認**：実際の Cloudflare・Access のバイパス（実際の Access）・Claude Code 以外のクライアント（Cursor・Codex・ChatGPT・Claude Desktop など）。

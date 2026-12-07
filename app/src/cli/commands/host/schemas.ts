@@ -118,3 +118,23 @@ export type IssuedInvite = z.infer<typeof IssuedInviteSchema>;
 export const IssuedListSchema = z.object({ invites: z.array(IssuedInviteSchema) });
 
 export const OkSchema = z.object({}).passthrough();
+
+/** API キー（MCP 用）。**秘密（`osk_…`）は、一覧に含まれない**（作った応答だけ） */
+export const ApiKeySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** 識別用（`osk_` + 先頭 6 文字） */
+  prefix: z.string(),
+  scope: z.enum(['full', 'read']),
+  createdAt: z.string(),
+  expiresAt: z.string().nullable(),
+});
+export type ApiKey = z.infer<typeof ApiKeySchema>;
+export const ListedKeySchema = ApiKeySchema.extend({
+  lastUsedAt: z.string().nullable(),
+  status: z.enum(['active', 'expired']),
+});
+export type ListedKey = z.infer<typeof ListedKeySchema>;
+export const KeyListSchema = z.object({ keys: z.array(ListedKeySchema) });
+export const CreatedKeySchema = z.object({ key: ApiKeySchema, secret: z.string().min(1) });
+export type CreatedKey = z.infer<typeof CreatedKeySchema>;

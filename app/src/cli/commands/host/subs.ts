@@ -13,6 +13,7 @@ export const HOST_SUBS = [
   'open',
   'password',
   'invite',
+  'key',
   'destroy',
 ] as const;
 export type HostSub = (typeof HOST_SUBS)[number];
@@ -24,3 +25,9 @@ export const INVITE_SUBS = ['add', 'list', 'reissue', 'revoke', 'remove', 'expir
 export type InviteSub = (typeof INVITE_SUBS)[number];
 
 export const isInviteSub = (s: string | undefined): s is InviteSub => INVITE_SUBS.some((n) => n === s);
+
+/** `host key <サブコマンド>`（MCP の API キーの管理）。対応表（key.ts）と、型で揃う */
+export const KEY_SUBS = ['add', 'list', 'delete'] as const;
+export type KeySub = (typeof KEY_SUBS)[number];
+
+export const isKeySub = (s: string | undefined): s is KeySub => KEY_SUBS.some((n) => n === s);
