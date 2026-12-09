@@ -79,7 +79,7 @@ export function mountPublish(host: HTMLElement, ctx: AdminContext): void {
       {
         value: 'collaborate',
         title: '共同回答',
-        note: '全員で 1 つの回答を編集します（まだ使えません。公開はできます）。公開したあとは、変えられません。',
+        note: '全員で 1 つの回答を編集します。公開したあとは、変えられません。',
         icon: 'people',
       },
       {

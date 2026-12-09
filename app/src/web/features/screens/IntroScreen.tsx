@@ -2,7 +2,7 @@
 import { estimateMinutes } from '../../../shared';
 import { Md } from '../../markdown/Md';
 import { useApp, useAppStore } from '../../store/context';
-import { deadlineAt, editable, inviteeName, isAi, isCollaborative, isHost } from '../../store/derive';
+import { canReset, deadlineAt, editable, inviteeName, isAi, isCollaborative, isHost } from '../../store/derive';
 import { LockIcon } from '../chrome/icons';
 import { usePickAnswersFile } from '../export/import-file';
 import { NameCard, useNameDraft } from '../room/NameCard';
@@ -25,6 +25,7 @@ export function IntroScreen() {
   const pickFile = usePickAnswersFile();
   const collaborative = useApp(isCollaborative);
   const canEdit = useApp(editable);
+  const canRestart = useApp(canReset);
   const [name, setName, commitName] = useNameDraft();
 
   const conditional = survey.questions.some((q) => q.showIf) || survey.sections.some((s) => s.showIf);
@@ -101,13 +102,13 @@ export function IntroScreen() {
         >
           {resumable ? `続きから（${progress.answered} / ${progress.total} 問）` : 'はじめる'}
         </button>
-        {resumable && !collaborative ? (
+        {resumable && canRestart ? (
           <button type="button" className="btn ghost" onClick={() => void confirmReset(store)}>
             最初からやり直す
           </button>
         ) : null}
       </div>
-      {collaborative && !canEdit ? null : (
+      {canEdit ? (
         <p className="alt">
           <button
             type="button"
@@ -120,7 +121,7 @@ export function IntroScreen() {
             回答ファイルを読み込む
           </button>
         </p>
-      )}
+      ) : null}
     </div>
   );
 }

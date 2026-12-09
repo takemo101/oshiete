@@ -2,7 +2,7 @@ import type { SurveySummary } from '../api/survey';
 import type { ApiResult } from '../client';
 import type { AdminContext } from '../context';
 import { el, on } from '../element';
-import { statusLabel } from '../labels';
+import { isInvite, statusLabel } from '../labels';
 import { deadlineField } from './deadline-field';
 import { failureBanner, firstFailure } from './failure-banner';
 import { segmented } from './segmented';
@@ -18,16 +18,18 @@ export function statusPanel(
   done: (message: string) => void,
   cancel?: () => void,
 ): HTMLFormElement {
+  // 招待に、パスワードの文言は持ち込まない（専用の URL で入る）
+  const who = isInvite(survey) ? '招待された人は、専用の URL から' : '回答者は';
   const mode = segmented<Mode>({
     name: `status-${survey.id}`,
     legend: '公開の状態',
     value: survey.status,
     options: [
-      { value: 'open', title: TITLE.open, note: '回答者は、パスワードで入って、答えて、提出できます。', icon: 'open' },
+      { value: 'open', title: TITLE.open, note: `${who}、答えて、提出できます。`, icon: 'open' },
       {
         value: 'closed',
         title: TITLE.closed,
-        note: '回答者は、パスワードで入って、自分の回答を読むだけです。一言を添えられます。',
+        note: `${who}、自分の回答を読むだけです。一言を添えられます。`,
         icon: 'closed',
       },
       {
@@ -39,7 +41,13 @@ export function statusPanel(
     ],
   });
   const deadline = deadlineField(survey.deadline, true);
-  const note = el('input', { type: 'text', class: 'input', maxlength: '200', autocomplete: 'off' });
+  const note = el('input', {
+    type: 'text',
+    class: 'input',
+    maxlength: '200',
+    autocomplete: 'off',
+    value: survey.closeMessage,
+  });
   const noteField = el('label', { class: 'field-label-block' }, '回答者に出す一言（任意）', note);
   const message = el('div', { class: 'panel-message' });
   const submit = el('button', { type: 'submit', class: 'btn primary' }, '変更する');
@@ -85,9 +93,26 @@ export function statusPanel(
   on(form, 'submit', (event) => {
     event.preventDefault();
     const status = mode.value();
+    message.replaceChildren();
+    // 期限が過ぎたままでは、「公開中」にしても、回答者は読むだけ：新しい期限か「期限なし」を求める
+    const limit = deadline.read();
+    if (
+      status === 'open' &&
+      (typeof limit === 'string' ? Date.parse(limit) <= Date.now() : limit === undefined && survey.expired)
+    ) {
+      message.replaceChildren(
+        failureBanner({
+          kind: 'shape',
+          status: undefined,
+          messages: [
+            '締め切りが過ぎています。公開中にするには、これからの時刻を入れるか、「期限なし」にしてください。',
+          ],
+        }),
+      );
+      return;
+    }
     submit.disabled = true;
     submit.setAttribute('aria-busy', 'true');
-    message.replaceChildren();
     void request(status).then((result) => {
       submit.removeAttribute('aria-busy');
       submit.disabled = false;

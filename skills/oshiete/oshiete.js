@@ -29086,7 +29086,12 @@ var WRITE_TOOLS = [
       const changed2 = args.status === "open" ? await reopenSurvey(ctx.core, id, {}) : args.status === "closed" ? await closeSurvey(ctx.core, id, args.message === void 0 ? {} : { message: args.message }) : await hideSurvey(ctx.core, id);
       if (!changed2.ok) return fromError(firstError(changed2.errors));
       await notifyRoomChanged(ctx.rooms, changed2.value);
-      return done({ ok: true, ...publishState(changed2.value, ctx.core.clock.now()) });
+      const state = publishState(changed2.value, ctx.core.clock.now());
+      return done({
+        ok: true,
+        ...state,
+        ...state.status === "open" && state.effectiveStatus !== "open" ? { note: "\u671F\u9650\u304C\u904E\u304E\u3066\u3044\u308B\u306E\u3067\u3001\u56DE\u7B54\u8005\u306F\u3001\u307E\u3060\u53C2\u7167\u306E\u307F\u3067\u3059\u3002oshiete_set_deadline \u3067\u3001\u671F\u9650\u3092\u76F4\u3057\u3066\u304F\u3060\u3055\u3044" } : {}
+      });
     }
   }),
   tool({
@@ -29659,17 +29664,18 @@ function createHostApp(deps) {
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(file2)) return c.text("\u898B\u3064\u304B\u308A\u307E\u305B\u3093\n", 404);
     return await asset(`assets/${file2}`, contentTypeOf(file2), { "cache-control": "public, max-age=3600" });
   });
-  const passOf = async (c, sid) => {
-    const token = getCookie(c, passCookieName(sid));
+  const passOf = async (c, survey) => {
+    const token = getCookie(c, passCookieName(survey.id));
     if (token === void 0) return void 0;
     const pass = await signer.verify(token, nowMs());
-    return pass?.sid === sid ? pass : void 0;
+    return pass?.sid === survey.id && pass.iat >= Date.parse(survey.createdAt) ? pass : void 0;
   };
   const issuePass = async (c, survey, pid) => {
     const token = await signer.sign({ sid: survey.id, pid, pv: survey.passwordVersion, iat: nowMs() });
     setCookie(c, passCookieName(survey.id), token, {
       httpOnly: true,
-      secure: true,
+      // https のときだけ（手元の http〔host dev〕では、Safari が Secure のクッキーを受けない。Workers は常に https）
+      secure: new URL(c.req.url).protocol === "https:",
       // Lax：他サイト（メール・Slack）のリンクから開いても、入ったままにする。書き込みは、独自のヘッダーと Origin の検査で守る
       sameSite: "Lax",
       path: "/",
@@ -29733,13 +29739,12 @@ function createHostApp(deps) {
       if (entry === void 0) return c.html(invitePromptPage(), 200, { "content-security-policy": PLAIN_CSP });
       return servePage(c, entry.survey, { kind: "invite", name: entry.invite.name });
     }
-    let pass = await passOf(c, id);
-    if (pass?.pv !== survey.passwordVersion) pass = void 0;
-    if (pass === void 0) {
+    const before = await passOf(c, survey);
+    if (before?.pv !== survey.passwordVersion) {
       if (survey.passwordHash !== null) {
         return c.html(gatePage(survey, null), 200, { "content-security-policy": PLAIN_CSP });
       }
-      await issuePass(c, survey, newPid(deps.random));
+      await issuePass(c, survey, before?.pid ?? newPid(deps.random));
     }
     return servePage(c, survey, { kind: "anonymous" });
   });
@@ -29787,7 +29792,7 @@ function createHostApp(deps) {
       }
       return notFoundHtml(c);
     }
-    const before = await passOf(c, id);
+    const before = await passOf(c, unlocked.value);
     await issuePass(c, unlocked.value, before?.pid ?? newPid(deps.random));
     return asJson ? c.json({ ok: true }) : c.redirect(`/s/${id}`, 303);
   });
@@ -29807,7 +29812,7 @@ function createHostApp(deps) {
       await next();
       return;
     }
-    const pass = await passOf(c, id);
+    const pass = await passOf(c, survey);
     if (pass === void 0 || pass.pv !== survey.passwordVersion) {
       return c.json({ ok: false, error: "\u8A8D\u8A3C\u304C\u5FC5\u8981\u3067\u3059\uFF08\u30D1\u30B9\u30EF\u30FC\u30C9\u3092\u5165\u529B\u3057\u3066\u304F\u3060\u3055\u3044\uFF09" }, 401);
     }
@@ -29948,7 +29953,7 @@ function lastEventIdOf(header) {
 }
 
 // src/host/embedded.ts
-var EMBEDDED_VERSION = true ? "0.7.5" : "0.0.0-dev";
+var EMBEDDED_VERSION = true ? "0.7.6" : "0.0.0-dev";
 
 // src/server/files.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -34299,13 +34304,15 @@ var LABEL = {
   closed: "\u53C2\u7167\u306E\u307F",
   hidden: "\u95B2\u89A7\u7981\u6B62"
 };
+var EXPIRED_NOTE = "\u671F\u9650\u304C\u904E\u304E\u3066\u3044\u308B\u306E\u3067\u3001\u56DE\u7B54\u8005\u306F\u3001\u307E\u3060\u53C2\u7167\u306E\u307F\u3067\u3059\u3002host open <id> --deadline <ISO>\uFF08\u307E\u305F\u306F none\uFF09\u3067\u3001\u671F\u9650\u3092\u76F4\u3057\u3066\u304F\u3060\u3055\u3044";
 var changed = (id, r) => ({
   ok: true,
   id,
   status: r.status,
   effectiveStatus: r.effectiveStatus,
   state: LABEL[r.effectiveStatus],
-  deadline: r.deadline
+  deadline: r.deadline,
+  ...r.status === "open" && r.effectiveStatus !== "open" ? { note: EXPIRED_NOTE } : {}
 });
 async function close(args, ctx) {
   const id = sessionArg(args.pos[0], "host close <id> [--message \u2026]");
@@ -34696,7 +34703,7 @@ async function watch(args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.7.5" : "0.0.0-dev";
+var VERSION = true ? "0.7.6" : "0.0.0-dev";
 
 // src/cli/help/options.ts
 var ROOT_OPT = {

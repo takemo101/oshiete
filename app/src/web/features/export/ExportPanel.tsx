@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { buildAnswersDoc, toAnswersFile, toCSV } from '../../../shared';
 import { useApp, useAppStore } from '../../store/context';
-import { isHost } from '../../store/derive';
+import { editable, isHost } from '../../store/derive';
 import { answersFileName, copyText, downloadText } from './files';
 
 export function ExportPanel() {
@@ -11,6 +11,7 @@ export function ExportPanel() {
   const sheet = useApp((s) => s.sheet);
   const hash = useApp((s) => s.hash);
   const host = useApp(isHost);
+  const canEdit = useApp(editable);
   const [message, setMessage] = useState('');
   const fallback = useRef<HTMLTextAreaElement>(null);
 
@@ -71,8 +72,8 @@ export function ExportPanel() {
         </button>
       </div>
       <p className="hint">
-        回答ファイル（.md）は、読める文章と、読み戻し用のデータを 1
-        つにしたものです。あとで「ファイルから読み込む」と、続きから答えられます。
+        回答ファイル（.md）は、読める文章と、読み戻し用のデータを 1 つにしたものです。
+        {canEdit ? 'あとで「ファイルから読み込む」と、続きから答えられます。' : ''}
       </p>
       <p className="ex-msg" role="status" aria-live="polite">
         {message}

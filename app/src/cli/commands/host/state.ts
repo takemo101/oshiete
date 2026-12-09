@@ -13,6 +13,10 @@ const LABEL: Record<StatusChange['effectiveStatus'], string> = {
   hidden: '閲覧禁止',
 };
 
+/** 公開に戻したのに、期限が過ぎている（`open` のまま `effectiveStatus` が `closed`）：回答者は、まだ書けない */
+const EXPIRED_NOTE =
+  '期限が過ぎているので、回答者は、まだ参照のみです。host open <id> --deadline <ISO>（または none）で、期限を直してください';
+
 const changed = (id: string, r: StatusChange): Output => ({
   ok: true,
   id,
@@ -20,6 +24,7 @@ const changed = (id: string, r: StatusChange): Output => ({
   effectiveStatus: r.effectiveStatus,
   state: LABEL[r.effectiveStatus],
   deadline: r.deadline,
+  ...(r.status === 'open' && r.effectiveStatus !== 'open' ? { note: EXPIRED_NOTE } : {}),
 });
 
 /** `close <id> [--message …]`：参照のみ（公開停止）にする。回答者は、アンケートと自分の回答を読めるだけ */

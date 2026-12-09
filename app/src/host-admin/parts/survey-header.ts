@@ -109,8 +109,8 @@ export function surveyHeader(
       'div',
       { class: 'head-row' },
       el('h2', { class: 'page-title', tabindex: '-1' }, title),
-      // 招待では、アンケートの URL は入口にならない（招待者ごとの URL で入る）
-      !(survey !== undefined && isInvite(survey)) && copyUrlButton(id, ctx),
+      // 招待では、アンケートの URL は入口にならない（招待者ごとの URL で入る）。見つからないアンケートの URL は、渡せない
+      survey !== undefined && !isInvite(survey) && copyUrlButton(id, ctx),
     ),
     survey === undefined ? el('p', { class: 'meta' }, el('code', { class: 'code' }, id)) : metaRow(survey),
     counts !== undefined && statTiles(tilesOf(survey, counts)),
@@ -122,12 +122,13 @@ export function surveyHeader(
         { class: 'tabs', 'aria-label': 'このアンケートの画面' },
         ...tabsOf(survey).map((t) => tab(t.kind, t.label)),
       ),
-      el(
-        'a',
-        { class: 'btn ghost sm', href: ctx.client.csvHref(id), download: `${id}.csv` },
-        icon('download', 16),
-        'CSV をダウンロード',
-      ),
+      survey !== undefined &&
+        el(
+          'a',
+          { class: 'btn ghost sm', href: ctx.client.csvHref(id), download: `${id}.csv` },
+          icon('download', 16),
+          'CSV をダウンロード',
+        ),
     ),
   );
 }

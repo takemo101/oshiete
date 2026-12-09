@@ -685,6 +685,27 @@ describe('host close・hide・open・password', () => {
     expect(none.get('deadline')).toBeNull();
   });
 
+  it('open：期限が過ぎていると、effectiveStatus は closed のまま。期限を直す案内（note）を出す。直せば出ない', async () => {
+    const root = project();
+    const file = writeJson(path.join(root, 'survey.json'), demoSurvey());
+    const pub = await run(root, [
+      'host',
+      'publish',
+      file,
+      '--share',
+      'distribute',
+      '--deadline',
+      '2020-01-01T00:00:00Z',
+    ]);
+    expect(pub.code).toBe(0);
+    const open = await run(root, ['host', 'open', ID]);
+    expect(open.json).toMatchObject({ status: 'open', effectiveStatus: 'closed', state: '参照のみ' });
+    expect(String(open.get('note'))).toContain('--deadline');
+    const fixed = await run(root, ['host', 'open', ID, '--deadline', 'none']);
+    expect(fixed.json).toMatchObject({ effectiveStatus: 'open', state: '公開中' });
+    expect(fixed.get('note')).toBeUndefined();
+  });
+
   it('password は、省くと作って 1 回だけ出す。--password・--no-password は、そのまま送る', async () => {
     const root = project();
     await published(root);

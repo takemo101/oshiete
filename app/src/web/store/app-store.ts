@@ -349,10 +349,12 @@ export function createAppStore(deps: AppDeps): AppStore {
         show('done');
       },
       reopen() {
+        if (!editable(get())) return;
         commit({ sheet: withFinished(get().sheet, false) });
         show('review');
       },
       reset() {
+        if (!editable(get())) return; // 確認を開いている間に、参照のみになった：書き換えない
         const sheet = { ...emptySheet(), updatedAt: nowIso() };
         replaceSheet(sheet, {
           started: false,
@@ -365,6 +367,7 @@ export function createAppStore(deps: AppDeps): AppStore {
         show('intro');
       },
       importSheet(sheet) {
+        if (!editable(get())) return; // 同上（読み込みの確認を開いている間に、参照のみになった）
         const at = nowIso();
         replaceSheet(
           { ...sheet, startedAt: sheet.startedAt ?? at, updatedAt: at, finished: false },

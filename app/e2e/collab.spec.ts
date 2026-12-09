@@ -241,6 +241,28 @@ test.describe('名前を空にして入る', () => {
       await server.kill();
     }
   });
+
+  test('名前を入れて、「はじめる」を押さずに、左の一覧から質問へ入っても、その名前になる（「匿名」にならない）', async ({
+    browser,
+  }) => {
+    const server = await start();
+    const context = await newContext(browser);
+    const page = await context.newPage();
+    try {
+      await page.goto(server.url);
+      await page.getByLabel(NAME_LABEL).fill('田中');
+      await goTo(page, /受注の管理/);
+      await page.getByRole('radio', { name: /Excel/ }).click();
+      await expect.poll(() => server.ops.at(-1)?.name).toBe('田中');
+      await header(page)
+        .getByRole('button', { name: /共同回答中/ })
+        .click();
+      await expect(page.getByRole('list', { name: '参加している人' }).getByRole('listitem')).toHaveText(['田中あなた']);
+    } finally {
+      await context.close();
+      await server.kill();
+    }
+  });
 });
 
 test.describe('回答ファイルの読み込み（共同回答）', () => {
