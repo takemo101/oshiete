@@ -138,3 +138,21 @@ export type ListedKey = z.infer<typeof ListedKeySchema>;
 export const KeyListSchema = z.object({ keys: z.array(ListedKeySchema) });
 export const CreatedKeySchema = z.object({ key: ApiKeySchema, secret: z.string().min(1) });
 export type CreatedKey = z.infer<typeof CreatedKeySchema>;
+
+/** 回答ファイルの取り込みの報告（`POST /api/admin/surveys/:id/import`）。回答の本文は、含まれない */
+export const ImportReportSchema = z.object({
+  dryRun: z.boolean(),
+  imported: z.number(),
+  duplicates: z.number(),
+  skipped: z.array(z.object({ name: z.string(), reason: z.string() })),
+  warnings: z.array(z.object({ name: z.string(), message: z.string() })),
+  files: z.array(
+    z.object({
+      name: z.string(),
+      status: z.enum(['imported', 'duplicate', 'skipped']),
+      respondent: z.string().optional(),
+      answered: z.number().optional(),
+    }),
+  ),
+});
+export type ImportReport = z.infer<typeof ImportReportSchema>;

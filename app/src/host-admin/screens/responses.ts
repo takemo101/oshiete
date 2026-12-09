@@ -4,10 +4,18 @@ import type { AdminContext } from '../context';
 import { agoLabel, formatDateTime } from '../datetime';
 import { el, on } from '../element';
 import { icon } from '../icons';
-import { answerStatusLabel, contributorsLabel, isCollaborative, isInvite } from '../labels';
+import {
+  answerStatusLabel,
+  canImportAnswers,
+  contributorsLabel,
+  isCollaborative,
+  isImportedResponse,
+  isInvite,
+} from '../labels';
 import { openConfirm } from '../parts/confirm-modal';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
+import { openImportModal } from '../parts/import-modal';
 import { skeleton } from '../parts/loading';
 import { surveyHeader } from '../parts/survey-header';
 import { hrefOf } from '../route';
@@ -57,6 +65,10 @@ function answerItem(a: DocAnswer): HTMLElement {
   );
 }
 
+/** 回答ファイルから取り込んだ回答の印 */
+const importedChip = (row: ResponseRow): HTMLElement | false =>
+  isImportedResponse(row.rid) && el('span', { class: 'chip chip-neutral' }, icon('file', 14), '取り込み');
+
 /** 1 件の回答（回答の中身は、回答者のデータ：すべて文字として出す） */
 export function renderResponseDetail(row: ResponseRow, remove: () => void): HTMLElement {
   const contributors = contributorsLabel(row.contributors);
@@ -68,6 +80,7 @@ export function renderResponseDetail(row: ResponseRow, remove: () => void): HTML
       'p',
       { class: 'meta' },
       statusChip(row),
+      importedChip(row),
       el('span', { class: 'meta-item num' }, `更新 ${formatDateTime(row.updatedAt)}`),
       row.submittedAt !== null && el('span', { class: 'meta-item num' }, `提出 ${formatDateTime(row.submittedAt)}`),
       el('span', { class: 'meta-item num' }, `${answered} / ${row.doc.answers.length} 問に回答`),
@@ -169,6 +182,7 @@ export async function mountResponses(
               ? el('strong', { class: 'response-id' }, row.name)
               : el('code', { class: 'code response-id' }, row.rid),
           statusChip(row),
+          importedChip(row),
           el('span', { class: 'muted num' }, agoLabel(row.updatedAt)),
         ),
         contributors !== '' && el('p', { class: 'muted' }, contributors),
@@ -182,6 +196,39 @@ export async function mountResponses(
       ),
     );
   };
+  const importRow = (): HTMLElement | undefined => {
+    if (summary === undefined) return undefined;
+    if (!canImportAnswers(summary)) {
+      return el(
+        'p',
+        { class: 'muted import-note' },
+        isInvite(summary)
+          ? '招待のアンケートには、回答ファイルを取り込めません。回答は、招待した本人の URL から、記名で集まります。'
+          : '共同回答には、管理画面から回答ファイルを取り込めません。共有の回答は、回答者の画面から読み込みます。',
+      );
+    }
+    const button = el(
+      'button',
+      { type: 'button', class: 'btn outline import-button' },
+      icon('upload', 18),
+      '回答ファイルを取り込む',
+    );
+    on(button, 'click', () =>
+      openImportModal({
+        ctx,
+        host,
+        surveyId: id,
+        opener: () => host.querySelector<HTMLElement>('.import-button'),
+        done: (message) => ctx.navigate({ kind: 'responses', id }, message),
+      }),
+    );
+    return el(
+      'div',
+      { class: 'page-head' },
+      el('p', { class: 'muted import-note' }, '回答ファイル（.md・.json）を、匿名の回答として足せます。'),
+      button,
+    );
+  };
   const listNode =
     rows.length === 0
       ? emptyState(
@@ -191,5 +238,6 @@ export async function mountResponses(
             : '回答者に URL とパスワードを伝えると、ここに並びます。',
         )
       : el('ul', { class: 'stack-list' }, ...rows.map(rowOf));
-  host.replaceChildren(header, listNode);
+  const importNode = importRow();
+  host.replaceChildren(header, ...(importNode === undefined ? [] : [importNode]), listNode);
 }

@@ -9,6 +9,8 @@ import type { FetchLike } from './env';
 import {
   type CreatedKey,
   CreatedKeySchema,
+  type ImportReport,
+  ImportReportSchema,
   type Invite,
   InviteListSchema,
   type IssuedInvite,
@@ -50,6 +52,12 @@ export interface PublishBody {
   readonly password?: string;
   readonly noPassword?: boolean;
   readonly deadline?: string;
+}
+
+/** 取り込む回答ファイル 1 つ（`name` は、報告で、元のファイルに結びつける） */
+export interface ImportFile {
+  readonly name: string;
+  readonly text: string;
 }
 
 export interface PasswordBody {
@@ -212,6 +220,19 @@ export class HttpHostClient {
       path: `/api/admin/surveys/${encodeURIComponent(id)}/html`,
       what: `アンケート ${id}`,
     });
+  }
+
+  /** 回答ファイルを取り込む（`dryRun`：何も書かず、同じ報告を返す） */
+  importFiles(id: string, files: readonly ImportFile[], dryRun: boolean): Api<ImportReport> {
+    return this.#json(
+      {
+        method: 'POST',
+        path: `/api/admin/surveys/${encodeURIComponent(id)}/import`,
+        body: { files, dryRun },
+        what: `アンケート ${id} の取り込み`,
+      },
+      ImportReportSchema,
+    );
   }
 
   listKeys(): Api<readonly ListedKey[]> {

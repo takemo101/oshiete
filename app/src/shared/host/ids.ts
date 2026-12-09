@@ -19,20 +19,30 @@ export const parseInviteId = (s: unknown): Result<InviteId, string> =>
 /** 招待者の回答の `pid` */
 export const pidOfInvite = (id: InviteId): Pid => id as string as Pid;
 
-/** 保存された `pid`：回答者の ID・共同回答の `room`・招待者の ID（`inv_…`） */
+/** 取り込んだ回答（管理者が、回答ファイルから足したもの）の `pid`：`imp_` ＋ 回答ファイルの内容から決まる 32 桁の 16 進。同じファイルは、同じ `pid` */
+const IMPORTED_PID = /^imp_[0-9a-f]{32}$/;
+export const parseImportedPid = (s: unknown): Result<Pid, string> =>
+  typeof s === 'string' && IMPORTED_PID.test(s) ? ok(s as Pid) : fail('imp_ ＋ 32 桁の 16 進');
+export const isImportedPid = (pid: string): boolean => IMPORTED_PID.test(pid);
+
+/** 保存された `pid`：回答者の ID・共同回答の `room`・招待者の ID（`inv_…`）・取り込んだ回答（`imp_…`） */
 export function parseStoredPid(s: unknown): Result<Pid, string> {
   if (s === ROOM_PID) return ok(ROOM_PID);
+  const imported = parseImportedPid(s);
+  if (imported.ok) return imported;
   const invite = parseInviteId(s);
   return invite.ok ? ok(pidOfInvite(invite.value)) : parsePid(s);
 }
 
 /** 回答者の目印（`pid` の先頭 8 文字）。管理画面・回答ファイルの名前に使う */
 export type Rid = Brand<string, 'Rid'>;
-const RID = /^(?:[0-9a-f]{8}|inv_[0-9a-f]{32})$/;
+const RID = /^(?:[0-9a-f]{8}|inv_[0-9a-f]{32}|imp_[0-9a-f]{32})$/;
 export const parseRid = (s: unknown): Result<Rid, string> =>
-  typeof s === 'string' && RID.test(s) ? ok(s as Rid) : fail('8 桁の 16 進（招待者は inv_ ＋ 32 桁）');
+  typeof s === 'string' && RID.test(s) ? ok(s as Rid) : fail('8 桁の 16 進（招待者は inv_・取り込みは imp_ ＋ 32 桁）');
 /** 招待者の回答は、招待者の ID そのもの（先頭 8 文字だと、1000 人で衝突する） */
-export const ridOf = (pid: Pid): Rid => (pid.startsWith('inv_') ? pid : pid.slice(0, 8)) as Rid;
+/** 招待者・取り込みの回答は、`pid` そのもの（先頭 8 文字だと、衝突する） */
+export const ridOf = (pid: Pid): Rid =>
+  (pid.startsWith('inv_') || pid.startsWith('imp_') ? pid : pid.slice(0, 8)) as Rid;
 
 /** 'password' パスワード（既定。配布・共同回答）・'invite' 招待（記名。URL だけで入る。配布とだけ組み合わせる） */
 export const ACCESSES = ['password', 'invite'] as const;

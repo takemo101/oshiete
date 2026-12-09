@@ -47,12 +47,14 @@ export {
   type Access,
   type ApiKeyId,
   type InviteId,
+  isImportedPid,
   KEY_SCOPES,
   type KeyScope,
   type Pid,
   PUBLISH_STATUSES,
   type PublishStatus,
   parseApiKeyId,
+  parseImportedPid,
   parseInviteId,
   parsePid,
   parseRid,
@@ -64,6 +66,16 @@ export {
   SHARES,
   type Share,
 } from './ids';
+export {
+  IMPORT_FILE_MAX_BYTES,
+  IMPORT_FILES_MAX,
+  type ImportBody,
+  type ImportFile,
+  type ImportReport,
+  importAnswerFiles,
+  importTarget,
+  parseImportBody,
+} from './import';
 export {
   INVITE_STATUSES,
   type InviteStatus,

@@ -1,6 +1,6 @@
 {
   "name": "oshiete",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "private": true,
   "description": "顧客に聞きたいことを、選択式のアンケート（単体 HTML／AI モード）にして渡し、回答（Markdown）を読んで考えるスキル",
   "keywords": [

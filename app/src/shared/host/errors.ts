@@ -44,7 +44,11 @@ export type HostError =
   /** 回答があるので、定義を差し替えられない */
   | { readonly kind: 'has-responses'; readonly responses: number }
   /** 同じ ID のアンケートが、すでにある */
-  | { readonly kind: 'already-exists'; readonly id: string };
+  | { readonly kind: 'already-exists'; readonly id: string }
+  /** 回答ファイルの取り込みは、配布＋パスワードのアンケートだけ */
+  | { readonly kind: 'import-unsupported'; readonly reason: 'collaborate' | 'invite' }
+  /** 取り込みの上限（1 回 200 ファイル・1 ファイル 1MB）を超えた */
+  | { readonly kind: 'import-limit'; readonly detail: string };
 
 export function describeHostError(e: HostError): readonly string[] {
   switch (e.kind) {
@@ -98,6 +102,14 @@ export function describeHostError(e: HostError): readonly string[] {
       ];
     case 'already-exists':
       return [`ID「${e.id}」のアンケートは、すでにあります（定義の ID を変えてください）`];
+    case 'import-unsupported':
+      return [
+        e.reason === 'invite'
+          ? '招待（記名）のアンケートには、回答ファイルを取り込めません（回答は、招待者の名前に結びつくため）'
+          : '共同回答のアンケートには、管理者の取り込みはできません（回答は、1 つだけを、全員で編集します）',
+      ];
+    case 'import-limit':
+      return [e.detail];
     case 'invite-revoked':
       return ['この招待は、取り消されました'];
     case 'invite-limit':

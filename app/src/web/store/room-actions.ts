@@ -2,7 +2,7 @@
 // 純粋な規則（質問ごとの後勝ち・取り込み済みの印）は room-merge.ts。ここは、状態への書き込みと、通知の順だけを持つ。
 import { invariant } from '../../shared';
 import type { NameStore } from '../persistence/participant-name';
-import { deadlinePassed } from './derive';
+import { deadlinePassed, editable } from './derive';
 import type { Screen } from './navigation';
 import { acceptPending, itemsOfSnapshot, mergeRoomItems } from './room-merge';
 import { ANONYMOUS, participantName } from './room-name';
@@ -34,6 +34,7 @@ export type RoomActions = Pick<
   | 'focusQuestion'
   | 'blurQuestion'
   | 'acceptRemote'
+  | 'importIntoRoom'
   | 'settleOps'
 >;
 
@@ -165,6 +166,30 @@ export function createRoomActions({
       const unsent = new Set(room.unsent);
       unsent.delete(qid); // 取り込んだら、自分の（まだ送っていない）変更は、捨てる
       commit({ sheet: accepted.sheet, room: { ...room, pending: accepted.pending, unsent } });
+    },
+    importIntoRoom(answers) {
+      const s = get();
+      const room = s.room;
+      invariant(room, '共同回答でないのに、回答ファイルを読み込もうとしました');
+      if (!editable(s)) return;
+      const at = now().toISOString();
+      const next = { ...s.sheet.answers };
+      const unsent = new Set(room.unsent);
+      for (const [qid, answer] of answers) {
+        const question = s.questions.get(qid);
+        if (!question) continue;
+        next[qid] = answer;
+        unsent.add(question.id); // 送るのは room-sync（質問ごとに、0.4 秒まとめて）。自分の変更として、ほかの人の更新より後に残る
+      }
+      commit({
+        sheet: { ...s.sheet, answers: next, updatedAt: at, startedAt: s.sheet.startedAt ?? at },
+        room: { ...room, name: room.name ?? ANONYMOUS, unsent },
+        started: true,
+        dirty: false,
+        fromReview: false,
+      });
+      set({ toast: toast(`回答ファイルを共有の回答に読み込みました（${answers.size} 問）`) });
+      show('review');
     },
     settleOps(sent, ack) {
       const s = get();

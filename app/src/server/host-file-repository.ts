@@ -94,6 +94,10 @@ export class FileHostRepository implements HostRepository {
     writeJsonAtomic(file, responseToRow(merged), 0o600);
   }
 
+  async putResponses(list: readonly StoredResponse[]): Promise<void> {
+    for (const r of list) await this.putResponse(r);
+  }
+
   async listResponses(id: SurveyId): Promise<readonly StoredResponse[]> {
     return jsonFiles(this.responsesDir(id))
       .map((f) => responseFromRow(readJsonFile(f)))

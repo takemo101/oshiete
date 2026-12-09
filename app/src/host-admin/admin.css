@@ -1529,6 +1529,10 @@ h2:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.dropzone.is-over {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
 .drop-text {
   display: flex;
   flex-direction: column;
@@ -1693,6 +1697,52 @@ h2:focus {
 }
 .check-problem {
   color: var(--danger-ink);
+  overflow-wrap: anywhere;
+}
+.import-note {
+  flex: 1 1 18em;
+  margin: 0;
+}
+.import-report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.import-summary {
+  margin: 0;
+  font-weight: 600;
+}
+.import-files {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.import-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-ui);
+}
+.import-file + .import-file {
+  border-top: 1px solid var(--line);
+}
+.import-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.import-warn {
+  display: inline-flex;
+  flex: 1 1 100%;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  color: var(--warn-ink);
   overflow-wrap: anywhere;
 }
 .name-list {

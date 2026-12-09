@@ -183,6 +183,9 @@
 | F78 | **リソース**：`oshiete://guide/schema`（定義の書き方）・`oshiete://guide/design`（質問の作り方）（`text/markdown`）。ビルド時に `skills/oshiete/references/` から Worker に埋め込む。同じ内容を `oshiete_get_authoring_guide` でも返す | 同上 | 同上 |
 | F79 | **管理画面の「API キー」**：作成（名前・権限・期限〔7 日／30 日／90 日／1 年／無期限〕）・一覧（prefix・権限・期限・最終使用）・削除（確認つき）。**作った直後に、秘密を 1 回だけ**表示する（コピー・保存）。同時に、**接続の設定の例**（推奨の 7 エージェント：oh-my-pi・Claude Code・pi・agy・Codex・opencode・grok。選んだ 1 つを出す）を出す（キー入りは、作った直後の 1 回だけ） | 同上 | 同上 |
 | F80 | **CLI `host key add\|list\|delete`**：`add --name <名前> [--scope full\|read] [--expires <ISO> \| --days <n>（1〜3650）] --out <file> [--force]`。**秘密は、画面に出さず、`--out` のファイル（権限 600）にだけ書く**。出力に秘密を含まない（無期限は `unlimited:true`）。`delete` は、id か名前（複数に一致したら失敗）で指す。`destroy` のバックアップには、キーを含めない | [CLI（ホスト型）](docs/design.md#cliホスト型)・[host.md](skills/oshiete/references/host.md#mcp-の-api-キーhost-key) | 実装済み・自動テストと、手元の Node（`host dev`）で確認／実際の Cloudflare は未確認 |
+| F81 | **回答ファイルの取り込み（管理者）**：オフラインの HTML で集まった回答ファイル（`.md`・`.json`）を、ホストのアンケートの回答として足す。入口：管理画面「回答一覧」の［回答ファイルを取り込む］（モーダル：プレビュー→取り込む）・`oshiete host import <id> <file…> [--dry-run]`・`POST /api/admin/surveys/:id/import`。対象は**配布＋パスワード**だけ（`collaborate`・`invite` は `409 import-unsupported`）。**匿名の 1 件**として足す。規則は、回答者の画面の取り込みと同じ（`parseAnswersFile`・`importAnswers`）。別のアンケートのファイルは取り込まない。内容が変わっていれば、取り込めるぶんだけ＋警告。1 つ不正でも、ほかは入る。上限：1 回 200 ファイル・1 ファイル 1MB・本文 16MB。取り込んだ回答は `rid` が `imp_…`（一覧に「取り込み」の印）で、集計・CSV・`pull` に出る。MCP からは取り込めない（結果を読むだけ） | [回答ファイルの取り込み](docs/design.md#回答ファイルの取り込み) | 実装済み・手元（`host dev`）で、実 Chrome・実サーバーで確認／実際の Cloudflare は未確認 |
+| F82 | **取り込みの重複の防止**：取り込んだ回答の `pid` は、ファイルの内容から決まる（`imp_`＋SHA-256〔BOM・改行・前後の空白を正規化した本文〕の先頭 32 桁）。同じファイルを、もう一度取り込んでも、**書かずに `duplicates` と報告**し、増えない。D1 のスキーマは変えない。書き込みは、`batch` 1 回 | 同上 | 同上 |
+| F83 | **共同回答での、回答ファイルの読み込み**：導入画面の「回答ファイルを読み込む」が、共同回答でも使える。**ファイルにある質問だけ**を、共有の回答へ上書きする（ファイルにない質問は、ほかの人が書いたものも残る）。確認に「上書きされる質問は n 問」を出す。提出後も編集できる規則のまま。参照のみ・期限切れでは出ない | 同上 | 手元（`host dev`）の実 Chrome で、部屋に `匿名` の回答が入ることを確認／実際の Cloudflare は未確認 |
 
 ## 4. 非機能要件
 
@@ -225,6 +228,7 @@
 - **定義の書き出し**（F63）：実際の Cloudflare の Workers で、静的アセット（`ASSETS`）から `mermaid.min.js` を取って、HTML（オフライン用）を組み立てる経路。確かめたのは、自動テストと、ローカルのホスト・実際の Chrome です。
 - **招待モード**（F68〜F74）：実際の Cloudflare・実際の D1 での `UNIQUE` 制約（招待者の名前・token のハッシュ）の挙動・Cloudflare Access モードとの組み合わせ。更新（`init --force` → `deploy`）で、新しい表（`survey_access`・`invites`）が足されること（`schema.sql` は新しい表だけで、既存の表を変えない）の、実際の Cloudflare での確認。確かめたのは、自動テスト・手元の `oshiete host dev`・`wrangler dev --local`・実際の Chrome（公開→招待者の追加→URL〔`303`〕→回答・提出・再開→再発行→取り消し→期限切れ→管理画面→CSV・`pull` の名前）です。
 - **MCP サーバーと API キー**（F75〜F80）：実際の Cloudflare（`/mcp`・D1 の `api_keys`・実際の `wrangler deploy` での更新）。**Access のバイパス**（実際の Access で、`/mcp` が対象外になること。Destinations を `/admin*`・`/api/admin/*` の 2 つだけにしていれば、対象外のはずですが、確かめていません）。**各エージェントの接続**：**agy・Codex・opencode は、MCP への接続とツール一覧が未確認**です（opencode は、`mcp list` が読み込みを示さなかった）。**oh-my-pi は、`mcp.json` の `${VAR}` の展開が未確認**です。**Cursor・ChatGPT・Claude Desktop** も、確かめていません（「リモート MCP の URL と `Authorization` ヘッダーを設定できる場合」）。確かめたのは、自動テスト・手元の `oshiete host dev`・`wrangler dev --local`・実際の Chrome（キーの作成・1 回だけの表示・削除）・実際の Claude Code（`oshiete_list_surveys` を呼んで一覧を得た）・pi（`connected, 19 tools`）・grok（`mcp doctor` の handshake OK・19 ツール）・oh-my-pi（マウントで 19 ツール）・`curl`（`initialize`・`tools/list`・`tools/call`・`read` のキーの書き込み拒否・削除したキーが `401`・キーで `/api/admin/*` が `401`）です。
+- **回答ファイルの取り込み**（F81〜F83）：実際の Cloudflare での 200 ファイルの取り込み・D1 の 1 回の `batch` に載るサイズ（1 ファイル 1MB × 200 件に近い量）・Safari・Firefox・ドラッグ＆ドロップの実機。確かめたのは、自動テストと、手元（`oshiete host dev`）の実サーバー・実際の Chrome（`host import --dry-run`〔取り込む 2・取り込めない 2〕→取り込み→もう一度で `duplicates: 2`・管理画面のプレビューのモーダル・共同回答での読み込み）です。
 - **本物の draw.io アプリが書き出した XML**での draw.io の図（F42）。確かめたのは、実際の書き出しに似せて手で書いた XML 3 種類（業務フローのスイムレーン・シーケンス図・分岐のフローチャート）です。
 - メール添付をそのまま開いたときの保存の挙動。企業のポリシーで localStorage が制限される環境。
 - Excel・Numbers で、書き出した CSV を開くこと（RFC 4180 の解析での読み戻しと、数式として実行されない無害化は確かめました）。
@@ -238,7 +242,8 @@
 - **複数の部屋**（1 つのアンケートに、複数のグループ）・文字単位の同時編集（CRDT）・ロック・履歴の巻き戻し：作っていません。
 - **AWS Lambda でのホスト型**：作る予定は、ありません（保存先・同時編集・デプロイが重いため。[判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06)）。
 - **回答者の認証に Cloudflare Access を使うこと**：作っていません（回答者を Access にすると、匿名でなくなるため。回答者は、アンケートごとのパスワードのままです。[判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06)）。
-- **MCP のそのほか**：キー以外の認証（OAuth）・招待 URL の再発行のツール・回答ファイルの取り込み・キーの管理のツール・ツールごと／アンケートごとの細かい権限：作っていません（[判断 16](docs/decisions.md#16-mcp-サーバー--worker-自身が自前の-json-rpc-で受ける2026-12-07)）。
+- **MCP のそのほか**：キー以外の認証（OAuth）・招待 URL の再発行のツール・回答ファイルの取り込み（MCP は、結果を読むだけ。取り込みは、管理画面と `host import`）・キーの管理のツール・ツールごと／アンケートごとの細かい権限：作っていません（[判断 16](docs/decisions.md#16-mcp-サーバー--worker-自身が自前の-json-rpc-で受ける2026-12-07)）。
+- **招待・共同回答のアンケートへの、管理者の取り込み**：作っていません（`409 import-unsupported`。[判断 17](docs/decisions.md#17-回答ファイルの取り込み--匿名の-1-件として足す重複はファイルの内容から防ぐ)）。招待は、回答が名前に結びつくため、ファイルの回答者名と合わせる規則が要ります（未決）。
 
 ## 8. 利用者の判断
 
@@ -274,3 +279,4 @@
 | 2026-12-07 | 管理者の認証は、**Basic か Cloudflare Access から選べる**。**Access は管理者だけ**で、回答者には使わない（回答者は、アンケートごとのパスワードのまま。回答者を Access にすると、匿名でなくなるため） | [判断 14](docs/decisions.md#14-ホスト型--cloudflare-workersd1durable-objectsにプロジェクトごとに-1-回デプロイする管理者は-basic-認証回答者はアンケートごとのパスワード2026-12-06) |
 | 2026-12-07 | **招待モード**を足す：名前ごとの専用 URL（パスワードなし）で、本人だけが答える。**記名**（回答は、名前に結びつく）。**提出後も、期限までは見直して直せる**。メールでは招待しない（URL は、管理者が渡す） | [判断 15](docs/decisions.md#15-招待モード--名前ごとの専用-url-で記名で答える2026-12-07) |
 | 2026-12-07 | **MCP サーバー**（`/mcp`）と **API キー**を足す：AI が、アンケートの追加・編集・削除・結果の読み取りをできる。**編集は、回答がないときだけ**。権限は、基本は全部（キーは、複数・有効期限つき〔無期限もある〕・削除ですぐ無効）。**取り込みは、結果を読むだけ** | [判断 16](docs/decisions.md#16-mcp-サーバー--worker-自身が自前の-json-rpc-で受ける2026-12-07) |
+| 2026-12-09 | **回答ファイルの取り込み**を足す：オフラインの HTML で集まった回答ファイルを、管理者が、ホストのアンケートに取り込む（管理画面・CLI）。**匿名のまま**。共同回答でも、回答者の画面の「回答ファイルを読み込む」を使えるようにする。MCP は変えない | [判断 17](docs/decisions.md#17-回答ファイルの取り込み--匿名の-1-件として足す重複はファイルの内容から防ぐ) |
