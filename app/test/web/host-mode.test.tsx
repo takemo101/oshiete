@@ -274,4 +274,15 @@ describe('ホスト型の画面', () => {
     act(() => store.getState().receiveClosed(''));
     expect(main().getByText(/期限が過ぎました/)).toBeInTheDocument();
   });
+
+  it('提出後の完了画面でも、メニューに「ファイルから読み込む」が出る（直せる間は、読み込める）。参照のみでは、出ない', async () => {
+    const { user, store } = boot();
+    act(() => store.getState().setValue(id('tool'), 'excel'));
+    await act(() => store.getState().submitAnswers());
+    expect(store.getState().screen).toBe('done');
+    await user.click(screen.getByRole('button', { name: 'メニュー' }));
+    expect(screen.getByRole('menuitem', { name: 'ファイルから読み込む' })).toBeInTheDocument();
+    act(() => store.getState().receiveClosed('終わりました'));
+    expect(screen.queryByRole('menuitem', { name: 'ファイルから読み込む', hidden: true })).toBeNull();
+  });
 });
