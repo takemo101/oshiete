@@ -1,4 +1,4 @@
-// ヘッダの「メニュー」：書き出し・読み込み・回答の確認・最初からやり直す。外側のクリック・Esc で閉じる。
+// ヘッダの「メニュー」：書き出し・読み込み（直せるとき）・回答の確認・最初からやり直す（共同回答は、出さない）。外側のクリック・Esc で閉じる。
 import { useEffect, useRef, useState } from 'react';
 import { definitionFileName, definitionText } from '../../definition';
 import { useApp, useAppStore } from '../../store/context';
@@ -13,7 +13,7 @@ export function Menu() {
   const screen = useApp((s) => s.screen);
   const ai = useApp(isAi);
   const canEdit = useApp(editable);
-  const collaborative = useApp(isCollaborative); // 共同回答は、1 つの回答を、みんなで持つ：読み込み・やり直しは、出さない
+  const collaborative = useApp(isCollaborative); // 共同回答は、1 つの回答を、みんなで持つ：読み込みは、共有の回答の、ファイルにある質問だけの上書き。やり直しは、出さない
   const pickFile = usePickAnswersFile();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -75,7 +75,7 @@ export function Menu() {
       </button>
       <div className="menu" role="menu" hidden={!open} ref={menu}>
         {item('途中保存して書き出す', () => store.getState().openExport())}
-        {canEdit && !collaborative ? item('ファイルから読み込む', pickFile) : null}
+        {canEdit ? item('ファイルから読み込む', pickFile) : null}
         {ai ? item('AI からのメッセージ', () => store.getState().openConversation()) : null}
         {item('回答の確認', () => {
           if (screen !== 'review') store.getState().goToReview();

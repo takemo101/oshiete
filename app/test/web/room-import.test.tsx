@@ -174,3 +174,39 @@ describe('導入画面のリンク', () => {
     stop();
   });
 });
+
+describe('メニューの「ファイルから読み込む」（共同回答）', () => {
+  const menuItem = () => screen.queryByRole('menuitem', { name: 'ファイルから読み込む', hidden: true });
+
+  it('質問の画面（導入でない）でも、メニューに出る。「最初からやり直す」は出ない。参照のみでは出ない', async () => {
+    const { store, stop } = await start();
+    renderApp(store);
+    act(() => store.getState().start());
+    expect(store.getState().screen).toBe('page');
+    expect(screen.queryByRole('button', { name: '回答ファイルを読み込む' })).toBeNull(); // 導入画面ではない
+    expect(menuItem()).not.toBeNull();
+    expect(screen.queryByRole('menuitem', { name: '最初からやり直す', hidden: true })).toBeNull();
+    act(() => store.getState().receiveClosed('終わりました'));
+    expect(menuItem()).toBeNull();
+    stop();
+  });
+
+  it('押すと、ファイルの選択になり、読み込みは、共有の回答の流れ（確認 → ファイルにある質問だけ ops）', async () => {
+    const { store, posted, stop } = await start();
+    renderApp(store);
+    act(() => store.getState().start());
+    const input = screen.getByTestId<HTMLInputElement>('answers-file');
+    const clicked = vi.spyOn(input, 'click');
+    act(() => menuItem()?.click());
+    expect(clicked).toHaveBeenCalled();
+    const { done, overlay } = await pickFile(store, fileOf({ load: { value: 5 } }));
+    expect(overlay).toMatchObject({ kind: 'confirm' });
+    expect(overlay?.kind === 'confirm' ? overlay.lines.at(-1) : '').toContain('上書きされる質問は 1 問です');
+    act(() => store.getState().settleOverlay(true));
+    await done;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(posted.flatMap((p) => p.qids)).toEqual(['load']);
+    expect(store.getState().room?.unsent.size).toBe(0);
+    stop();
+  });
+});
