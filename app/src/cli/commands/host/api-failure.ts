@@ -66,6 +66,9 @@ const INVITE_ERRORS: Readonly<Record<string, string>> = {
   'key-limit':
     'API キーが、上限（1 つのホストに 50 個）に達しています。使わないキーを、host key delete で消してください',
   'key-not-found': 'API キーが見つかりません（host key list で確かめてください）',
+  'import-unsupported':
+    'このアンケートには、回答ファイルを取り込めません（配布（--share distribute）で、パスワード（--access password）のアンケートだけです）',
+  'import-limit': '1 回に送れる量を超えました（1 回に 200 ファイル・1 ファイル 1MB まで）',
 };
 
 const ACCESS_TOKEN_HINT = `サービストークンの ID・Secret（環境変数 ${ACCESS_CLIENT_ID_ENV}・${ACCESS_CLIENT_SECRET_ENV}）と、Access のアプリケーションの Service Auth ポリシーを確かめてください`;

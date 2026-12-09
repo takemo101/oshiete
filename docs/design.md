@@ -409,6 +409,7 @@ D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`res
 | `oshiete host invite expire <id> <名前\|inv_…> (--at <ISO> \| --clear)`・`invite rename <id> <名前\|inv_…> --to <新しい名前>` | 招待者の期限を変える・なくす／名前を変える。名前は一意なので、名前でも指せる |
 | `oshiete host key add --name <名前> [--scope full\|read] [--expires <ISO> \| --days <n>] --out <file> [--force]` | MCP の API キーを作る。**秘密（`osk_…`）は、画面に出さず、`--out` のファイル（権限 600。既存なら `--force` なしで失敗）にだけ書く**（1 行）。`--days` は 1〜3650。期限を省くと、無期限。出力 `{ok, id, name, prefix, scope, expiresAt \| unlimited:true, out, note}`（秘密を含まない） |
 | `oshiete host key list`・`host key delete <id\|名前>` | キーの一覧（名前・prefix・権限・期限・最終使用・状態。秘密なし。`{ok, total, keys}`）／キーを消す（すぐ使えなくなる。名前が複数のキーに一致したら失敗。id で指す） |
+| `oshiete host import <id> <file…> [--dry-run]` | 回答ファイル（`.md`・`.json`）を、ホストのアンケートの回答として取り込む（下の「回答ファイルの取り込み」）。`--dry-run` は、報告だけ。出力 `{ok, id, dryRun, imported, duplicates, skipped, warnings, files}`（ファイルは `path`。回答の本文は出さない） |
 | `oshiete host close <id> [--message …]` / `host hide <id>` / `host open <id> [--deadline <ISO>\|none]` / `host password <id> [--password … \| --no-password]` | 参照のみにする（公開停止）／閲覧禁止にする／公開に戻す／パスワードを変える |
 | `oshiete host destroy [--dir …] (--backup <dir> \| --no-backup) --confirm <Worker 名> [--keep-data] [--dry-run]` | デプロイした Worker と D1 を消す（**取り返しがつかない**。下の「ホスト型を消す」）。`--dry-run` は、予定のコマンドだけを出す（通信しない） |
 
@@ -620,3 +621,40 @@ type RoomEvent = { kind: 'change'; rev: number; changes: { qid; entry: AnswerEnt
 - 認証は、API キーだけ（OAuth は、作っていない）。MCP のクライアントは、`Authorization` ヘッダーを設定できるものに、限られる。
 - 回数の制限は、成功したリクエストを数える（1 分に 120 回）。
 - **確かめたこと**：自動テスト（`app/test/host/mcp.test.ts` ほか）と、手元（`oshiete host dev`・`wrangler dev --local`）での、実際の Chrome（キーの作成・1 回だけの表示・削除）と、実際の Claude Code（`claude mcp add --transport http`）：キーの作成（CLI・画面）→ `curl` で `initialize`・`tools/list`・`tools/call` → `read` のキーの書き込み拒否 → 削除したキーが `401` → キーで `/api/admin/*` は `401` → 実 Claude Code で `oshiete_list_surveys` を呼んで、一覧を得た。推奨のエージェントの実機（2026-12-07）：pi（`connected, 19 tools`）・grok（`mcp doctor` の handshake OK・19 ツール）・oh-my-pi（マウントで 19 ツール）。**未確認**：実際の Cloudflare・Access のバイパス（実際の Access）・**agy・Codex・opencode の接続とツール一覧**・oh-my-pi の `mcp.json` の `${VAR}` の展開・Cursor・ChatGPT・Claude Desktop。
+
+### 回答ファイルの取り込み
+
+**利用者の決定**（2026-12-09）：オフラインの HTML で集まった回答ファイルを、ホストに集めたい。(A) **管理者の取り込み**、(B) **共同回答での、回答者の「回答ファイルを読み込む」**。**匿名のまま**。MCP は変えない（結果を読むだけ）。
+
+**(A) 管理者の取り込み**
+
+- **対象**：配布（`share:"distribute"`）＋パスワード（`access:"password"`）だけ。`collaborate`・`invite` は `409` `import-unsupported`（日本語の理由つき）。状態（公開中・参照のみ・閲覧禁止）・期限は、問わない（管理者の操作）。
+- **1 ファイル＝1 回答**。規則は、**新しく作らない**：`shared/answers` の `parseAnswersFile`（境界で parse）→ `importAnswers(survey, doc, hash)`（回答者の画面の取り込みと同じ意味。定義に合わない回答は `ignored`）。別のアンケートのファイル（`surveyMismatch`）は取り込まない（`skipped`「別のアンケートの回答ファイルです」）。内容が変わっている（`hashMismatch`）ときは、取り込めるぶんだけ取り込み、`warnings` に出す。合う回答が 1 件もないファイルは `skipped`。
+- **`pid` の決め方（重複の防止。スキーマを変えない）**：`imp_` ＋ SHA-256(正規化した本文) の先頭 32 桁（16 進）。正規化＝BOM・改行（CRLF）・前後の空白の違いを同じとみなす。同じファイルは、同じ `pid`＝**書かずに `duplicates`**（すでにある回答と、同じ要求の中で先に出たファイルの、両方を見る）。回答者名・時刻（`startedAt`・`updatedAt`・提出日時）は、ファイルの値を使う（不正・なければ、取り込みの時刻）。提出済みのファイルは、提出済みとして入れる。匿名の 1 件。取り込んだ回答は、通常の回答と同じに、集計・一覧・CSV・`pull` に出る。区別は `pid` の接頭 `imp_`（`rid`＝`imp_…`。管理画面の一覧に「取り込み」の印）。
+- **書き込み**：検査をすべて済ませてから、`putResponses` で**1 回にまとめて**書く（D1 では `batch` 1 回。無料枠のサブリクエスト上限を避ける。途中で失敗したら、何も書かれない）。
+
+**API**（管理者の認証だけ。API キーでは入れない）：`POST /api/admin/surveys/:id/import`。
+
+| 項目 | 内容 |
+| --- | --- |
+| 本文 | `{files: [{name, text}], dryRun?: boolean}`。`name` は 1〜255 字。上限：**1 回に 200 ファイル・1 ファイル 1MB・本文の合計 16MB**（超えたら `400` `import-limit`）。`files` が空・形が違えば `400` |
+| 応答 | `{ok: true, dryRun, imported, duplicates, skipped: [{name, reason}], warnings: [{name, message}], files: [{name, status: "imported" \| "duplicate" \| "skipped", respondent?, answered?}]}` |
+| `dryRun: true` | 何も書かず、同じ報告を返す |
+| 失敗の扱い | **1 つ不正でも、ほかは取り込む**（不正は `skipped` に理由）。全体の失敗は、対象外のアンケート（`409` `import-unsupported`）・本文の不正・上限だけ |
+
+- **CLI**：`oshiete host import <id> <file…> [--dry-run]`。`.md`・`.json` 以外・1MB 超・読めないファイルは、送らず `skipped`（理由つき）。読めるファイルを、上限の範囲で分けて送る（1 回 200 ファイル・本文 8MB まで）。出力は、API の応答に、ファイルのパス（`path`）を添えたもの。**回答の本文は、出さない。**
+- **管理画面**：アンケートの「回答一覧」タブに、［回答ファイルを取り込む］（配布＋パスワードのときだけ。招待・共同回答では、出さず、理由の短い説明を出す）。押すと、モーダルで、複数のファイル（`.md`・`.json`）を選ぶ → 選んだら `dryRun` で**プレビュー**（ファイルごとの状態：取り込む／重複／取り込めない〔理由〕・警告・件数）→［取り込む］。取り込み前に、「回答は、匿名で、足されます。元に戻すには、回答の一覧から 1 件ずつ削除します」と出す。取り込んだら、件数をトーストで言い、一覧を更新する。
+- **MCP は、変えない**：ツールは、結果を読むだけ（回答を入れる経路は、作らない）。
+
+**(B) 共同回答での、「回答ファイルを読み込む」**
+
+- 導入画面の「回答ファイルを読み込む」が、共同回答でも使える。取り込み先は**共有の回答**：読み込んだファイルの、**質問ごとの回答**を、共有の部屋の操作（`room/ops`。質問ごとの後勝ち）として送る。**ファイルにある質問だけ**を上書きし、ない質問は、そのまま（ほかの人が書いた、ファイルにない質問は、残る）。
+- 確認：「共有の回答を、ファイルの内容で上書きします。いま、ほかの人も編集しています。上書きされる質問は n 問です」。取り込めない回答・別のアンケートのファイル・内容の変更の警告は、これまでの取り込みと同じ文面。
+- 提出後も編集できる規則のまま（`editable` のとき）。参照のみ・期限切れでは、リンクを出さない。部屋の形・SSE・ミラーの規則は、変えない（既存の操作 `importIntoRoom` が、`ops` を送る）。
+
+**既知の限界**
+
+- **招待のアンケートへは、取り込まない**：招待の回答は、招待者の名前に結びつく。ファイルの回答者名と、招待者を合わせる規則が要る（未決）。
+- **共同回答へは、管理者の取り込みをしない**：回答は、1 つの共有の回答だから（(B) の、回答者の画面からの読み込みだけ）。
+- 取り込んだ回答の、回答者名は、ファイルの値。
+- **確かめたこと**：自動テスト（`app/test/host/import.test.ts` ほか）と、手元（`oshiete host dev`）の実サーバー・実際の Chrome（`host publish` → `host import --dry-run`〔取り込む 2・取り込めない 2〔拡張子・別アンケート〕〕→ 取り込み → もう一度で `duplicates: 2`・管理画面のプレビューのモーダル〔重複・取り込めない理由の表示〕・共同回答で実 Chrome から読み込み、部屋に `匿名` の回答が入った）。**未確認**：実際の Cloudflare での 200 ファイルの取り込み・D1 の 1 回の `batch` に載るサイズ（1 ファイル 1MB × 200 件に近い量）・Safari・Firefox・ドラッグ＆ドロップの実機。

@@ -17,6 +17,7 @@ import {
   EXPORT_OUT_OPT,
   FAIL,
   HTML_OPT,
+  IMPORT_DRY_RUN_OPT,
   INIT_FORCE_OPT,
   KEEP_DATA_OPT,
   MESSAGE_OPT,
@@ -174,6 +175,29 @@ export const HOST_DOCS: Record<HostSub, SubDocBody> = {
       },
     ],
     see: 'collect',
+  },
+  import: {
+    synopsis: 'host import <id> <file…>',
+    summary: '回答ファイル（.md・.json）を、ホストのアンケートの回答として取り込む',
+    usage: 'host import <id> <file…> [--dry-run]',
+    detail: [
+      'オフラインの HTML（oshiete build）で集まった回答ファイル（.md・.json）を、ホストのアンケートに、匿名の 1 件ずつとして足す。集計・一覧・CSV・host pull に、ほかの回答と同じように出る。ファイルは、シェルの展開に任せる（例: answers/*.md）。',
+      '対象は、配布（--share distribute）で、パスワード（--access password）のアンケートだけ（共同回答・招待は、409 で断る）。状態・期限は、問わない。',
+      '同じファイルを、もう一度取り込んでも、増えない（duplicates に数える）。別のアンケートの回答ファイル・回答が 1 件もないファイル・.md と .json 以外・読めないファイルは、取り込まず skipped に理由を出す（ほかのファイルは、取り込む）。アンケートの内容が、回答のあとで変わっているときは、取り込めるぶんだけ取り込み、warnings に出す。',
+      '200 ファイル・1 ファイル 1MB を超えない範囲で、分けて送る（1 ファイルが 1MB を超えるものは、skipped）。--dry-run で、先に報告だけ見られる。',
+    ],
+    options: [IMPORT_DRY_RUN_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
+    output: [
+      '{"ok", "id", "dryRun", "imported", "duplicates", "skipped": [{path, reason}], "warnings": [{path, message}], "files": [{path, status: "imported"|"duplicate"|"skipped", respondent?, answered?, reason?}]}   回答の本文は、出さない',
+      FAIL,
+    ],
+    examples: [
+      {
+        note: '先に報告だけ見て、取り込む',
+        cmd: ['oshiete host import hearing answers/*.md --dry-run', 'oshiete host import hearing answers/*.md'],
+      },
+    ],
+    see: 'host pull・build',
   },
   export: {
     synopsis: 'host export <id>',

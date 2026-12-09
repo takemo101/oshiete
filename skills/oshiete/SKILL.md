@@ -58,7 +58,7 @@ Bash の呼び出しごとに関数が残らないことがある。`oshiete: co
 | `oshiete followup survey.json answers.md -o next.json` | 未回答・わからない・途中だけの、次回用の定義を作る |
 | `oshiete open survey.json` | AI モードを始める（URL を出す） |
 | `oshiete poll <session>` / `watch` / `pull` / `apply` / `status` / `stop` | AI モードのループ（`references/live.md`）。待ち方は、環境で違う（手順 3-B） |
-| `oshiete host <init\|deploy\|dev\|publish\|status\|pull\|export\|close\|hide\|open\|password\|invite\|key\|destroy>` | ホスト型（Cloudflare）。`references/host.md`。`invite`＝招待者の管理（URL は `--out` のファイルにだけ出る。**あなたは、読まない・貼らない**）。`key`＝MCP の API キー（秘密は `--out` のファイルにだけ。**あなたは、読まない・貼らない**）。`destroy`（Worker と D1 を消す）は、取り返しがつかない：ユーザーの明示の依頼があるときだけ |
+| `oshiete host <init\|deploy\|dev\|publish\|status\|pull\|import\|export\|close\|hide\|open\|password\|invite\|key\|destroy>` | ホスト型（Cloudflare）。`references/host.md`。`import`＝オフラインの回答ファイルを、ホストの回答として取り込む（**先に `--dry-run`**。回答ファイルは個人の回答：貼らない）。`invite`＝招待者の管理（URL は `--out` のファイルにだけ出る。**あなたは、読まない・貼らない**）。`key`＝MCP の API キー（秘密は `--out` のファイルにだけ。**あなたは、読まない・貼らない**）。`destroy`（Worker と D1 を消す）は、取り返しがつかない：ユーザーの明示の依頼があるときだけ |
 
 出力は、どれも JSON 1 つ。`ok: false` のときは `errors` を読んで直す。
 

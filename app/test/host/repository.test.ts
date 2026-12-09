@@ -10,8 +10,10 @@ import {
   parseApiKeyId,
   parseInviteId,
   parsePid,
+  parseStoredPid,
   parseSurveyId,
   pidOfInvite,
+  ridOf,
   type StoredApiKey,
   type StoredInvite,
   type StoredResponse,
@@ -177,6 +179,35 @@ describe.each(cases)('HostRepository の契約：%s', (_name, make) => {
       submittedAt: '2026-12-06T01:00:00.000Z',
       startedAt: '2026-12-06T00:00:01.000Z',
       updatedAt: '2026-12-06T09:00:00.000Z',
+    });
+  });
+
+  it('取り込んだ回答（pid＝imp_＋32 桁）を、保存して読める・一覧・印・削除', async () => {
+    const repo = await open();
+    await repo.putSurvey(survey('a'));
+    const imp = must(parseStoredPid(`imp_${'a'.repeat(32)}`));
+    await repo.putResponse({ ...response('a', '1'), pid: imp, submittedAt: '2026-12-06T05:00:00.000Z' });
+    expect((await repo.getResponse(sid('a'), imp))?.pid).toBe(imp);
+    expect((await repo.listResponseMarks(sid('a'))).map((m) => m.pid)).toEqual([imp]);
+    expect(ridOf(imp)).toBe(imp);
+    await repo.deleteResponse(sid('a'), imp);
+    expect(await repo.listResponses(sid('a'))).toEqual([]);
+  });
+
+  it('まとめて書く（putResponses）：putResponse と同じ規則（始めた時刻・提出の印を残す）。空でもよい', async () => {
+    const repo = await open();
+    await repo.putSurvey(survey('a'));
+    await repo.putResponses([]);
+    await repo.putResponse(response('a', '1', { submittedAt: '2026-12-06T01:00:00.000Z' }));
+    await repo.putResponses([
+      response('a', '1', { startedAt: '2026-12-06T09:00:00.000Z' }),
+      response('a', '2'),
+      response('a', '3', { submittedAt: '2026-12-06T02:00:00.000Z' }),
+    ]);
+    expect(await repo.countResponses(sid('a'))).toEqual({ total: 3, submitted: 2, partial: 1 });
+    expect(await repo.getResponse(sid('a'), pid('1'))).toMatchObject({
+      startedAt: '2026-12-06T00:00:01.000Z',
+      submittedAt: '2026-12-06T01:00:00.000Z',
     });
   });
 

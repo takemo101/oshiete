@@ -169,6 +169,10 @@ export const HTML_OPT: Opt = {
   flag: '--html',
   text: '定義の代わりに、単体 HTML（oshiete build と同じ。オフライン用）を書き出す',
 };
+export const IMPORT_DRY_RUN_OPT: Opt = {
+  flag: '--dry-run',
+  text: '何も書かず、どう取り込まれるか（取り込む・重複・取り込めない）の報告だけを出す',
+};
 export const HELP_OPT: Opt = { flag: '-h, --help', text: 'ヘルプを出す（help でも同じ）' };
 export const VERSION_OPT: Opt = { flag: '-v, --version', text: 'バージョンを出す（version でも同じ）' };
 

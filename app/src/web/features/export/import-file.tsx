@@ -8,7 +8,7 @@ import type { AppStore } from '../../store/state';
 const SHOWN_IGNORED = 6;
 
 export async function importAnswersFile(store: AppStore, file: File): Promise<void> {
-  const { alert, confirm, importSheet } = store.getState();
+  const { alert, confirm, importSheet, importIntoRoom } = store.getState();
   let text: string;
   try {
     text = await file.text();
@@ -37,13 +37,23 @@ export async function importAnswersFile(store: AppStore, file: File): Promise<vo
       `取り込めない回答が ${result.ignored.length} 件あります（${shown}${result.ignored.length > SHOWN_IGNORED ? ' ほか' : ''}）。`,
     );
   }
-  if (Object.keys(current.answers).length > 0) warnings.push('いまの回答は、読み込む回答に置き換わります。');
+  const room = store.getState().room !== null;
+  if (room) {
+    // 共同回答：共有の回答の、ファイルにある質問だけを上書きする（ない質問は、ほかの人が書いたまま）
+    const count = Object.keys(result.sheet.answers).length;
+    if (count === 0)
+      return alert('読み込めませんでした', ['この回答ファイルに、取り込める回答がありません。', ...warnings]);
+    warnings.push(
+      `共有の回答を、ファイルの内容で上書きします。いま、ほかの人も編集しています。上書きされる質問は ${count} 問です。`,
+    );
+  } else if (Object.keys(current.answers).length > 0) warnings.push('いまの回答は、読み込む回答に置き換わります。');
   if (
     warnings.length > 0 &&
     !(await confirm({ title: '回答ファイルを読み込みますか？', lines: warnings, okLabel: '読み込む' }))
   )
     return;
 
+  if (room) return importIntoRoom(new Map(Object.entries(result.sheet.answers)));
   importSheet({
     ...result.sheet,
     respondent: result.sheet.respondent || current.respondent,

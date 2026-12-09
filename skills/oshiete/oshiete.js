@@ -30,8 +30,8 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 // src/cli/main.ts
 var import_node_child_process4 = __toESM(require("node:child_process"), 1);
 var import_node_crypto6 = __toESM(require("node:crypto"), 1);
-var import_node_fs21 = __toESM(require("node:fs"), 1);
-var import_node_path25 = __toESM(require("node:path"), 1);
+var import_node_fs22 = __toESM(require("node:fs"), 1);
+var import_node_path26 = __toESM(require("node:path"), 1);
 var import_promises3 = require("node:timers/promises");
 
 // src/server/host-dev.ts
@@ -426,8 +426,8 @@ var normalizeIncomingMethod = (method) => {
 };
 var validateDirectReadMethod = (method) => {
   if (!methodTokenRegExp.test(method)) return /* @__PURE__ */ new TypeError(`'${method}' is not a valid HTTP method.`);
-  const normalized = method.toUpperCase();
-  if (normalized === "CONNECT" || normalized === "TRACK" || normalized === "TRACE" && method !== "TRACE") return /* @__PURE__ */ new TypeError(`'${method}' HTTP method is unsupported.`);
+  const normalized2 = method.toUpperCase();
+  if (normalized2 === "CONNECT" || normalized2 === "TRACK" || normalized2 === "TRACE" && method !== "TRACE") return /* @__PURE__ */ new TypeError(`'${method}' HTTP method is unsupported.`);
 };
 var readBodyWithFastPath = (request2, method, fromBuffer) => {
   if (request2[bodyConsumedDirectlyKey]) return rejectBodyUnusable();
@@ -2084,10 +2084,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj2, path26) {
-  if (!path26)
+function getElementAtPath(obj2, path27) {
+  if (!path27)
     return obj2;
-  return path26.reduce((acc, key2) => acc?.[key2], obj2);
+  return path27.reduce((acc, key2) => acc?.[key2], obj2);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -2427,11 +2427,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path26, issues) {
+function prefixIssues(path27, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path26);
+    iss.path.unshift(path27);
     return iss;
   });
 }
@@ -2893,16 +2893,16 @@ function flattenError(error62, mapper = (issue4) => issue4.message) {
 }
 function formatError(error62, mapper = (issue4) => issue4.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path26 = []) => {
+  const processError = (error63, path27 = []) => {
     for (const issue4 of error63.issues) {
       if (issue4.code === "invalid_union" && issue4.errors.length) {
-        issue4.errors.map((issues) => processError({ issues }, [...path26, ...issue4.path]));
+        issue4.errors.map((issues) => processError({ issues }, [...path27, ...issue4.path]));
       } else if (issue4.code === "invalid_key") {
-        processError({ issues: issue4.issues }, [...path26, ...issue4.path]);
+        processError({ issues: issue4.issues }, [...path27, ...issue4.path]);
       } else if (issue4.code === "invalid_element") {
-        processError({ issues: issue4.issues }, [...path26, ...issue4.path]);
+        processError({ issues: issue4.issues }, [...path27, ...issue4.path]);
       } else {
-        const fullpath = [...path26, ...issue4.path];
+        const fullpath = [...path27, ...issue4.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue4));
         } else {
@@ -2941,17 +2941,17 @@ function formatError(error62, mapper = (issue4) => issue4.message) {
 }
 function treeifyError(error62, mapper = (issue4) => issue4.message) {
   const result = { errors: [] };
-  const processError = (error63, path26 = []) => {
+  const processError = (error63, path27 = []) => {
     var _a3;
     for (const issue4 of error63.issues) {
       if (issue4.code === "invalid_union" && issue4.errors.length) {
-        issue4.errors.map((issues) => processError({ issues }, [...path26, ...issue4.path]));
+        issue4.errors.map((issues) => processError({ issues }, [...path27, ...issue4.path]));
       } else if (issue4.code === "invalid_key") {
-        processError({ issues: issue4.issues }, [...path26, ...issue4.path]);
+        processError({ issues: issue4.issues }, [...path27, ...issue4.path]);
       } else if (issue4.code === "invalid_element") {
-        processError({ issues: issue4.issues }, [...path26, ...issue4.path]);
+        processError({ issues: issue4.issues }, [...path27, ...issue4.path]);
       } else {
-        const fullpath = [...path26, ...issue4.path];
+        const fullpath = [...path27, ...issue4.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue4));
           continue;
@@ -2990,8 +2990,8 @@ function treeifyError(error62, mapper = (issue4) => issue4.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path26 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path26) {
+  const path27 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path27) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -4881,8 +4881,8 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
   const _normalized = cached(() => normalizeDef(def));
   const memo2 = globalConfig.memoizer;
   const generateFastpass = (shape) => {
-    const normalized = _normalized.value;
-    const syms = normalized.symbolKeys;
+    const normalized2 = _normalized.value;
+    const syms = normalized2.symbolKeys;
     const doc = new Doc(["payload", "ctx"], { shape, inst, memo: memo2, syms });
     const parseStr = (k) => `shape[${k}]._zod.run({ value: input[${k}], issues: [] }, ctx)`;
     const prefixStr = (id, k) => `
@@ -4900,11 +4900,11 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     doc.write(`const input = payload.value;`);
     const ids = /* @__PURE__ */ Object.create(null);
     let counter = 0;
-    for (const key2 of normalized.allKeys) {
+    for (const key2 of normalized2.allKeys) {
       ids[key2] = `key_${counter++}`;
     }
     doc.write(memo2 ? `const newResult = memo.alloc(inst, payload, {}, ctx);` : `const newResult = {};`);
-    for (const key2 of normalized.allKeys) {
+    for (const key2 of normalized2.allKeys) {
       if (key2 === "__proto__")
         continue;
       const id = ids[key2];
@@ -20129,13 +20129,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path26 = ref.slice(1).split("/").filter(Boolean);
-  if (path26.length === 0) {
+  const path27 = ref.slice(1).split("/").filter(Boolean);
+  if (path27.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path26[0] === defsKey) {
-    const key2 = path26[1] === void 0 ? void 0 : decodeJSONPointerSegment(path26[1]);
+  if (path27[0] === defsKey) {
+    const key2 = path27[1] === void 0 ? void 0 : decodeJSONPointerSegment(path27[1]);
     if (!key2 || !ctx.defs[key2]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -20743,23 +20743,23 @@ function fromJSONSchema(schema, params) {
   if (typeof schema === "boolean") {
     return schema ? z.any() : z.never();
   }
-  let normalized;
+  let normalized2;
   try {
-    normalized = JSON.parse(JSON.stringify(schema));
+    normalized2 = JSON.parse(JSON.stringify(schema));
   } catch {
     throw new Error("fromJSONSchema input is not valid JSON (possibly cyclic); use $defs/$ref for recursive schemas");
   }
-  const version2 = detectVersion(normalized, params?.defaultTarget);
-  const defs = normalized.$defs || normalized.definitions || {};
+  const version2 = detectVersion(normalized2, params?.defaultTarget);
+  const defs = normalized2.$defs || normalized2.definitions || {};
   const ctx = {
     version: version2,
     defs,
     refs: /* @__PURE__ */ new Map(),
     processing: /* @__PURE__ */ new Set(),
-    rootSchema: normalized,
+    rootSchema: normalized2,
     registry: params?.registry ?? globalRegistry
   };
-  return convertSchema(normalized, ctx);
+  return convertSchema(normalized2, ctx);
 }
 
 // ../node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/visit.js
@@ -21022,12 +21022,12 @@ var IssueCollector = class {
   constructor(outer) {
     this.outer = outer;
   }
-  error(path26, message) {
-    this.errors.push({ path: path26, message });
+  error(path27, message) {
+    this.errors.push({ path: path27, message });
   }
-  warn(path26, message) {
-    if (this.outer) this.outer.warn(path26, message);
-    else this.warnings.push({ path: path26, message });
+  warn(path27, message) {
+    if (this.outer) this.outer.warn(path27, message);
+    else this.warnings.push({ path: path27, message });
   }
   get failed() {
     return this.errors.length > 0;
@@ -22887,14 +22887,18 @@ var ROOM_PID = "room";
 var INVITE_ID = /^inv_[0-9a-f]{32}$/;
 var parseInviteId = (s) => typeof s === "string" && INVITE_ID.test(s) ? ok(s) : fail("inv_ \uFF0B 32 \u6841\u306E 16 \u9032");
 var pidOfInvite = (id) => id;
+var IMPORTED_PID = /^imp_[0-9a-f]{32}$/;
+var parseImportedPid = (s) => typeof s === "string" && IMPORTED_PID.test(s) ? ok(s) : fail("imp_ \uFF0B 32 \u6841\u306E 16 \u9032");
 function parseStoredPid(s) {
   if (s === ROOM_PID) return ok(ROOM_PID);
+  const imported = parseImportedPid(s);
+  if (imported.ok) return imported;
   const invite2 = parseInviteId(s);
   return invite2.ok ? ok(pidOfInvite(invite2.value)) : parsePid(s);
 }
-var RID = /^(?:[0-9a-f]{8}|inv_[0-9a-f]{32})$/;
-var parseRid = (s) => typeof s === "string" && RID.test(s) ? ok(s) : fail("8 \u6841\u306E 16 \u9032\uFF08\u62DB\u5F85\u8005\u306F inv_ \uFF0B 32 \u6841\uFF09");
-var ridOf = (pid) => pid.startsWith("inv_") ? pid : pid.slice(0, 8);
+var RID = /^(?:[0-9a-f]{8}|inv_[0-9a-f]{32}|imp_[0-9a-f]{32})$/;
+var parseRid = (s) => typeof s === "string" && RID.test(s) ? ok(s) : fail("8 \u6841\u306E 16 \u9032\uFF08\u62DB\u5F85\u8005\u306F inv_\u30FB\u53D6\u308A\u8FBC\u307F\u306F imp_ \uFF0B 32 \u6841\uFF09");
+var ridOf = (pid) => pid.startsWith("inv_") || pid.startsWith("imp_") ? pid : pid.slice(0, 8);
 var ACCESSES = ["password", "invite"];
 var SHARES = ["distribute", "collaborate"];
 var PUBLISH_STATUSES = ["open", "closed", "hidden"];
@@ -23233,7 +23237,7 @@ var effectiveStatus = (s, now) => s.status === "open" && isExpired(s, now) ? "cl
 // src/shared/host/publish.ts
 var DEFINITION_MAX_BYTES = 18e5;
 var CLOSE_MESSAGE_MAX = 1e3;
-var invalid = (path26, message) => fail({ kind: "invalid-input", issues: [{ path: path26, message }] });
+var invalid = (path27, message) => fail({ kind: "invalid-input", issues: [{ path: path27, message }] });
 function parsePasswordChoice(body) {
   const { password: password2, noPassword } = body;
   if (noPassword !== void 0 && typeof noPassword !== "boolean")
@@ -23246,12 +23250,12 @@ function parsePasswordChoice(body) {
   }
   return ok(noPassword === true ? { kind: "none" } : void 0);
 }
-function parseDeadline(v, path26) {
+function parseDeadline(v, path27) {
   if (v === null) return ok(null);
   if (!isString(v) || !/^\d{4}-\d{2}-\d{2}/.test(v))
-    return invalid(path26, "ISO 8601 \u306E\u65E5\u6642\uFF08\u4F8B: 2026-12-31T23:59:00+09:00\uFF09\u304B null \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+    return invalid(path27, "ISO 8601 \u306E\u65E5\u6642\uFF08\u4F8B: 2026-12-31T23:59:00+09:00\uFF09\u304B null \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
   const ms = Date.parse(v);
-  return Number.isNaN(ms) ? invalid(path26, "\u65E5\u6642\u3068\u3057\u3066\u8AAD\u3081\u307E\u305B\u3093") : ok(new Date(ms).toISOString());
+  return Number.isNaN(ms) ? invalid(path27, "\u65E5\u6642\u3068\u3057\u3066\u8AAD\u3081\u307E\u305B\u3093") : ok(new Date(ms).toISOString());
 }
 var asBody = (raw2) => isObject2(raw2) ? ok(raw2) : invalid("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
 var surveyIssues = (issues) => ({
@@ -23455,7 +23459,7 @@ async function isThrottled(log, key2, nowMs, limit) {
 // src/shared/host/invites.ts
 var INVITES_PER_REQUEST = 200;
 var INVITES_PER_SURVEY = 1e3;
-var invalid2 = (path26, message) => fail({ kind: "invalid-input", issues: [{ path: path26, message }] });
+var invalid2 = (path27, message) => fail({ kind: "invalid-input", issues: [{ path: path27, message }] });
 async function inviteSurveyOf(core, id) {
   const survey = await core.repo.getSurvey(id);
   if (survey === void 0) return fail({ kind: "not-found" });
@@ -23958,6 +23962,12 @@ function describeHostError(e) {
       ];
     case "already-exists":
       return [`ID\u300C${e.id}\u300D\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306F\u3001\u3059\u3067\u306B\u3042\u308A\u307E\u3059\uFF08\u5B9A\u7FA9\u306E ID \u3092\u5909\u3048\u3066\u304F\u3060\u3055\u3044\uFF09`];
+    case "import-unsupported":
+      return [
+        e.reason === "invite" ? "\u62DB\u5F85\uFF08\u8A18\u540D\uFF09\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306B\u306F\u3001\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u3092\u53D6\u308A\u8FBC\u3081\u307E\u305B\u3093\uFF08\u56DE\u7B54\u306F\u3001\u62DB\u5F85\u8005\u306E\u540D\u524D\u306B\u7D50\u3073\u3064\u304F\u305F\u3081\uFF09" : "\u5171\u540C\u56DE\u7B54\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306B\u306F\u3001\u7BA1\u7406\u8005\u306E\u53D6\u308A\u8FBC\u307F\u306F\u3067\u304D\u307E\u305B\u3093\uFF08\u56DE\u7B54\u306F\u30011 \u3064\u3060\u3051\u3092\u3001\u5168\u54E1\u3067\u7DE8\u96C6\u3057\u307E\u3059\uFF09"
+      ];
+    case "import-limit":
+      return [e.detail];
     case "invite-revoked":
       return ["\u3053\u306E\u62DB\u5F85\u306F\u3001\u53D6\u308A\u6D88\u3055\u308C\u307E\u3057\u305F"];
     case "invite-limit":
@@ -23968,6 +23978,117 @@ function firstError(errors) {
   const [e] = errors;
   invariant(e !== void 0, "\u5931\u6557\u306B\u306F\u3001\u7406\u7531\u304C 1 \u3064\u4EE5\u4E0A\u3042\u308A\u307E\u3059");
   return e;
+}
+
+// src/shared/host/import.ts
+var IMPORT_FILES_MAX = 200;
+var IMPORT_FILE_MAX_BYTES = 1024 * 1024;
+var NAME_MAX = 255;
+var RESPONDENT_MAX = 200;
+var invalid3 = (path27, message) => fail({ kind: "invalid-input", issues: [{ path: path27, message }] });
+function parseImportBody(raw2) {
+  if (!isObject2(raw2)) return invalid3("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
+  const { files, dryRun } = raw2;
+  if (!Array.isArray(files) || files.length === 0) return invalid3("files", "\u30D5\u30A1\u30A4\u30EB\u306E\u914D\u5217\uFF081 \u3064\u4EE5\u4E0A\uFF09\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+  if (dryRun !== void 0 && typeof dryRun !== "boolean") return invalid3("dryRun", "true \u304B false \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+  if (files.length > IMPORT_FILES_MAX) {
+    return fail({ kind: "import-limit", detail: `1 \u56DE\u306B\u53D6\u308A\u8FBC\u3081\u308B\u306E\u306F ${IMPORT_FILES_MAX} \u30D5\u30A1\u30A4\u30EB\u307E\u3067\u3067\u3059` });
+  }
+  const parsed = [];
+  for (const [i, item] of files.entries()) {
+    if (!isObject2(item) || !isString(item.name) || !isString(item.text) || item.name === "" || item.name.length > NAME_MAX) {
+      return invalid3(`files[${i}]`, `name\uFF081\u301C${NAME_MAX} \u5B57\uFF09\u3068 text\uFF08\u6587\u5B57\u5217\uFF09\u304C\u5FC5\u8981\u3067\u3059`);
+    }
+    if (utf8(item.text).length > IMPORT_FILE_MAX_BYTES) {
+      return fail({
+        kind: "import-limit",
+        detail: `${item.name}: 1 \u30D5\u30A1\u30A4\u30EB\u306F ${IMPORT_FILE_MAX_BYTES / 1024 / 1024}MB \u307E\u3067\u3067\u3059`
+      });
+    }
+    parsed.push({ name: item.name, text: item.text });
+  }
+  return ok({ files: parsed, dryRun: dryRun === true });
+}
+var normalized = (text) => text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n").trim();
+var validTime = (v, fallback) => v !== void 0 && v !== null && !Number.isNaN(Date.parse(v)) ? v.slice(0, 40) : fallback;
+function importTarget(survey) {
+  if (survey.share === "collaborate") return fail({ kind: "import-unsupported", reason: "collaborate" });
+  if (survey.access === "invite") return fail({ kind: "import-unsupported", reason: "invite" });
+  return ok(survey);
+}
+async function importAnswerFiles(core, stored, files, opts) {
+  const target = importTarget(stored);
+  if (!target.ok) return target;
+  const survey = surveyOf(stored);
+  const now = core.clock.now();
+  const seen = new Set((await core.repo.listResponseMarks(stored.id)).map((m) => m.pid));
+  const skipped = [];
+  const warnings = [];
+  const results = [];
+  const toWrite = [];
+  let imported = 0;
+  let duplicates = 0;
+  const skip = (name, reason2) => {
+    skipped.push({ name, reason: reason2 });
+    results.push({ name, status: "skipped" });
+  };
+  for (const file2 of files) {
+    const doc = parseAnswersFile(file2.text);
+    if (!doc.ok) {
+      skip(file2.name, doc.errors.join(""));
+      continue;
+    }
+    const result = importAnswers(survey, doc.value, stored.hash);
+    if (result.surveyMismatch) {
+      skip(file2.name, "\u5225\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u3067\u3059");
+      continue;
+    }
+    const answered = Object.keys(result.sheet.answers).length;
+    if (answered === 0) {
+      skip(
+        file2.name,
+        result.ignored.length > 0 ? "\u5B9A\u7FA9\u306B\u5408\u3046\u56DE\u7B54\u304C\u3042\u308A\u307E\u305B\u3093\uFF08\u3059\u3079\u3066\u3001\u53D6\u308A\u8FBC\u3081\u306A\u3044\u56DE\u7B54\u3067\u3059\uFF09" : "\u53D6\u308A\u8FBC\u3081\u308B\u56DE\u7B54\u304C\u3042\u308A\u307E\u305B\u3093"
+      );
+      continue;
+    }
+    const pid = parseImportedPid(`imp_${(await sha256Hex(normalized(file2.text))).slice(0, 32)}`);
+    if (!pid.ok) throw new Error("SHA-256 \u304B\u3089\u4F5C\u3063\u305F pid \u304C\u3001\u5F62\u306B\u5408\u3044\u307E\u305B\u3093");
+    const respondent = result.sheet.respondent.slice(0, RESPONDENT_MAX);
+    if (seen.has(pid.value)) {
+      duplicates++;
+      results.push({ name: file2.name, status: "duplicate", respondent, answered });
+      continue;
+    }
+    seen.add(pid.value);
+    if (result.hashMismatch)
+      warnings.push({
+        name: file2.name,
+        message: "\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u5185\u5BB9\u304C\u3001\u56DE\u7B54\u3057\u305F\u3068\u304D\u304B\u3089\u5909\u308F\u3063\u3066\u3044\u307E\u3059\uFF08\u5408\u3046\u56DE\u7B54\u3060\u3051\u53D6\u308A\u8FBC\u307F\u307E\u3057\u305F\uFF09"
+      });
+    if (result.ignored.length > 0) {
+      warnings.push({
+        name: file2.name,
+        message: `\u5B9A\u7FA9\u306B\u5408\u308F\u306A\u3044\u56DE\u7B54\u306F\u3001\u53D6\u308A\u8FBC\u3093\u3067\u3044\u307E\u305B\u3093: ${result.ignored.join("\u3001")}`
+      });
+    }
+    if (!opts.dryRun) {
+      const startedAt = validTime(result.sheet.startedAt, now);
+      const updatedAt = validTime(result.sheet.updatedAt, now);
+      toWrite.push({
+        surveyId: stored.id,
+        pid: pid.value,
+        sheet: { ...result.sheet, respondent, startedAt, updatedAt },
+        startedAt,
+        updatedAt,
+        // 提出済みのファイル（`complete`）は、提出済みとして入れる
+        submittedAt: result.sheet.finished ? validTime(doc.value.updatedAt ?? doc.value.exportedAt, now) : null
+      });
+    }
+    imported++;
+    results.push({ name: file2.name, status: "imported", respondent, answered });
+  }
+  if (!opts.dryRun) await core.repo.putResponses(toWrite);
+  return ok({ dryRun: opts.dryRun, imported, duplicates, skipped, warnings, files: results });
 }
 
 // src/shared/host/keys.ts
@@ -23990,25 +24111,25 @@ var adminKeyOf = (k, now) => ({
   lastUsedAt: k.lastUsedAt,
   status: keyStatus(k, now)
 });
-var invalid3 = (path26, message) => fail({ kind: "invalid-key", issues: [{ path: path26, message }] });
+var invalid4 = (path27, message) => fail({ kind: "invalid-key", issues: [{ path: path27, message }] });
 async function listKeys(core) {
   const now = core.clock.now();
   return (await core.repo.listApiKeys()).map((k) => adminKeyOf(k, now));
 }
 async function createKey(core, rawBody) {
-  if (!isObject2(rawBody)) return invalid3("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
+  if (!isObject2(rawBody)) return invalid4("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
   const name = parseLabel(rawBody.name);
-  if (!name.ok) return invalid3("name", name.errors.join(""));
+  if (!name.ok) return invalid4("name", name.errors.join(""));
   const scope = rawBody.scope === void 0 ? "full" : KEY_SCOPES.find((s) => s === rawBody.scope);
-  if (scope === void 0) return invalid3("scope", `${KEY_SCOPES.join(" \u304B ")} \u306E\u3069\u3061\u3089\u304B\u306B\u3057\u3066\u304F\u3060\u3055\u3044`);
+  if (scope === void 0) return invalid4("scope", `${KEY_SCOPES.join(" \u304B ")} \u306E\u3069\u3061\u3089\u304B\u306B\u3057\u3066\u304F\u3060\u3055\u3044`);
   const now = core.clock.now();
   let expiresAt = null;
   if (rawBody.expiresAt !== void 0 && rawBody.expiresAt !== null) {
     const raw2 = rawBody.expiresAt;
     const ms = isString(raw2) && /^\d{4}-\d{2}-\d{2}/.test(raw2) ? Date.parse(raw2) : Number.NaN;
     if (Number.isNaN(ms))
-      return invalid3("expiresAt", "ISO 8601 \u306E\u65E5\u6642\uFF08\u4F8B: 2027-01-31T00:00:00+09:00\uFF09\u304B null \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
-    if (ms <= Date.parse(now)) return invalid3("expiresAt", "\u671F\u9650\u306F\u3001\u672A\u6765\u306E\u6642\u523B\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+      return invalid4("expiresAt", "ISO 8601 \u306E\u65E5\u6642\uFF08\u4F8B: 2027-01-31T00:00:00+09:00\uFF09\u304B null \u306B\u3057\u3066\u304F\u3060\u3055\u3044");
+    if (ms <= Date.parse(now)) return invalid4("expiresAt", "\u671F\u9650\u306F\u3001\u672A\u6765\u306E\u6642\u523B\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
     expiresAt = new Date(ms).toISOString();
   }
   if ((await core.repo.listApiKeys()).length >= API_KEYS_MAX) return fail({ kind: "key-limit", max: API_KEYS_MAX });
@@ -24344,7 +24465,7 @@ function compareQuestion(survey, id) {
   if (q.type !== "compare") return fail({ kind: "not-compare", question: id });
   return ok(q);
 }
-var remapSection = (path26, offset) => path26.replace(
+var remapSection = (path27, offset) => path27.replace(
   /^sections\[(\d+)\]/,
   (whole, i) => Number(i) >= offset ? `append[${Number(i) - offset}]` : whole
 );
@@ -24374,8 +24495,8 @@ function appendSections(current, append) {
   const parsed = parseSurvey(trial);
   if (!parsed.ok) {
     for (const issue4 of parsed.errors) {
-      const path26 = remapSection(issue4.path, offset);
-      if (!covered.has(path26)) errors.push({ kind: "invalid-definition", path: path26, message: issue4.message });
+      const path27 = remapSection(issue4.path, offset);
+      if (!covered.has(path27)) errors.push({ kind: "invalid-definition", path: path27, message: issue4.message });
     }
     return fail(...errors);
   }
@@ -24413,11 +24534,11 @@ function withOptions(raw2, additions) {
     raw2
   );
 }
-function remapAddition(path26, firstIndex, base) {
-  const m = /^(?:sections\[\d+\]\.)?questions\[\d+\]\(([^)]*)\)(.*)$/.exec(path26);
+function remapAddition(path27, firstIndex, base) {
+  const m = /^(?:sections\[\d+\]\.)?questions\[\d+\]\(([^)]*)\)(.*)$/.exec(path27);
   const qid = m?.[1];
   const i = qid === void 0 ? void 0 : firstIndex.get(qid);
-  if (m === null || qid === void 0 || i === void 0) return path26;
+  if (m === null || qid === void 0 || i === void 0) return path27;
   const tail2 = (m[2] ?? "").replace(/^\.options\[(\d+)\]/, (whole, k) => {
     const shifted = Number(k) - (base.get(qid) ?? 0);
     return shifted >= 0 ? `.options[${shifted}]` : whole;
@@ -24821,13 +24942,13 @@ function setZodMessages(messages) {
 }
 function issuesOf(error62, prefix, rootMessage, allowedKeys) {
   return error62.issues.map((issue4) => {
-    const path26 = [prefix, ...issue4.path.map(String)].filter((p) => p !== "").join(".");
+    const path27 = [prefix, ...issue4.path.map(String)].filter((p) => p !== "").join(".");
     if (issue4.code === "unrecognized_keys") {
       const allowed = allowedKeys ? `\uFF08\u4F7F\u3048\u308B\u306E\u306F ${allowedKeys.join("\u30FB")} \u3067\u3059\uFF09` : "";
-      return { path: path26, message: `\u672A\u77E5\u306E\u30AD\u30FC\u3067\u3059: ${issue4.keys.join("\u3001")}${allowed}` };
+      return { path: path27, message: `\u672A\u77E5\u306E\u30AD\u30FC\u3067\u3059: ${issue4.keys.join("\u3001")}${allowed}` };
     }
-    if (issue4.code === "invalid_type" && issue4.path.length === 0 && rootMessage) return { path: path26, message: rootMessage };
-    return { path: path26, message: issue4.message };
+    if (issue4.code === "invalid_type" && issue4.path.length === 0 && rootMessage) return { path: path27, message: rootMessage };
+    return { path: path27, message: issue4.message };
   });
 }
 function parseBy(schema, raw2, opts = {}) {
@@ -25311,7 +25432,7 @@ var Session = class _Session {
 };
 
 // src/shared/session/usecases.ts
-var invalid4 = (issues) => fail({ kind: "invalid-input", issues });
+var invalid5 = (issues) => fail({ kind: "invalid-input", issues });
 async function transact(deps, id, change2) {
   return deps.lock.exclusive(id, () => {
     const session = deps.sessions.findById(id);
@@ -25338,13 +25459,13 @@ async function openSession(deps, input2) {
 function autosave(deps, id, body) {
   return transact(deps, id, (session, now) => {
     const sheet = parseStateBody(session.survey, body, now);
-    return sheet.ok ? ok({ session: session.withSheet(sheet.value), value: { updatedAt: now } }) : invalid4(sheet.errors);
+    return sheet.ok ? ok({ session: session.withSheet(sheet.value), value: { updatedAt: now } }) : invalid5(sheet.errors);
   });
 }
 function submitAnswers(deps, id, body) {
   return transact(deps, id, (session, now) => {
     const sheet = parseStateBody(session.survey, body, now);
-    if (!sheet.ok) return invalid4(sheet.errors);
+    if (!sheet.ok) return invalid5(sheet.errors);
     const sent = session.submit(sheet.value, now);
     if (!sent.ok) return sent;
     const { round: round2 } = sent.value;
@@ -25357,7 +25478,7 @@ function submitAnswers(deps, id, body) {
 function requestMore(deps, id, body) {
   return transact(deps, id, (session, now) => {
     const more = parseMoreBody(session.survey, body, now);
-    if (!more.ok) return invalid4(more.errors);
+    if (!more.ok) return invalid5(more.errors);
     const asked = session.requestMore(more.value, more.value.sheet ?? session.sheet, now);
     return asked.ok ? ok({ session: asked.value.session, value: { round: asked.value.round.n } }) : asked;
   });
@@ -25521,7 +25642,7 @@ var ROOM_LIMITS = {
   contributorsMax: 50
 };
 var ANONYMOUS_NAME = "\u533F\u540D";
-var issue3 = (path26, message) => fail({ path: path26, message });
+var issue3 = (path27, message) => fail({ path: path27, message });
 function parseParticipantName(raw2) {
   if (raw2 === void 0 || raw2 === null) return ok(ANONYMOUS_NAME);
   if (typeof raw2 !== "string") return issue3("name", "\u6587\u5B57\u5217\u306B\u3057\u3066\u304F\u3060\u3055\u3044");
@@ -25531,10 +25652,10 @@ function parseParticipantName(raw2) {
   if (/[\p{Cc}\u2028\u2029]/u.test(name)) return issue3("name", "\u5236\u5FA1\u6587\u5B57\u306F\u4F7F\u3048\u307E\u305B\u3093");
   return ok(name);
 }
-function parseFocus(raw2, path26) {
+function parseFocus(raw2, path27) {
   if (raw2 === null) return ok(null);
   const qid = parseQuestionId(raw2);
-  return qid.ok ? ok(qid.value) : issue3(path26, qid.errors.join(" "));
+  return qid.ok ? ok(qid.value) : issue3(path27, qid.errors.join(" "));
 }
 function bodyOf(raw2) {
   return isObject2(raw2) ? ok(raw2) : issue3("", "\u672C\u6587\u304C\u3001JSON \u306E\u30AA\u30D6\u30B8\u30A7\u30AF\u30C8\u3067\u306F\u3042\u308A\u307E\u305B\u3093");
@@ -26249,26 +26370,26 @@ var throwNestingLimitExceeded = () => {
 };
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/url.js
-var splitPath = (path26) => {
-  const paths = path26.split("/");
+var splitPath = (path27) => {
+  const paths = path27.split("/");
   if (paths[0] === "") paths.shift();
   return paths;
 };
 var splitRoutingPath = (routePath2) => {
-  const { groups, path: path26 } = extractGroupsFromPath(routePath2);
-  const paths = splitPath(path26);
+  const { groups, path: path27 } = extractGroupsFromPath(routePath2);
+  const paths = splitPath(path27);
   return replaceGroupMarks(paths, groups);
 };
-var extractGroupsFromPath = (path26) => {
+var extractGroupsFromPath = (path27) => {
   const groups = [];
-  path26 = path26.replace(/\{[^}]+\}/g, (match2, index) => {
+  path27 = path27.replace(/\{[^}]+\}/g, (match2, index) => {
     const mark = `@${index}`;
     groups.push([mark, match2]);
     return mark;
   });
   return {
     groups,
-    path: path26
+    path: path27
   };
 };
 var replaceGroupMarks = (paths, groups) => {
@@ -26331,12 +26452,12 @@ var getPath = (request2) => {
       const queryIndex = url2.indexOf("?", i);
       const hashIndex = url2.indexOf("#", i);
       const end = queryIndex === -1 ? hashIndex === -1 ? void 0 : hashIndex : hashIndex === -1 ? queryIndex : Math.min(queryIndex, hashIndex);
-      const path26 = url2.slice(start, end);
-      const decoded = tryDecode(path26, decodeURIWithPreservedPercent);
-      if (/%(?![0-9A-Fa-f]{2})/.test(path26)) {
+      const path27 = url2.slice(start, end);
+      const decoded = tryDecode(path27, decodeURIWithPreservedPercent);
+      if (/%(?![0-9A-Fa-f]{2})/.test(path27)) {
         const rewritten = new URL("http://localhost");
         rewritten.pathname = decoded.replace(/[\\\t\n\r]/g, encodeURIComponent);
-        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path26.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
+        if (tryDecode(rewritten.pathname, decodeURIWithPreservedPercent) !== decoded) return tryDecode(path27.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"), decodeURIWithPreservedPercent);
       }
       return decoded;
     } else if (charCode === 63 || charCode === 35) break;
@@ -26351,9 +26472,9 @@ var mergePath = (base, sub, ...rest) => {
   if (rest.length) sub = mergePath(sub, ...rest);
   return `${base?.[0] === "/" ? "" : "/"}${base}${sub === "/" ? "" : `${base?.at(-1) === "/" ? "" : "/"}${sub?.[0] === "/" ? sub.slice(1) : sub}`}`;
 };
-var checkOptionalParameter = (path26) => {
-  if (path26.charCodeAt(path26.length - 1) !== 63 || !path26.includes(":")) return null;
-  const segments = path26.split("/");
+var checkOptionalParameter = (path27) => {
+  if (path27.charCodeAt(path27.length - 1) !== 63 || !path27.includes(":")) return null;
+  const segments = path27.split("/");
   const results = [];
   let basePath = "";
   segments.forEach((segment) => {
@@ -26464,9 +26585,9 @@ var HonoRequest = class {
   */
   path;
   bodyCache = {};
-  constructor(request2, path26 = "/", matchResult = [[]]) {
+  constructor(request2, path27 = "/", matchResult = [[]]) {
     this.raw = request2;
-    this.path = path26;
+    this.path = path27;
     this.#matchResult = matchResult;
   }
   param(key2) {
@@ -27161,14 +27282,14 @@ var UnsupportedPathError = class extends Error {
 var COMPOSED_HANDLER = "__COMPOSED_HANDLER";
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/utils/mount.js
-var countTrailingSlashes = (path26) => {
-  let index = path26.length;
-  while (index > 0 && path26.charCodeAt(index - 1) === 47) index--;
-  return path26.length - index;
+var countTrailingSlashes = (path27) => {
+  let index = path27.length;
+  while (index > 0 && path27.charCodeAt(index - 1) === 47) index--;
+  return path27.length - index;
 };
 var getPathPrefixLength = (c, pathPrefix, routePath2) => {
   if (!/[:*]/.test(pathPrefix)) return pathPrefix.length;
-  const path26 = c.req.path;
+  const path27 = c.req.path;
   const matchResult = c.req[GET_MATCH_RESULT];
   const paramNames = /* @__PURE__ */ new Set();
   let length = 0;
@@ -27184,8 +27305,8 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
       const value = matchResult.length === 2 ? matchResult[1][matchResult[0][c.req.routeIndex][1][pattern[1]]] : matchResult[0][c.req.routeIndex][1][pattern[1]];
       length += value.length + 1;
     } else if (pattern || part.endsWith("*")) {
-      const end = path26.indexOf("/", length + 1);
-      length = end === -1 ? path26.length : end;
+      const end = path27.indexOf("/", length + 1);
+      length = end === -1 ? path27.length : end;
     } else length += part.length + 1;
   }
   return length;
@@ -27193,23 +27314,23 @@ var getPathPrefixLength = (c, pathPrefix, routePath2) => {
 var createMountedRequest = (c, pathPrefix, routePath2) => {
   if (/[^/]\*$/.test(routePath2)) throw new Error(`mount(): Wildcard must follow "/" in "${routePath2}".`);
   const prefixLength = getPathPrefixLength(c, pathPrefix, routePath2);
-  const path26 = c.req.path.slice(prefixLength) || "/";
-  if (prefixLength > c.req.path.length || path26[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path26)) throw new HTTPException(400, { message: "Invalid mounted path" });
+  const path27 = c.req.path.slice(prefixLength) || "/";
+  if (prefixLength > c.req.path.length || path27[0] !== "/" || /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(path27)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawUrl = c.req.raw.url;
   if (/^[^/?#]*\/\/[^/?#\\]*[?#\\]/.test(rawUrl)) throw new HTTPException(400, { message: "Invalid mounted path" });
   const rawPathEnd = rawUrl.search(/[?#]/);
   const rawTrailingSlashes = countTrailingSlashes(rawPathEnd === -1 ? rawUrl : rawUrl.slice(0, rawPathEnd));
   if (rawTrailingSlashes > 1 && countTrailingSlashes(c.req.path) === rawTrailingSlashes - 1) throw new HTTPException(400, { message: "Invalid mounted path" });
   const url2 = new URL(rawUrl);
-  url2.pathname = path26.replace(/[\\\t\n\r]/g, encodeURIComponent);
-  if (path26.includes("%")) {
+  url2.pathname = path27.replace(/[\\\t\n\r]/g, encodeURIComponent);
+  if (path27.includes("%")) {
     let decoded;
     try {
-      decoded = decodeURI(path26);
+      decoded = decodeURI(path27);
     } catch {
     }
     if (decoded === void 0) {
-      if (tryDecode(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path26) throw new HTTPException(400, { message: "Invalid mounted path" });
+      if (tryDecode(url2.pathname, (value) => decodeURI(value.replace(/%25/g, "%2525"))) !== path27) throw new HTTPException(400, { message: "Invalid mounted path" });
     }
   }
   return new Request(url2, c.req.raw);
@@ -27255,8 +27376,8 @@ var Hono = class Hono2 {
         return this;
       };
     });
-    this.on = (method, path26, ...handlers) => {
-      for (const p of [path26].flat()) {
+    this.on = (method, path27, ...handlers) => {
+      for (const p of [path27].flat()) {
         this.#path = p;
         for (const m of [method].flat()) {
           const methodName = m.toUpperCase();
@@ -27310,8 +27431,8 @@ var Hono = class Hono2 {
   * app.route("/api", app2) // GET /api/user
   * ```
   */
-  route(path26, app) {
-    const subApp = this.basePath(path26);
+  route(path27, app) {
+    const subApp = this.basePath(path27);
     app.routes.map((r) => {
       let handler;
       if (app.errorHandler === errorHandler) handler = r.handler;
@@ -27336,9 +27457,9 @@ var Hono = class Hono2 {
   * const api = new Hono().basePath('/api')
   * ```
   */
-  basePath(path26) {
+  basePath(path27) {
     const subApp = this.#clone();
-    subApp._basePath = mergePath(this._basePath, path26);
+    subApp._basePath = mergePath(this._basePath, path27);
     return subApp;
   }
   /**
@@ -27416,7 +27537,7 @@ var Hono = class Hono2 {
   * })
   * ```
   */
-  mount(path26, applicationHandler, options) {
+  mount(path27, applicationHandler, options) {
     let replaceRequest;
     let optionHandler;
     if (options) {
@@ -27447,18 +27568,18 @@ var Hono = class Hono2 {
       if (res) return res;
       await next();
     };
-    this.#addRoute("ALL", mergePath(path26, "*"), handler);
+    this.#addRoute("ALL", mergePath(path27, "*"), handler);
     return this;
   }
-  #addRoute(method, path26, handler, baseRoutePath) {
-    path26 = mergePath(this._basePath, path26);
+  #addRoute(method, path27, handler, baseRoutePath) {
+    path27 = mergePath(this._basePath, path27);
     const r = {
       basePath: baseRoutePath !== void 0 ? mergePath(this._basePath, baseRoutePath) : this._basePath,
-      path: path26,
+      path: path27,
       method,
       handler
     };
-    this.router.add(method, path26, [handler, r]);
+    this.router.add(method, path27, [handler, r]);
     this.routes.push(r);
   }
   #handleError(err, c) {
@@ -27467,10 +27588,10 @@ var Hono = class Hono2 {
   }
   #dispatch(request2, executionCtx, env, method) {
     if (method === "HEAD") return (async () => new Response(null, await this.#dispatch(request2, executionCtx, env, "GET")))();
-    const path26 = this.getPath(request2, { env });
-    const matchResult = this.router.match(method, path26);
+    const path27 = this.getPath(request2, { env });
+    const matchResult = this.router.match(method, path27);
     const c = new Context(request2, {
-      path: path26,
+      path: path27,
       matchResult,
       env,
       executionCtx,
@@ -27558,19 +27679,19 @@ var createNullObject = () => /* @__PURE__ */ Object.create(null);
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/matcher.js
 var emptyParam = [];
-function match(method, path26) {
+function match(method, path27) {
   const matchers = this.buildAllMatchers();
-  const match2 = ((method2, path27) => {
+  const match2 = ((method2, path28) => {
     const matcher = matchers[method2] || matchers["ALL"];
-    const staticMatch = matcher[2][path27];
+    const staticMatch = matcher[2][path28];
     if (staticMatch) return staticMatch;
-    const match3 = path27.match(matcher[0]);
+    const match3 = path28.match(matcher[0]);
     if (!match3) return [[], emptyParam];
     const index = match3.indexOf("", 1);
     return [matcher[1][index], match3];
   });
   this.match = match2;
-  return match2(method, path26);
+  return match2(method, path27);
 }
 
 // ../node_modules/.pnpm/hono@4.13.23/node_modules/hono/dist/router/reg-exp-router/node.js
@@ -27663,11 +27784,11 @@ var Trie = class {
   #root = new Node();
   #index = 0;
   paths = createNullObject();
-  insert(path26, isStatic) {
+  insert(path27, isStatic) {
     const keys = [];
     if (isStatic) {
-      this.#root.insert(path26.split(""), -1, [], this.#context, keys);
-      this.paths[path26] = [
+      this.#root.insert(path27.split(""), -1, [], this.#context, keys);
+      this.paths[path27] = [
         -1,
         [],
         keys
@@ -27676,7 +27797,7 @@ var Trie = class {
     }
     const paramAssoc = [];
     const groups = [];
-    let markedPath = path26;
+    let markedPath = path27;
     for (let i = 0; ; ) {
       let replaced = false;
       markedPath = markedPath.replace(/\{(?:\{[\d,]+\}|[^}])+\}/g, (m) => {
@@ -27697,7 +27818,7 @@ var Trie = class {
       }
     }
     this.#root.insert(tokens, this.#index, paramAssoc, this.#context, keys);
-    this.paths[path26] = [
+    this.paths[path27] = [
       this.#index++,
       paramAssoc,
       keys
@@ -27750,14 +27871,14 @@ var RegExpRouter = class {
     this.#handlers = { ["ALL"]: [] };
     this.#tries = { ["ALL"]: new Trie() };
   }
-  #insertPath(method, path26) {
+  #insertPath(method, path27) {
     try {
-      this.#tries[method].insert(path26, !/\*|\/:/.test(path26));
+      this.#tries[method].insert(path27, !/\*|\/:/.test(path27));
     } catch (e) {
-      throw e === PATH_ERROR ? new UnsupportedPathError(path26) : e;
+      throw e === PATH_ERROR ? new UnsupportedPathError(path27) : e;
     }
   }
-  add(method, path26, handler) {
+  add(method, path27, handler) {
     const handlers = this.#handlers;
     if (!handlers) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     const tries = this.#tries;
@@ -27766,12 +27887,12 @@ var RegExpRouter = class {
       handlers[method] = [...handlers["ALL"]];
       for (const p in tries["ALL"].paths) this.#insertPath(method, p);
     }
-    if (path26 === "/*") path26 = "*";
+    if (path27 === "/*") path27 = "*";
     const methods = method === "ALL" ? Object.keys(handlers) : [method];
-    const paths = checkOptionalParameter(path26) || [path26];
-    for (const path27 of paths) for (const m of methods) {
-      if (!tries[m].paths[path27]) this.#insertPath(m, path27);
-      handlers[m].push([handler, path27]);
+    const paths = checkOptionalParameter(path27) || [path27];
+    for (const path28 of paths) for (const m of methods) {
+      if (!tries[m].paths[path28]) this.#insertPath(m, path28);
+      handlers[m].push([handler, path28]);
     }
   }
   match = match;
@@ -27796,14 +27917,14 @@ var RegExpRouter = class {
       }, createNullObject())];
     });
     const wildcards = Object.keys(own2).filter((p) => endsWithWildcard(trie.paths[p][2]));
-    for (const path26 in trie.paths) {
-      const [index, , keys] = trie.paths[path26];
-      const indexes2 = [...own2[path26]];
-      for (const p of wildcards) if (p !== path26 && covers(trie.paths[p][2], keys)) indexes2.push(...own2[p]);
+    for (const path27 in trie.paths) {
+      const [index, , keys] = trie.paths[path27];
+      const indexes2 = [...own2[path27]];
+      for (const p of wildcards) if (p !== path27 && covers(trie.paths[p][2], keys)) indexes2.push(...own2[p]);
       const data = indexes2.sort((a, b) => a - b).map((i) => entries[i]);
       if (index === -1) {
         const last = Math.max(-1, ...data.flatMap(([, map2]) => Object.values(map2)));
-        staticMap[path26] = [data, last === -1 ? emptyParam : path26.match(regexp).slice(0, last + 1)];
+        staticMap[path27] = [data, last === -1 ? emptyParam : path27.match(regexp).slice(0, last + 1)];
       } else handlerData[index] = data;
     }
     return [
@@ -27822,15 +27943,15 @@ var SmartRouter = class {
   constructor(init2) {
     this.#routers = init2.routers;
   }
-  add(method, path26, handler) {
+  add(method, path27, handler) {
     if (!this.#routes) throw new Error(MESSAGE_MATCHER_IS_ALREADY_BUILT);
     this.#routes.push([
       method,
-      path26,
+      path27,
       handler
     ]);
   }
-  match(method, path26) {
+  match(method, path27) {
     if (!this.#routes) throw new Error("Fatal error");
     const routers = this.#routers;
     const routes = this.#routes;
@@ -27841,7 +27962,7 @@ var SmartRouter = class {
       const router = routers[i];
       try {
         for (let i2 = 0, len2 = routes.length; i2 < len2; i2++) router.add(...routes[i2]);
-        res = router.match(method, path26);
+        res = router.match(method, path27);
       } catch (e) {
         if (e instanceof UnsupportedPathError) continue;
         throw e;
@@ -27870,9 +27991,9 @@ var Node3 = class Node4 {
   #patterns = [];
   #pattern;
   #params = emptyParams;
-  insert(method, path26, handler) {
+  insert(method, path27, handler) {
     let curNode = this;
-    const parts = splitRoutingPath(path26);
+    const parts = splitRoutingPath(path27);
     const possibleKeys = /* @__PURE__ */ new Set();
     let i = 0;
     for (const p of parts) {
@@ -27910,11 +28031,11 @@ var Node3 = class Node4 {
       }
     }
   }
-  search(method, path26) {
+  search(method, path27) {
     const handlerSets = [];
     this.#params = emptyParams;
     let curNodes = [this];
-    const parts = splitPath(path26);
+    const parts = splitPath(path27);
     const curNodesQueue = [];
     const len = parts.length;
     let partOffsets = null;
@@ -27950,13 +28071,13 @@ var Node3 = class Node4 {
           if (matcher !== true) {
             if (!partOffsets) {
               partOffsets = [];
-              let offset = path26[0] === "/" ? 1 : 0;
+              let offset = path27[0] === "/" ? 1 : 0;
               for (let p = 0; p < len; p++) {
                 partOffsets[p] = offset;
                 offset += parts[p].length + 1;
               }
             }
-            const restPathString = path26.slice(partOffsets[i]);
+            const restPathString = path27.slice(partOffsets[i]);
             const m = matcher.exec(restPathString);
             if (m) {
               if (!Object.hasOwn(params, name)) params[name] = m[0];
@@ -27997,11 +28118,11 @@ var Node3 = class Node4 {
 var TrieRouter = class {
   name = "TrieRouter";
   #node = new Node3();
-  add(method, path26, handler) {
-    for (const result of checkOptionalParameter(path26) || [path26]) this.#node.insert(method, result, handler);
+  add(method, path27, handler) {
+    for (const result of checkOptionalParameter(path27) || [path27]) this.#node.insert(method, result, handler);
   }
-  match(method, path26) {
-    return this.#node.search(method, path26);
+  match(method, path27) {
+    return this.#node.search(method, path27);
   }
 };
 
@@ -28149,6 +28270,8 @@ var LIMITS = {
   room: 256 * 1024,
   /** 招待者の追加（名前 200 人） */
   invites: 128 * 1024,
+  /** 回答ファイルの取り込み（200 ファイル × 1MB ＋ 余白） */
+  import: 16 * 1024 * 1024,
   /** パスワードの入力 */
   unlock: 16 * 1024
 };
@@ -28409,6 +28532,17 @@ function registerAdminRoutes(app, parts) {
         ...mermaidSource === void 0 ? {} : { mermaidSource }
       });
       return attachment(html, "text/html; charset=utf-8", `${id}.html`);
+    })
+  );
+  app.post(
+    "/api/admin/surveys/:id/import",
+    withId2(async (c, id) => {
+      const body = parseImportBody(await readJson(c, LIMITS.import));
+      if (!body.ok) return failJson(c, firstError(body.errors));
+      const stored = await deps.repo.getSurvey(id);
+      if (stored === void 0) return failJson(c, { kind: "not-found" });
+      const report = await importAnswerFiles(core, stored, body.value.files, { dryRun: body.value.dryRun });
+      return report.ok ? c.json({ ok: true, ...report.value }) : failJson(c, firstError(report.errors));
     })
   );
   app.delete(
@@ -29356,6 +29490,7 @@ function statusOf2(e) {
     case "key-not-found":
       return 404;
     case "invalid-input":
+    case "import-limit":
     case "invalid-key":
     case "invalid-name":
     case "confirm-required":
@@ -29377,6 +29512,7 @@ function statusOf2(e) {
     case "key-limit":
     case "has-responses":
     case "already-exists":
+    case "import-unsupported":
       return 409;
     case "too-large":
       return 413;
@@ -29812,7 +29948,7 @@ function lastEventIdOf(header) {
 }
 
 // src/host/embedded.ts
-var EMBEDDED_VERSION = true ? "0.7.3" : "0.0.0-dev";
+var EMBEDDED_VERSION = true ? "0.8.0" : "0.0.0-dev";
 
 // src/server/files.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -29917,6 +30053,9 @@ var FileHostRepository = class {
     const before = readJsonFile(file2);
     const merged = mergeResponse(before === void 0 ? void 0 : responseFromRow(before), r);
     writeJsonAtomic(file2, responseToRow(merged), 384);
+  }
+  async putResponses(list4) {
+    for (const r of list4) await this.putResponse(r);
   }
   async listResponses(id) {
     return jsonFiles(this.responsesDir(id)).map((f) => responseFromRow(readJsonFile(f))).sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.pid.localeCompare(b.pid));
@@ -32877,6 +33016,21 @@ var ListedKeySchema = ApiKeySchema.extend({
 });
 var KeyListSchema = external_exports.object({ keys: external_exports.array(ListedKeySchema) });
 var CreatedKeySchema = external_exports.object({ key: ApiKeySchema, secret: external_exports.string().min(1) });
+var ImportReportSchema = external_exports.object({
+  dryRun: external_exports.boolean(),
+  imported: external_exports.number(),
+  duplicates: external_exports.number(),
+  skipped: external_exports.array(external_exports.object({ name: external_exports.string(), reason: external_exports.string() })),
+  warnings: external_exports.array(external_exports.object({ name: external_exports.string(), message: external_exports.string() })),
+  files: external_exports.array(
+    external_exports.object({
+      name: external_exports.string(),
+      status: external_exports.enum(["imported", "duplicate", "skipped"]),
+      respondent: external_exports.string().optional(),
+      answered: external_exports.number().optional()
+    })
+  )
+});
 
 // src/cli/commands/host/api-failure.ts
 var MAX_DETAIL = 200;
@@ -32899,7 +33053,9 @@ var INVITE_ERRORS = {
   "not-invite-survey": "\u3053\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306F\u3001\u62DB\u5F85\u30E2\u30FC\u30C9\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF08host publish --access invite \u3067\u516C\u958B\u3057\u305F\u3082\u306E\u3060\u3051\u3001\u62DB\u5F85\u8005\u3092\u4F7F\u3048\u307E\u3059\uFF09",
   "invite-not-found": "\u62DB\u5F85\u8005\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\uFF08host invite list <id> \u3067\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF09",
   "key-limit": "API \u30AD\u30FC\u304C\u3001\u4E0A\u9650\uFF081 \u3064\u306E\u30DB\u30B9\u30C8\u306B 50 \u500B\uFF09\u306B\u9054\u3057\u3066\u3044\u307E\u3059\u3002\u4F7F\u308F\u306A\u3044\u30AD\u30FC\u3092\u3001host key delete \u3067\u6D88\u3057\u3066\u304F\u3060\u3055\u3044",
-  "key-not-found": "API \u30AD\u30FC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\uFF08host key list \u3067\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF09"
+  "key-not-found": "API \u30AD\u30FC\u304C\u898B\u3064\u304B\u308A\u307E\u305B\u3093\uFF08host key list \u3067\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044\uFF09",
+  "import-unsupported": "\u3053\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306B\u306F\u3001\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u3092\u53D6\u308A\u8FBC\u3081\u307E\u305B\u3093\uFF08\u914D\u5E03\uFF08--share distribute\uFF09\u3067\u3001\u30D1\u30B9\u30EF\u30FC\u30C9\uFF08--access password\uFF09\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u3060\u3051\u3067\u3059\uFF09",
+  "import-limit": "1 \u56DE\u306B\u9001\u308C\u308B\u91CF\u3092\u8D85\u3048\u307E\u3057\u305F\uFF081 \u56DE\u306B 200 \u30D5\u30A1\u30A4\u30EB\u30FB1 \u30D5\u30A1\u30A4\u30EB 1MB \u307E\u3067\uFF09"
 };
 var ACCESS_TOKEN_HINT = `\u30B5\u30FC\u30D3\u30B9\u30C8\u30FC\u30AF\u30F3\u306E ID\u30FBSecret\uFF08\u74B0\u5883\u5909\u6570 ${ACCESS_CLIENT_ID_ENV}\u30FB${ACCESS_CLIENT_SECRET_ENV}\uFF09\u3068\u3001Access \u306E\u30A2\u30D7\u30EA\u30B1\u30FC\u30B7\u30E7\u30F3\u306E Service Auth \u30DD\u30EA\u30B7\u30FC\u3092\u78BA\u304B\u3081\u3066\u304F\u3060\u3055\u3044`;
 function describeAccessStatus(status3) {
@@ -33080,6 +33236,18 @@ var HttpHostClient = class {
       path: `/api/admin/surveys/${encodeURIComponent(id)}/html`,
       what: `\u30A2\u30F3\u30B1\u30FC\u30C8 ${id}`
     });
+  }
+  /** 回答ファイルを取り込む（`dryRun`：何も書かず、同じ報告を返す） */
+  importFiles(id, files, dryRun) {
+    return this.#json(
+      {
+        method: "POST",
+        path: `/api/admin/surveys/${encodeURIComponent(id)}/import`,
+        body: { files, dryRun },
+        what: `\u30A2\u30F3\u30B1\u30FC\u30C8 ${id} \u306E\u53D6\u308A\u8FBC\u307F`
+      },
+      ImportReportSchema
+    );
   }
   listKeys() {
     return this.#json({ method: "GET", path: "/api/admin/keys", what: "API \u30AD\u30FC\u306E\u4E00\u89A7" }, KeyListSchema).then(
@@ -33556,6 +33724,120 @@ async function hostExport(args, ctx) {
   };
 }
 
+// src/cli/commands/host/import.ts
+var import_node_fs18 = __toESM(require("node:fs"), 1);
+var import_node_path22 = __toESM(require("node:path"), 1);
+var BATCH_FILES = 200;
+var FILE_BYTES = 1024 * 1024;
+var BATCH_BYTES = 8 * 1024 * 1024;
+var EXTENSION = /\.(md|json)$/i;
+function readFiles(paths, cwd) {
+  const send = [];
+  const skipped = [];
+  for (const given of new Set(paths)) {
+    if (!EXTENSION.test(given)) {
+      skipped.push({ path: given, reason: ".md \u3068 .json \u306E\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u3060\u3051\u3092\u53D6\u308A\u8FBC\u3081\u307E\u3059" });
+      continue;
+    }
+    let text;
+    try {
+      const buffer = import_node_fs18.default.readFileSync(import_node_path22.default.resolve(cwd, given));
+      if (buffer.byteLength > FILE_BYTES) {
+        skipped.push({ path: given, reason: "\u30D5\u30A1\u30A4\u30EB\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF081 \u30D5\u30A1\u30A4\u30EB 1MB \u307E\u3067\uFF09" });
+        continue;
+      }
+      text = buffer.toString("utf8");
+    } catch (e) {
+      skipped.push({ path: given, reason: `\u30D5\u30A1\u30A4\u30EB\u3092\u8AAD\u3081\u307E\u305B\u3093: ${e instanceof Error ? e.message : String(e)}` });
+      continue;
+    }
+    send.push({ name: given, text });
+  }
+  return { send, skipped };
+}
+function batches(files) {
+  const out = [];
+  let current = [];
+  let bytes = 0;
+  for (const f of files) {
+    const size = Buffer.byteLength(f.text);
+    if (current.length > 0 && (current.length >= BATCH_FILES || bytes + size > BATCH_BYTES)) {
+      out.push(current);
+      current = [];
+      bytes = 0;
+    }
+    current.push(f);
+    bytes += size;
+  }
+  if (current.length > 0) out.push(current);
+  return out;
+}
+async function hostImport(args, ctx) {
+  const usage = "host import <id> <file\u2026> [--dry-run]";
+  const id = sessionArg(args.pos[0], usage);
+  if (!id.ok) return failure2(id.errors);
+  const given = args.pos.slice(1);
+  if (given.length === 0)
+    return failure2([`\u53D6\u308A\u8FBC\u3080\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u3092\u6307\u5B9A\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u4F7F\u3044\u65B9: oshiete ${usage}\u3002\u4F8B: answers/*.md\uFF09`]);
+  const dryRun = args.flags.dryRun;
+  const { send, skipped: localSkips } = readFiles(given, ctx.cwd);
+  const total = { imported: 0, duplicates: 0 };
+  const skipped = [...localSkips];
+  const warnings = [];
+  const files = localSkips.map((s) => ({
+    path: s.path,
+    status: "skipped",
+    reason: s.reason
+  }));
+  const reasons = /* @__PURE__ */ new Map();
+  if (send.length > 0) {
+    const conn = connect(args, ctx);
+    if (!conn.ok) return failure2(conn.errors);
+    const sent = batches(send);
+    for (const [n, batch] of sent.entries()) {
+      const r = await conn.value.client.importFiles(id.value, batch, dryRun);
+      if (!r.ok)
+        return failure2(describeFailures(r.errors), {
+          id: id.value,
+          dryRun,
+          imported: total.imported,
+          duplicates: total.duplicates,
+          note: n === 0 ? "\u4F55\u3082\u53D6\u308A\u8FBC\u3093\u3067\u3044\u307E\u305B\u3093" : `${n + 1} \u56DE\u76EE\u306E\u9001\u4FE1\u3067\u5931\u6557\u3057\u307E\u3057\u305F\u3002\u305D\u308C\u307E\u3067\u306B\u9001\u3063\u305F ${n} \u56DE\u3076\u3093\u306F\u3001\u53D6\u308A\u8FBC\u307F\u6E08\u307F\u3067\u3059\uFF08\u540C\u3058\u30B3\u30DE\u30F3\u30C9\u3092\u3001\u3082\u3046\u4E00\u5EA6\u5B9F\u884C\u3057\u3066\u3082\u3001\u91CD\u8907\u306F\u5897\u3048\u307E\u305B\u3093\uFF09`
+        });
+      fold(r.value, total, skipped, warnings, files, reasons);
+    }
+  }
+  return {
+    ok: true,
+    id: id.value,
+    dryRun,
+    imported: total.imported,
+    duplicates: total.duplicates,
+    skipped,
+    warnings,
+    files
+  };
+}
+function fold(report, total, skipped, warnings, files, reasons) {
+  total.imported += report.imported;
+  total.duplicates += report.duplicates;
+  for (const s of report.skipped) {
+    skipped.push({ path: s.name, reason: s.reason });
+    reasons.set(s.name, s.reason);
+  }
+  for (const w of report.warnings) warnings.push({ path: w.name, message: w.message });
+  for (const f of report.files) {
+    const reason2 = f.status === "skipped" ? reasons.get(f.name) : void 0;
+    files.push({
+      path: f.name,
+      status: f.status,
+      ...f.respondent === void 0 ? {} : { respondent: f.respondent },
+      ...f.answered === void 0 ? {} : { answered: f.answered },
+      ...reason2 === void 0 ? {} : { reason: reason2 }
+    });
+  }
+}
+
 // src/cli/commands/host/deadline.ts
 var ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
 function parseDeadline2(text, flag = "--deadline") {
@@ -33568,14 +33850,14 @@ function parseDeadline2(text, flag = "--deadline") {
 }
 
 // src/cli/commands/host/invite-names.ts
-var import_node_path22 = __toESM(require("node:path"), 1);
-var NAME_MAX = 60;
+var import_node_path23 = __toESM(require("node:path"), 1);
+var NAME_MAX2 = 60;
 var BATCH_MAX = 200;
 var CONTROL = new RegExp("\\p{Cc}", "u");
 function nameProblem(name) {
   const length = [...name].length;
   if (length === 0) return "\u7A7A\u306E\u540D\u524D\u306F\u3001\u4F7F\u3048\u307E\u305B\u3093";
-  if (length > NAME_MAX) return `\u540D\u524D\u306F\u3001${NAME_MAX} \u6587\u5B57\u307E\u3067\u3067\u3059\uFF08${JSON.stringify(name)}\uFF09`;
+  if (length > NAME_MAX2) return `\u540D\u524D\u306F\u3001${NAME_MAX2} \u6587\u5B57\u307E\u3067\u3067\u3059\uFF08${JSON.stringify(name)}\uFF09`;
   if (CONTROL.test(name)) return `\u540D\u524D\u306B\u3001\u5236\u5FA1\u6587\u5B57\uFF08\u30BF\u30D6\u30FB\u6539\u884C\u306A\u3069\uFF09\u306F\u3001\u4F7F\u3048\u307E\u305B\u3093\uFF08${JSON.stringify(name)}\uFF09`;
   return void 0;
 }
@@ -33587,7 +33869,7 @@ function oneName(raw2, flag) {
 function collectNames(args, ctx) {
   const given = [...args.flags.names];
   if (args.flags.namesFile) {
-    const file2 = readInputText(import_node_path22.default.resolve(ctx.cwd, args.flags.namesFile), "--names-file");
+    const file2 = readInputText(import_node_path23.default.resolve(ctx.cwd, args.flags.namesFile), "--names-file");
     if (!file2.ok) return file2;
     given.push(
       ...file2.value.replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim() !== "")
@@ -33624,22 +33906,22 @@ function matchByIdOrName(items2, ref) {
 }
 
 // src/cli/commands/host/secret-file.ts
-var import_node_fs18 = __toESM(require("node:fs"), 1);
-var import_node_path23 = __toESM(require("node:path"), 1);
+var import_node_fs19 = __toESM(require("node:fs"), 1);
+var import_node_path24 = __toESM(require("node:path"), 1);
 var MODE = 384;
 function resolveSecretOut(args, cwd, usage, secret) {
   if (!args.flags.out)
     return fail(
       `--out <file> \u304C\u5FC5\u8981\u3067\u3059\uFF08\u4F7F\u3044\u65B9: oshiete ${usage}\uFF09\u3002${secret}\u306F\u3001\u753B\u9762\u306B\u51FA\u3055\u305A\u3001\u3053\u306E\u30D5\u30A1\u30A4\u30EB\uFF08\u6A29\u9650 600\uFF09\u306B\u3060\u3051\u66F8\u304D\u307E\u3059`
     );
-  const out = import_node_path23.default.resolve(cwd, args.flags.out);
+  const out = import_node_path24.default.resolve(cwd, args.flags.out);
   const checked = checkSecretOut(out, args.flags.force);
   return checked.ok ? ok(out) : checked;
 }
 function checkSecretOut(out, force) {
-  if (!force && import_node_fs18.default.existsSync(out)) return fail(`${out} \u304C\u3001\u65E2\u306B\u3042\u308A\u307E\u3059\u3002\u4E0A\u66F8\u304D\u3059\u308B\u306A\u3089 --force \u3092\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044`);
+  if (!force && import_node_fs19.default.existsSync(out)) return fail(`${out} \u304C\u3001\u65E2\u306B\u3042\u308A\u307E\u3059\u3002\u4E0A\u66F8\u304D\u3059\u308B\u306A\u3089 --force \u3092\u4ED8\u3051\u3066\u304F\u3060\u3055\u3044`);
   try {
-    import_node_fs18.default.mkdirSync(import_node_path23.default.dirname(out), { recursive: true });
+    import_node_fs19.default.mkdirSync(import_node_path24.default.dirname(out), { recursive: true });
   } catch (e) {
     return fail(`${out} \u3092\u66F8\u3051\u307E\u305B\u3093: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -33648,7 +33930,7 @@ function checkSecretOut(out, force) {
 function writeSecretFile(out, data) {
   try {
     writeFileAtomic(out, data, MODE);
-    import_node_fs18.default.chmodSync(out, MODE);
+    import_node_fs19.default.chmodSync(out, MODE);
   } catch (e) {
     return fail(`${out} \u3092\u66F8\u3051\u307E\u305B\u3093: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -33664,6 +33946,7 @@ var HOST_SUBS = [
   "status",
   "pull",
   "export",
+  "import",
   "close",
   "hide",
   "open",
@@ -34104,6 +34387,7 @@ var HANDLERS3 = {
   status,
   pull,
   export: hostExport,
+  import: hostImport,
   close,
   hide: hide2,
   open: open2,
@@ -34123,7 +34407,7 @@ async function host(args, ctx) {
 }
 
 // src/cli/commands/inbox.ts
-var import_node_fs19 = __toESM(require("node:fs"), 1);
+var import_node_fs20 = __toESM(require("node:fs"), 1);
 var DEFAULT_TIMEOUT_SEC = 43200;
 var POLL_INTERVAL_MS = 300;
 function timeoutSecOf(flags) {
@@ -34176,7 +34460,7 @@ function closedOutput(files, session, closed) {
     closedBy: closed.by,
     closeMessage: closed.message,
     nextStep: "\u30BB\u30C3\u30B7\u30E7\u30F3\u306F\u7D42\u4E86\u3057\u307E\u3057\u305F\u3002\u805E\u304D\u53D6\u3063\u305F\u5185\u5BB9\u306F\u3001answers.md \u306B\u3042\u308A\u307E\u3059\u3002\u5FC5\u8981\u306A\u3089\u3001oshiete read \u3067\u8981\u7D04\u3092\u4F5C\u3063\u3066\u304F\u3060\u3055\u3044\u3002",
-    ...import_node_fs19.default.existsSync(files.answersMd) ? { answersFile: files.answersMd } : {}
+    ...import_node_fs20.default.existsSync(files.answersMd) ? { answersFile: files.answersMd } : {}
   };
 }
 function receivedOf(files, session, inbox, receiving) {
@@ -34236,12 +34520,12 @@ async function poll(args, ctx) {
 }
 
 // src/cli/commands/open.ts
-var import_node_fs20 = __toESM(require("node:fs"), 1);
-var import_node_path24 = __toESM(require("node:path"), 1);
+var import_node_fs21 = __toESM(require("node:fs"), 1);
+var import_node_path25 = __toESM(require("node:path"), 1);
 var looksLikeSurveyFile = (target, cwd) => {
   if (/\.json$/i.test(target)) return true;
   try {
-    return import_node_fs20.default.statSync(import_node_path24.default.resolve(cwd, target)).isFile();
+    return import_node_fs21.default.statSync(import_node_path25.default.resolve(cwd, target)).isFile();
   } catch {
     return false;
   }
@@ -34412,7 +34696,7 @@ async function watch(args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.7.3" : "0.0.0-dev";
+var VERSION = true ? "0.8.0" : "0.0.0-dev";
 
 // src/cli/help/options.ts
 var ROOT_OPT = {
@@ -34582,6 +34866,10 @@ var EXPORT_FORCE_OPT = {
 var HTML_OPT = {
   flag: "--html",
   text: "\u5B9A\u7FA9\u306E\u4EE3\u308F\u308A\u306B\u3001\u5358\u4F53 HTML\uFF08oshiete build \u3068\u540C\u3058\u3002\u30AA\u30D5\u30E9\u30A4\u30F3\u7528\uFF09\u3092\u66F8\u304D\u51FA\u3059"
+};
+var IMPORT_DRY_RUN_OPT = {
+  flag: "--dry-run",
+  text: "\u4F55\u3082\u66F8\u304B\u305A\u3001\u3069\u3046\u53D6\u308A\u8FBC\u307E\u308C\u308B\u304B\uFF08\u53D6\u308A\u8FBC\u3080\u30FB\u91CD\u8907\u30FB\u53D6\u308A\u8FBC\u3081\u306A\u3044\uFF09\u306E\u5831\u544A\u3060\u3051\u3092\u51FA\u3059"
 };
 var HELP_OPT = { flag: "-h, --help", text: "\u30D8\u30EB\u30D7\u3092\u51FA\u3059\uFF08help \u3067\u3082\u540C\u3058\uFF09" };
 var VERSION_OPT = { flag: "-v, --version", text: "\u30D0\u30FC\u30B8\u30E7\u30F3\u3092\u51FA\u3059\uFF08version \u3067\u3082\u540C\u3058\uFF09" };
@@ -35012,6 +35300,29 @@ var HOST_DOCS = {
       }
     ],
     see: "collect"
+  },
+  import: {
+    synopsis: "host import <id> <file\u2026>",
+    summary: "\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\uFF08.md\u30FB.json\uFF09\u3092\u3001\u30DB\u30B9\u30C8\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u56DE\u7B54\u3068\u3057\u3066\u53D6\u308A\u8FBC\u3080",
+    usage: "host import <id> <file\u2026> [--dry-run]",
+    detail: [
+      "\u30AA\u30D5\u30E9\u30A4\u30F3\u306E HTML\uFF08oshiete build\uFF09\u3067\u96C6\u307E\u3063\u305F\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\uFF08.md\u30FB.json\uFF09\u3092\u3001\u30DB\u30B9\u30C8\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306B\u3001\u533F\u540D\u306E 1 \u4EF6\u305A\u3064\u3068\u3057\u3066\u8DB3\u3059\u3002\u96C6\u8A08\u30FB\u4E00\u89A7\u30FBCSV\u30FBhost pull \u306B\u3001\u307B\u304B\u306E\u56DE\u7B54\u3068\u540C\u3058\u3088\u3046\u306B\u51FA\u308B\u3002\u30D5\u30A1\u30A4\u30EB\u306F\u3001\u30B7\u30A7\u30EB\u306E\u5C55\u958B\u306B\u4EFB\u305B\u308B\uFF08\u4F8B: answers/*.md\uFF09\u3002",
+      "\u5BFE\u8C61\u306F\u3001\u914D\u5E03\uFF08--share distribute\uFF09\u3067\u3001\u30D1\u30B9\u30EF\u30FC\u30C9\uFF08--access password\uFF09\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u3060\u3051\uFF08\u5171\u540C\u56DE\u7B54\u30FB\u62DB\u5F85\u306F\u3001409 \u3067\u65AD\u308B\uFF09\u3002\u72B6\u614B\u30FB\u671F\u9650\u306F\u3001\u554F\u308F\u306A\u3044\u3002",
+      "\u540C\u3058\u30D5\u30A1\u30A4\u30EB\u3092\u3001\u3082\u3046\u4E00\u5EA6\u53D6\u308A\u8FBC\u3093\u3067\u3082\u3001\u5897\u3048\u306A\u3044\uFF08duplicates \u306B\u6570\u3048\u308B\uFF09\u3002\u5225\u306E\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u56DE\u7B54\u30D5\u30A1\u30A4\u30EB\u30FB\u56DE\u7B54\u304C 1 \u4EF6\u3082\u306A\u3044\u30D5\u30A1\u30A4\u30EB\u30FB.md \u3068 .json \u4EE5\u5916\u30FB\u8AAD\u3081\u306A\u3044\u30D5\u30A1\u30A4\u30EB\u306F\u3001\u53D6\u308A\u8FBC\u307E\u305A skipped \u306B\u7406\u7531\u3092\u51FA\u3059\uFF08\u307B\u304B\u306E\u30D5\u30A1\u30A4\u30EB\u306F\u3001\u53D6\u308A\u8FBC\u3080\uFF09\u3002\u30A2\u30F3\u30B1\u30FC\u30C8\u306E\u5185\u5BB9\u304C\u3001\u56DE\u7B54\u306E\u3042\u3068\u3067\u5909\u308F\u3063\u3066\u3044\u308B\u3068\u304D\u306F\u3001\u53D6\u308A\u8FBC\u3081\u308B\u3076\u3093\u3060\u3051\u53D6\u308A\u8FBC\u307F\u3001warnings \u306B\u51FA\u3059\u3002",
+      "200 \u30D5\u30A1\u30A4\u30EB\u30FB1 \u30D5\u30A1\u30A4\u30EB 1MB \u3092\u8D85\u3048\u306A\u3044\u7BC4\u56F2\u3067\u3001\u5206\u3051\u3066\u9001\u308B\uFF081 \u30D5\u30A1\u30A4\u30EB\u304C 1MB \u3092\u8D85\u3048\u308B\u3082\u306E\u306F\u3001skipped\uFF09\u3002--dry-run \u3067\u3001\u5148\u306B\u5831\u544A\u3060\u3051\u898B\u3089\u308C\u308B\u3002"
+    ],
+    options: [IMPORT_DRY_RUN_OPT, URL_OPT, USER_OPT, CONN_AUTH_OPT, ROOT_OPT],
+    output: [
+      '{"ok", "id", "dryRun", "imported", "duplicates", "skipped": [{path, reason}], "warnings": [{path, message}], "files": [{path, status: "imported"|"duplicate"|"skipped", respondent?, answered?, reason?}]}   \u56DE\u7B54\u306E\u672C\u6587\u306F\u3001\u51FA\u3055\u306A\u3044',
+      FAIL
+    ],
+    examples: [
+      {
+        note: "\u5148\u306B\u5831\u544A\u3060\u3051\u898B\u3066\u3001\u53D6\u308A\u8FBC\u3080",
+        cmd: ["oshiete host import hearing answers/*.md --dry-run", "oshiete host import hearing answers/*.md"]
+      }
+    ],
+    see: "host pull\u30FBbuild"
   },
   export: {
     synopsis: "host export <id>",
@@ -35496,8 +35807,8 @@ async function runCli(argv, ctx) {
 }
 
 // src/cli/main.ts
-var publicDir = () => process.env.OSHIETE_PUBLIC_DIR ? import_node_path25.default.resolve(process.env.OSHIETE_PUBLIC_DIR) : import_node_path25.default.join(__dirname, "public");
-var hostTemplateDir = () => process.env.OSHIETE_HOST_DIR ? import_node_path25.default.resolve(process.env.OSHIETE_HOST_DIR) : import_node_path25.default.join(__dirname, "host");
+var publicDir = () => process.env.OSHIETE_PUBLIC_DIR ? import_node_path26.default.resolve(process.env.OSHIETE_PUBLIC_DIR) : import_node_path26.default.join(__dirname, "public");
+var hostTemplateDir = () => process.env.OSHIETE_HOST_DIR ? import_node_path26.default.resolve(process.env.OSHIETE_HOST_DIR) : import_node_path26.default.join(__dirname, "host");
 function untilInterrupted() {
   const { promise: promise2, resolve } = Promise.withResolvers();
   process.once("SIGINT", () => resolve());
@@ -35524,7 +35835,7 @@ async function readStdin() {
 }
 function stdoutIsPipe() {
   try {
-    const s = import_node_fs21.default.fstatSync(1);
+    const s = import_node_fs22.default.fstatSync(1);
     return s.isFIFO() || s.isSocket();
   } catch {
     return false;
@@ -35569,7 +35880,7 @@ async function main() {
     stdin: readStdin,
     clock: systemClock,
     // サーバーは、このファイル（oshiete.js）を `serve` で、別のプロセスとして起こす
-    server: processServerControl({ command: process.execPath, args: [import_node_fs21.default.realpathSync(process.argv[1] ?? __filename)] }),
+    server: processServerControl({ command: process.execPath, args: [import_node_fs22.default.realpathSync(process.argv[1] ?? __filename)] }),
     opener: browserOpener,
     publicDir: dir,
     serve: async (root) => {

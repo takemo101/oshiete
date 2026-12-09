@@ -29,6 +29,8 @@ export interface HostRepository {
   deleteSurvey(id: SurveyId): Promise<void>;
   getResponse(id: SurveyId, pid: Pid): Promise<StoredResponse | undefined>;
   putResponse(r: StoredResponse): Promise<void>;
+  /** 複数の回答を、まとめて書く（`putResponse` と同じ規則。D1 は 1 回の呼び出し＝取り込みで、呼び出しの数を抑える） */
+  putResponses(list: readonly StoredResponse[]): Promise<void>;
   listResponses(id: SurveyId): Promise<readonly StoredResponse[]>;
   /** 回答の人数（一覧用。回答の中身を読まない） */
   countResponses(id: SurveyId): Promise<RespondentCounts>;

@@ -1,7 +1,9 @@
 // 共同回答（`share:"collaborate"`）の画面を、共同回答のモックサーバー（node:http・本物の SSE）で、2 つのブラウザ（別々の Cookie）から、実際の Chrome で確かめる。
 // 名前を聞く・「いま n 人」・変更がすぐ相手に出る・「◯◯さんが編集中」・入力中の質問の「更新しました／反映する」・提出の知らせ・切断中の入力と送り直し・終了（closed）で読み取り専用。
 import fs from 'node:fs';
+import path from 'node:path';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { buildAnswersDoc, emptySheet, parseSurvey, toAnswersFile } from '../src/shared';
 import { buildApp, readExample } from './support/app-page';
 import { mermaidFileOf, type RoomMockServer, startRoomMockServer } from './support/mock-server';
 
@@ -77,7 +79,7 @@ test.describe('2 人で、同じ回答を編集する', () => {
     await expect(a.getByRole('button', { name: /AI に送る/ })).toHaveCount(0);
     await expect(header(a).getByText('匿名で回答中')).toHaveCount(0);
     await expect(a.getByRole('button', { name: '最初からやり直す' })).toHaveCount(0);
-    await expect(a.getByRole('button', { name: '回答ファイルを読み込む' })).toHaveCount(0);
+    await expect(a.getByRole('button', { name: '回答ファイルを読み込む' })).toBeVisible(); // 共有の回答への読み込み
 
     await a.getByLabel(NAME_LABEL).fill('田中');
     await a.getByRole('button', { name: 'はじめる' }).click();
@@ -236,6 +238,62 @@ test.describe('名前を空にして入る', () => {
       await expect(page.getByRole('list', { name: '参加している人' }).getByRole('listitem')).toHaveText(['匿名あなた']);
     } finally {
       await context.close();
+      await server.kill();
+    }
+  });
+});
+
+test.describe('回答ファイルの読み込み（共同回答）', () => {
+  test('導入の「回答ファイルを読み込む」：ファイルにある質問だけが、共有の回答に上書きされ、ほかの人の回答は、消えない', async ({
+    browser,
+  }) => {
+    const server = await start();
+    const ctxA = await newContext(browser);
+    const ctxB = await newContext(browser);
+    const a = await ctxA.newPage();
+    const b = await ctxB.newPage();
+    const errors = watchErrors(a);
+    try {
+      await enter(b, server.url, '田中');
+      await goTo(b, /一番変えたい/);
+      await wishBox(b).fill('田中の要望');
+      await expect.poll(() => server.answers().wish?.value).toBe('田中の要望');
+
+      // 別の端末（オフライン）で集めた回答ファイル：受注の管理（tool）と、負担（load）だけ
+      const survey = readExample('sample.survey.json');
+      const parsed = parseSurvey(survey);
+      if (!parsed.ok) throw new Error('定義を読めません');
+      const sheet = { ...emptySheet(), answers: { tool: { value: 'paper' }, load: { value: 4 } } };
+      const file = path.join(OUT, 'offline.answers.md');
+      fs.writeFileSync(file, toAnswersFile(parsed.value.survey, buildAnswersDoc(parsed.value.survey, sheet)));
+
+      await a.goto(server.url);
+      await expect(heading(a, TITLE)).toBeVisible();
+      await a.getByLabel(NAME_LABEL).fill('私');
+      const [chooser] = await Promise.all([
+        a.waitForEvent('filechooser'),
+        a.getByRole('button', { name: '回答ファイルを読み込む' }).click(),
+      ]);
+      await chooser.setFiles(file);
+      const dialog = a.getByRole('dialog', { name: '回答ファイルを読み込みますか？' });
+      await expect(dialog).toContainText(
+        '共有の回答を、ファイルの内容で上書きします。いま、ほかの人も編集しています。上書きされる質問は 2 問です。',
+      );
+      await dialog.getByRole('button', { name: '読み込む' }).click();
+      await expect(heading(a, '回答の確認')).toBeVisible();
+
+      await expect.poll(() => server.answers().tool?.value).toBe('paper');
+      await expect.poll(() => server.answers().load?.value).toBe(4);
+      expect(server.answers().wish?.value).toBe('田中の要望'); // ファイルにない質問は、そのまま
+      const sent = server.ops.filter((o) => o.name === '私').flatMap((o) => o.qids);
+      expect(sent.sort()).toEqual(['load', 'tool']);
+      await expect(b.getByText('私さんが更新しました')).toHaveCount(0); // 田中の画面：触っていない質問は、すぐ変わる
+      await goTo(b, /受注の管理/);
+      await expect(b.getByRole('radio', { name: /紙・ホワイトボード/ })).toBeChecked();
+      expect(errors).toEqual([]);
+    } finally {
+      await ctxA.close();
+      await ctxB.close();
       await server.kill();
     }
   });

@@ -1,6 +1,7 @@
 // 管理 API の呼び出し（同じオリジン。Basic 認証は、ブラウザが付ける）。失敗は `Result`、ネットワークの異常はここで受けて失敗にする。
 import { fail, ok, type Result } from '../shared/result';
 import { type AggregateResult, parseAggregate } from './api/aggregate';
+import { type ImportReport, parseImportReport } from './api/import';
 import { type Invitee, type IssuedInvite, parseInvitees, parseIssuedList, parseReissued } from './api/invites';
 import { type ApiKey, type CreatedKey, type KeyScope, parseApiKeys, parseCreatedKey } from './api/keys';
 import { isRecord, parseAck } from './api/parse';
@@ -56,6 +57,12 @@ export interface UpdateInviteRequest {
   readonly expiresAt?: string | null;
 }
 
+/** 回答ファイルの取り込み：`dryRun:true` は、何も書かず、同じ報告だけを返す */
+export interface ImportRequest {
+  readonly files: readonly { readonly name: string; readonly text: string }[];
+  readonly dryRun: boolean;
+}
+
 /** API キーの作成：`expiresAt`＝ISO（未来の時刻）・`null`＝無期限 */
 export interface CreateKeyRequest {
   readonly name: string;
@@ -77,6 +84,8 @@ export interface AdminClient {
   aggregate(id: string): Promise<ApiResult<AggregateResult>>;
   responses(id: string): Promise<ApiResult<readonly ResponseRow[]>>;
   deleteResponse(id: string, rid: string): Promise<ApiResult<true>>;
+  /** 回答ファイル（`.md`・`.json`）を、匿名の回答として取り込む（配布＋パスワードのアンケートだけ） */
+  importAnswers(id: string, request: ImportRequest): Promise<ApiResult<ImportReport>>;
   invitees(id: string): Promise<ApiResult<readonly Invitee[]>>;
   /** 追加：URL は、この応答にだけ出る（1 回だけ見せて、捨てる） */
   addInvites(id: string, request: AddInvitesRequest): Promise<ApiResult<readonly IssuedInvite[]>>;
@@ -192,6 +201,7 @@ export function createAdminClient(fetchFn: typeof fetch): AdminClient {
     responses: (id) => call('GET', `${survey(id)}/responses`, undefined, parseResponses),
     deleteResponse: (id, rid) =>
       call('DELETE', `${survey(id)}/responses/${encodeURIComponent(rid)}`, undefined, parseAck),
+    importAnswers: (id, request) => call('POST', `${survey(id)}/import`, request, parseImportReport),
     invitees: (id) => call('GET', `${survey(id)}/invites`, undefined, parseInvitees),
     addInvites: (id, request) => call('POST', `${survey(id)}/invites`, request, parseIssuedList),
     reissueInvite: (id, inviteId) =>

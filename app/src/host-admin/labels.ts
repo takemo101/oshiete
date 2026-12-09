@@ -30,6 +30,13 @@ export function statusLabel(s: Pick<SurveySummary, 'status' | 'effectiveStatus' 
 /** 共同回答（1 つの回答を、全員で編集する） */
 export const isCollaborative = (survey: Pick<SurveySummary, 'share'>): boolean => survey.share === 'collaborate';
 
+/** 回答ファイルを、管理画面から取り込めるか（配布で、パスワードで入るアンケートだけ） */
+export const canImportAnswers = (survey: Pick<SurveySummary, 'share' | 'access'>): boolean =>
+  survey.share === 'distribute' && survey.access === 'password';
+
+/** 取り込んだ回答（`rid` が `imp_` で始まる） */
+export const isImportedResponse = (rid: string): boolean => rid.startsWith('imp_');
+
 /** 共同回答の件数：「共同回答 1 件」（部屋は 1 つなので、0 か 1） */
 export const roomCountLabel = (c: { readonly total: number }): string => `共同回答 ${c.total} 件`;
 

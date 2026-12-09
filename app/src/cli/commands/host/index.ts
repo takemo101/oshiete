@@ -5,6 +5,7 @@ import { deploy } from './deploy';
 import { destroy } from './destroy';
 import { dev } from './dev';
 import { hostExport } from './export';
+import { hostImport } from './import';
 import { init } from './init';
 import { invite } from './invite';
 import { key } from './key';
@@ -25,6 +26,7 @@ const HANDLERS: Record<HostSub, Handler> = {
   status,
   pull,
   export: hostExport,
+  import: hostImport,
   close,
   hide,
   open,

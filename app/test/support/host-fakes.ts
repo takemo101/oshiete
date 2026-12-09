@@ -10,7 +10,7 @@ import type {
   ProcessRequest,
   ProcessRunner,
 } from '../../src/cli/commands/host/env';
-import { type AnswersDoc, renderOfflineHtml } from '../../src/shared';
+import { type AnswersDoc, asSurveyJson, hashSurvey, parseAnswersFile, renderOfflineHtml } from '../../src/shared';
 import { FAKE_TEMPLATE } from './public-dir';
 
 export const ADMIN_USER = 'admin';
@@ -347,6 +347,64 @@ export class FakeHostApi {
     return failBody(404, 'not found');
   }
 
+  /** 取り込み済みの回答（`imp_` + 本文の SHA-256：同じ本文は、重複） */
+  private importedPids = new Set<string>();
+  /** 偽のホストが、取り込みの要求で受けた、ファイルの名前（要求ごと） */
+  readonly importBatches: string[][] = [];
+
+  private importRoute(s: FakeSurvey, b: Record<string, unknown>): Response {
+    if (s.share !== 'distribute' || s.access !== 'password')
+      return inviteError(409, 'import-unsupported', 'このアンケートには、回答ファイルを取り込めません');
+    const files = Array.isArray(b.files) ? (b.files as { name: string; text: string }[]) : [];
+    if (files.length > 200 || files.some((f) => Buffer.byteLength(f.text) > 1024 * 1024))
+      return inviteError(400, 'import-limit', '上限を超えています');
+    this.importBatches.push(files.map((f) => f.name));
+    const dryRun = b.dryRun === true;
+    const report = {
+      ok: true,
+      dryRun,
+      imported: 0,
+      duplicates: 0,
+      skipped: [] as { name: string; reason: string }[],
+      warnings: [] as { name: string; message: string }[],
+      files: [] as Record<string, unknown>[],
+    };
+    for (const f of files) {
+      const parsed = parseAnswersFile(f.text);
+      if (!parsed.ok) {
+        report.skipped.push({ name: f.name, reason: parsed.errors.join('、') });
+        report.files.push({ name: f.name, status: 'skipped' });
+        continue;
+      }
+      if (parsed.value.survey.id !== s.id) {
+        report.skipped.push({ name: f.name, reason: '別のアンケートの回答ファイルです' });
+        report.files.push({ name: f.name, status: 'skipped' });
+        continue;
+      }
+      const pid = `imp_${crypto.createHash('sha256').update(f.text).digest('hex').slice(0, 32)}`;
+      const answered = parsed.value.progress.answered;
+      if (this.importedPids.has(pid)) {
+        report.duplicates++;
+        report.files.push({ name: f.name, status: 'duplicate', answered });
+        continue;
+      }
+      report.imported++;
+      report.files.push({ name: f.name, status: 'imported', answered });
+      const current = asSurveyJson(s.definition);
+      if (current && parsed.value.survey.hash !== undefined && parsed.value.survey.hash !== hashSurvey(current))
+        report.warnings.push({ name: f.name, message: 'アンケートの内容が、回答のあとで変わっています' });
+      if (!dryRun) {
+        this.importedPids.add(pid);
+        s.responses.push({
+          rid: pid.slice(0, 12),
+          status: parsed.value.status === 'complete' ? 'submitted' : 'partial',
+          doc: parsed.value,
+        });
+      }
+    }
+    return json(200, report);
+  }
+
   private change(s: FakeSurvey): Response {
     const sum = this.summary(s) as { effectiveStatus: string };
     return json(200, { ok: true, status: s.status, effectiveStatus: sum.effectiveStatus, deadline: s.deadline });
@@ -415,6 +473,7 @@ export class FakeHostApi {
           headers: { 'content-type': 'text/csv' },
         },
       );
+    if (req.method === 'POST' && action === 'import') return this.importRoute(s, b);
     if (req.method === 'POST' && action === 'password') {
       if (typeof b.password === 'string') s.password = b.password;
       else if (b.noPassword === true) s.password = null;

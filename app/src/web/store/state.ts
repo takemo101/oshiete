@@ -260,6 +260,8 @@ export interface AppActions {
   blurQuestion(qid: QuestionId): void;
   /** 「反映する」：ほかの人の更新を、この質問に取り込む */
   acceptRemote(qid: QuestionId): void;
+  /** 回答ファイルの読み込み：ファイルにある質問だけを、共有の回答に上書きする（ない質問は、そのまま）。送るのは、room-sync（質問ごとの後勝ち） */
+  importIntoRoom(answers: ReadonlyMap<string, Answer>): void;
   /** サーバーが、自分の変更（`sent`：送った回答）を受けた。それ以降に、直していなければ、「未送信」を外す */
   settleOps(sent: ReadonlyMap<QuestionId, Answer | undefined>, ack: OpsAck): void;
 

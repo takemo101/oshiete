@@ -98,6 +98,10 @@ export class InMemoryHostRepository implements HostRepository {
     this.responses.set(r.surveyId, of);
   }
 
+  async putResponses(list: readonly StoredResponse[]): Promise<void> {
+    for (const r of list) await this.putResponse(r);
+  }
+
   async listResponses(id: SurveyId): Promise<readonly StoredResponse[]> {
     return [...(this.responses.get(id)?.values() ?? [])].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   }

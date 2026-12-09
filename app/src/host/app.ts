@@ -112,6 +112,7 @@ function statusOf(e: HostError): FailStatus {
     case 'key-not-found':
       return 404;
     case 'invalid-input':
+    case 'import-limit':
     case 'invalid-key':
     case 'invalid-name':
     case 'confirm-required':
@@ -133,6 +134,7 @@ function statusOf(e: HostError): FailStatus {
     case 'key-limit':
     case 'has-responses':
     case 'already-exists':
+    case 'import-unsupported':
       return 409;
     case 'too-large':
       return 413;

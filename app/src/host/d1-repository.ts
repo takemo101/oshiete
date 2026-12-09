@@ -133,10 +133,9 @@ export class D1HostRepository implements HostRepository {
     return row === null || row === undefined ? undefined : responseFromRow(row);
   }
 
-  /** `startedAt`・提出済みの印は、すでにあるものを残す（`HostRepository` の規則） */
-  async putResponse(r: StoredResponse): Promise<void> {
+  private upsertResponse(r: StoredResponse): D1Statement {
     const row: ResponseRow = responseToRow(r);
-    await this.db
+    return this.db
       .prepare(
         `INSERT INTO responses (survey_id, pid, sheet, started_at, updated_at, submitted_at)
          VALUES (?, ?, ?, ?, ?, ?)
@@ -144,8 +143,17 @@ export class D1HostRepository implements HostRepository {
            sheet = excluded.sheet, updated_at = excluded.updated_at,
            submitted_at = COALESCE(excluded.submitted_at, responses.submitted_at)`,
       )
-      .bind(row.survey_id, row.pid, row.sheet, row.started_at, row.updated_at, row.submitted_at)
-      .run();
+      .bind(row.survey_id, row.pid, row.sheet, row.started_at, row.updated_at, row.submitted_at);
+  }
+
+  /** `startedAt`・提出済みの印は、すでにあるものを残す（`HostRepository` の規則） */
+  async putResponse(r: StoredResponse): Promise<void> {
+    await this.upsertResponse(r).run();
+  }
+
+  /** 1 回の `batch`（1 つのトランザクション・1 回の呼び出し） */
+  async putResponses(list: readonly StoredResponse[]): Promise<void> {
+    if (list.length > 0) await this.db.batch(list.map((r) => this.upsertResponse(r)));
   }
 
   async listResponses(id: SurveyId): Promise<readonly StoredResponse[]> {

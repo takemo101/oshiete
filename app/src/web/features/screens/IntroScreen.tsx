@@ -107,9 +107,16 @@ export function IntroScreen() {
           </button>
         ) : null}
       </div>
-      {collaborative ? null : (
+      {collaborative && !canEdit ? null : (
         <p className="alt">
-          <button type="button" className="link-btn" onClick={pickFile}>
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => {
+              if (collaborative && canEdit) commitName(); // 決めた名前で、読み込む（空なら「匿名」）
+              pickFile();
+            }}
+          >
             回答ファイルを読み込む
           </button>
         </p>

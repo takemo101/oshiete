@@ -136,6 +136,22 @@ oshiete collect answers/ --survey survey.json          # 人数・平均・自�
 - **共同回答**：全員で書いた 1 件（`answers/room.md`）になる。`collect` では 1 人分で、人数・割合の集計には、ならない（自由記述・選んだ内容を、読む）。管理画面では「共同回答 1 件」と、書いた人の名前が出る。
 - 管理画面（`<URL>/admin`）でも、集計（棒グラフ・平均・自由記述）・回答一覧・CSV を見られる。
 
+### 回答ファイルを、ホストに取り込む（`host import`）
+
+オフラインの HTML で集まった回答ファイル（`.md`・`.json`）を、ホストのアンケートの回答として足す。
+
+```bash
+oshiete host import <id> answers/*.md --dry-run     # 先に、報告だけ見る（何も書かない）
+oshiete host import <id> answers/*.md               # ユーザーに、報告を見せて、確かめてから取り込む
+```
+
+- **必ず `--dry-run` で確かめてから取り込む。** `imported`・`duplicates`・`skipped`（理由）・`warnings` を、ユーザーに伝える。取り込みは、**ユーザーが頼んだとき**だけ。取り込んだ回答は、1 件ずつの削除でしか戻せない。
+- 出力：`{ok, id, dryRun, imported, duplicates, skipped: [{path, reason}], warnings: [{path, message}], files: [{path, status, respondent?, answered?, reason?}]}`。**回答の本文は、出ない。**
+- 対象は、配布＋パスワードだけ（共同回答・招待は `409 import-unsupported`）。匿名の 1 件ずつ。同じファイルは、増えない（`duplicates`）。別のアンケートのファイル・回答のないファイル・`.md` と `.json` 以外・1MB 超は `skipped`。1 つ不正でも、ほかは入る。1 回 200 ファイルまで（CLI が分ける）。
+- **回答ファイルは、個人の回答。チャットに貼らない・要約に書かない**（`skipped` の理由と件数を伝える）。ファイルを開いて、中身を、出力しない。
+- 管理画面（`<URL>/admin`）の「回答一覧」の［回答ファイルを取り込む］でも、同じことができる（プレビューつき。**ユーザーが操作する**）。共同回答の回答者は、画面の「回答ファイルを読み込む」で、ファイルにある質問だけを、共有の回答に上書きできる。**MCP では、取り込めない。**
+- **未確認**：実際の Cloudflare での 200 ファイルの取り込み・D1 の 1 回の `batch` のサイズ。手元（`host dev`）の実サーバーと実際の Chrome では、確かめた。
+
 ### 公開済みの定義を、手元へ取り出す（`host export`）
 
 ```bash

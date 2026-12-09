@@ -17,12 +17,14 @@ import {
   type HostCore,
   type HostError,
   hideSurvey,
+  importAnswerFiles,
   invariant,
   inviteUrl,
   listAdminSurveys,
   listInvitesAdmin,
   listKeys,
   notifyRoomChanged,
+  parseImportBody,
   patchInvite,
   publishState,
   publishSurvey,
@@ -288,6 +290,18 @@ export function registerAdminRoutes(app: Hono<AppEnv>, parts: AdminRouteParts): 
         ...(mermaidSource === undefined ? {} : { mermaidSource }),
       });
       return attachment(html, 'text/html; charset=utf-8', `${id}.html`);
+    }),
+  );
+  // 回答ファイルの取り込み（匿名の回答として足す。配布＋パスワードだけ）。1 つ不正でも、ほかは取り込む
+  app.post(
+    '/api/admin/surveys/:id/import',
+    withId(async (c, id) => {
+      const body = parseImportBody(await readJson(c, LIMITS.import));
+      if (!body.ok) return failJson(c, first(body.errors));
+      const stored = await deps.repo.getSurvey(id);
+      if (stored === undefined) return failJson(c, { kind: 'not-found' });
+      const report = await importAnswerFiles(core, stored, body.value.files, { dryRun: body.value.dryRun });
+      return report.ok ? c.json({ ok: true, ...report.value }) : failJson(c, first(report.errors));
     }),
   );
   app.delete(

@@ -294,6 +294,15 @@ oshiete host invite list hearing                                         # 状�
 - キーは、パスワードと同じ秘密です（キーの秘密は、画面に出ません。`--out` のファイルにだけ書かれます）。記名（招待）の回答は、個人情報です。
 - 確かめたのは、自動テストと、手元の Node・`wrangler dev --local`・実際の Chrome と、エージェントの実機（**Claude Code・pi・grok**：接続・ツール一覧。**oh-my-pi**：マウントで 19 ツール）です。**agy・Codex・opencode は、接続とツール一覧が未確認**です。**実際の Cloudflare・Access のバイパスも、確かめていません。** 各エージェントの追加の方法・使い方・ツール一覧・Access のときの設定は、[docs/mcp.md](docs/mcp.md) です。
 
+### オフラインの回答を、ホストに集める（回答ファイルの取り込み）
+
+オフラインの HTML（`oshiete build`）で集まった回答ファイル（`.md`・`.json`）を、ホストのアンケートの回答として足せます。管理画面の「回答一覧」の［回答ファイルを取り込む］（プレビューしてから取り込む）か、`oshiete host import <id> answers/*.md [--dry-run]` です。
+
+- 対象は、**配布（パスワード）のアンケートだけ**です（共同回答・招待は、断られます）。回答は**匿名の 1 件**として足されます。集計・CSV・`host pull` に出ます。
+- **同じファイルを、もう一度取り込んでも、増えません**（内容から重複を見分けます）。別のアンケートのファイルは、取り込まれません。1 つ不正なファイルがあっても、ほかは取り込まれます。
+- 共同回答では、回答者の画面の「回答ファイルを読み込む」で、**ファイルにある質問だけ**を、共有の回答に上書きできます。
+- 確かめたのは、手元（`oshiete host dev`）の実サーバーと実際の Chrome です。**実際の Cloudflare での大量（200 ファイル）の取り込みは、確かめていません。** 手順は [docs/deploy.md](docs/deploy.md#4-4-オフラインの回答をホストに集める取り込み) です。
+
 
 ### 以前のデプロイを更新する
 
@@ -435,6 +444,7 @@ node skills/oshiete/oshiete.js stop --root /tmp/try; rm -rf /tmp/try
 | `host init` / `host deploy` / `host dev` | ホスト型：`oshiete-host/` を作る／Cloudflare にデプロイする（`--auth access --access-team … --access-aud …` で、管理者のログインを Cloudflare Access に）／手元で試す |
 | `host publish <survey.json> --share distribute\|collaborate [--access password\|invite]` | アンケートを、ホストに公開（更新）する。URL とパスワードが出る。`distribute`＝配布、`collaborate`＝共同回答、`--access invite`＝招待（URL もパスワードも出ない。`host invite add` で招待者を足す） |
 | `host status` / `host pull <id>` | 一覧と人数／回答を、回答ファイル（と CSV）にして取り出す |
+| `host import <id> <file…> [--dry-run]` | オフラインで集まった回答ファイル（`.md`・`.json`）を、配布（パスワード）のアンケートの回答として取り込む（匿名の 1 件ずつ。同じファイルは増えない）。`--dry-run` で、報告だけ |
 | `host export <id> [--html] [-o file] [--force]` | 公開済みの定義（`intent` つき）、または `--html`＝オフライン用の単体 HTML を、手元へ取り出す |
 | `host invite add\|list\|reissue\|revoke\|remove\|expire\|rename <id> …` | 招待モード：招待者を足す（URL は `--out` のファイルにだけ）・一覧・URL の再発行・取り消し・削除・期限の変更・名前の変更 |
 | `host key add\|list\|delete` | MCP の API キー：作る（秘密は `--out` のファイルにだけ。権限 `--scope full\|read`・期限 `--days`／`--expires`）・一覧・削除（すぐ無効）。使い方は [docs/mcp.md](docs/mcp.md) |

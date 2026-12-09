@@ -415,3 +415,18 @@ API キーの作成直後と、招待 URL の追加・再発行の直後の表�
 | `host dev` の実動作：公開（invite）→ 招待者の追加 → API キー → MCP `oshiete_list_invites` → 管理 API（認証なし・キーは 401）→ `host invite list`・`help host invite` | 変更前と同じ結果 |
 
 気づいたこと（未対応）：CLI の `key.ts` が、キー名の検査に `invite-names`（招待者の名前の検査）を使っている（管理画面で直した依存の向きと同じ）。調査の分析は静的な読み取りで、循環 import の網羅検査は `app/test/architecture.test.ts` に任せている。
+
+### 2026-12-09：回答ファイルの取り込み（0.8.0）
+
+オフラインの HTML で集まった回答ファイル（`.md`・`.json`）を、ホストのアンケートに取り込める。(A) 管理者の取り込み（管理画面「回答一覧」のモーダル・`oshiete host import`・`POST /api/admin/surveys/:id/import`）。(B) 共同回答でも、回答者の画面の「回答ファイルを読み込む」が使える。
+
+| 確認 | 結果 |
+|---|---|
+| `pnpm build` → `typecheck` → `lint` → `test` → `test:e2e` | 問題なし。vitest 1352 件・e2e 102 件（新規：取り込み 16＋`host dev` 1＋リポジトリ契約 2×3＋CLI 12＋管理画面 11＋共同回答 6＋e2e 1） |
+| `host dev`＋CLI：`host import --dry-run`（4 ファイル） | 取り込む 2・取り込めない 2（`.csv`＝拡張子、別のアンケート＝`surveyMismatch`）。何も書かない |
+| 取り込み → もう一度 | 1 回目 `imported: 2`・2 回目 `duplicates: 2`（増えない）。`host status` の回答者は 2 人・提出 2 |
+| 実 Chrome：管理画面の回答一覧に [回答ファイルを取り込む]。選ぶと、プレビュー（重複・取り込めない〔理由〕）。`imp_…` の回答に「取り込み」の印 | 目視 |
+| 共同回答のアンケートを実 Chrome で開き、「回答ファイルを読み込む」→ 確認（「上書きされる質問は 13 問です」）→「読み込む」 | 部屋に、`匿名` の回答が入った（`/api/s/<id>/room`） |
+| 共同回答・招待のアンケートに `host import` | `409 import-unsupported` |
+
+確認していない範囲：実際の Cloudflare での 200 ファイルの取り込み、D1 の 1 回の `batch` に載るサイズ（約 1MB×200 件）、Safari・Firefox、ドラッグ＆ドロップの実機、招待のアンケートへの取り込み（未対応）。

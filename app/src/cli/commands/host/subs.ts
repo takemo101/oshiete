@@ -8,6 +8,7 @@ export const HOST_SUBS = [
   'status',
   'pull',
   'export',
+  'import',
   'close',
   'hide',
   'open',
