@@ -448,7 +448,14 @@ const WRITE_TOOLS: readonly Tool[] = [
             : await hideSurvey(ctx.core, id);
       if (!changed.ok) return fromError(first(changed.errors));
       await notifyRoomChanged(ctx.rooms, changed.value);
-      return done({ ok: true, ...publishState(changed.value, ctx.core.clock.now()) });
+      const state = publishState(changed.value, ctx.core.clock.now());
+      return done({
+        ok: true,
+        ...state,
+        ...(state.status === 'open' && state.effectiveStatus !== 'open'
+          ? { note: '期限が過ぎているので、回答者は、まだ参照のみです。oshiete_set_deadline で、期限を直してください' }
+          : {}),
+      });
     },
   }),
   tool({

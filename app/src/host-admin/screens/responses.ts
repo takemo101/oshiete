@@ -69,8 +69,11 @@ function answerItem(a: DocAnswer): HTMLElement {
 const importedChip = (row: ResponseRow): HTMLElement | false =>
   isImportedResponse(row.rid) && el('span', { class: 'chip chip-neutral' }, icon('file', 14), '取り込み');
 
-/** 1 件の回答（回答の中身は、回答者のデータ：すべて文字として出す） */
-export function renderResponseDetail(row: ResponseRow, remove: () => void): HTMLElement {
+/** 共同回答は、管理画面から消せない（部屋のリセットは、作っていない。`DELETE …/responses/room` は `response-not-found`） */
+const ROOM_KEEP_NOTE = '共同回答は、管理画面から削除できません。やり直すときは、新しい ID で、公開し直してください。';
+
+/** 1 件の回答（回答の中身は、回答者のデータ：すべて文字として出す）。`remove` がなければ、削除の操作は出さず、理由を出す */
+export function renderResponseDetail(row: ResponseRow, remove: (() => void) | undefined): HTMLElement {
   const contributors = contributorsLabel(row.contributors);
   const answered = row.doc.answers.filter((a) => a.status === 'answered').length;
   return el(
@@ -89,15 +92,17 @@ export function renderResponseDetail(row: ResponseRow, remove: () => void): HTML
         el('span', { class: 'meta-item' }, `回答者の名前（本人の入力）：${row.doc.respondentName}`),
     ),
     el('dl', { class: 'qas' }, ...row.doc.answers.map(answerItem)),
-    el(
-      'div',
-      { class: 'actions' },
-      on(
-        el('button', { type: 'button', class: 'btn outline danger-outline' }, icon('trash', 16), 'この回答を削除'),
-        'click',
-        remove,
-      ),
-    ),
+    remove === undefined
+      ? el('p', { class: 'muted' }, ROOM_KEEP_NOTE)
+      : el(
+          'div',
+          { class: 'actions' },
+          on(
+            el('button', { type: 'button', class: 'btn outline danger-outline' }, icon('trash', 16), 'この回答を削除'),
+            'click',
+            remove,
+          ),
+        ),
   );
 }
 
@@ -121,18 +126,12 @@ export async function mountResponses(
   const nameOf = (row: ResponseRow): string => row.name ?? row.rid;
   const askDelete = (row: ResponseRow, opener: () => HTMLElement | null | undefined): void =>
     openConfirm({
-      heading: collaborative ? '共同回答を削除する' : `回答 ${nameOf(row)} を削除する`,
-      warning: collaborative
-        ? 'みんなで書いた共同回答を削除します。元に戻せません。'
-        : 'この回答を削除します。元に戻せません。',
+      heading: `回答 ${nameOf(row)} を削除する`,
+      warning: 'この回答を削除します。元に戻せません。',
       expected: undefined,
       actionLabel: '削除する',
       run: () => ctx.client.deleteResponse(id, row.rid),
-      done: () =>
-        ctx.navigate(
-          { kind: 'responses', id },
-          collaborative ? '共同回答を削除しました。' : `回答 ${nameOf(row)} を削除しました。`,
-        ),
+      done: () => ctx.navigate({ kind: 'responses', id }, `回答 ${nameOf(row)} を削除しました。`),
       host,
       opener,
     });
@@ -142,8 +141,11 @@ export async function mountResponses(
     const detail =
       row === undefined
         ? emptyState('この回答は、見つかりません', '削除されたかもしれません。')
-        : renderResponseDetail(row, () =>
-            askDelete(row, () => host.querySelector<HTMLElement>('.card .danger-outline')),
+        : renderResponseDetail(
+            row,
+            collaborative
+              ? undefined
+              : () => askDelete(row, () => host.querySelector<HTMLElement>('.card .danger-outline')),
           );
     host.replaceChildren(
       header,
@@ -192,7 +194,7 @@ export async function mountResponses(
         'div',
         { class: 'response-actions' },
         el('a', { class: 'btn outline sm', href: hrefOf({ kind: 'response', id, rid: row.rid }) }, '見る'),
-        deleteButton,
+        !collaborative && deleteButton,
       ),
     );
   };
@@ -204,7 +206,7 @@ export async function mountResponses(
         { class: 'muted import-note' },
         isInvite(summary)
           ? '招待のアンケートには、回答ファイルを取り込めません。回答は、招待した本人の URL から、記名で集まります。'
-          : '共同回答には、管理画面から回答ファイルを取り込めません。共有の回答は、回答者の画面から読み込みます。',
+          : `共同回答には、管理画面から回答ファイルを取り込めません。共有の回答は、回答者の画面から読み込みます。${ROOM_KEEP_NOTE}`,
       );
     }
     const button = el(
@@ -235,7 +237,9 @@ export async function mountResponses(
           'まだ、回答がありません',
           summary !== undefined && isInvite(summary)
             ? '招待した人が提出すると、名前つきで、ここに並びます。'
-            : '回答者に URL とパスワードを伝えると、ここに並びます。',
+            : summary?.hasPassword === false
+              ? '回答者に URL を伝えると、ここに並びます。'
+              : '回答者に URL とパスワードを伝えると、ここに並びます。',
         )
       : el('ul', { class: 'stack-list' }, ...rows.map(rowOf));
   const importNode = importRow();

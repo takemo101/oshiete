@@ -11,6 +11,7 @@ import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
 import { inviteActions } from '../parts/invite-actions';
 import { openAddInvites } from '../parts/invite-add';
+import { redrawKeepingFocus } from '../parts/keep-focus';
 import { skeleton } from '../parts/loading';
 import { menuButton } from '../parts/menu';
 import { statusChip } from '../parts/status-chip';
@@ -76,13 +77,16 @@ export async function mountInvites(host: HTMLElement, ctx: AdminContext, id: str
 
   // ---------- 一覧（読み込みと再描画は、この画面が持つ） ----------
   async function reload(): Promise<void> {
-    const result = await ctx.client.invitees(id);
+    // 統計のタイル（招待・未開封・回答中・提出済み）は、一覧と同じ時点のものに、そろえる
+    const [result, summaries] = await Promise.all([ctx.client.invitees(id), ctx.client.listSurveys()]);
+    const fresh = summaries.ok ? summaries.value.find((s) => s.id === id) : undefined;
+    if (fresh !== undefined) host.querySelector('.survey-head')?.replaceWith(surveyHeader(id, fresh, 'invites', ctx));
     if (!result.ok) {
       listHost.replaceChildren(failurePanel(firstFailure(result.errors), () => void reload()));
       return;
     }
     rows = result.value;
-    drawList();
+    redrawKeepingFocus(listHost, 'data-invite', drawList, () => addButton);
   }
   const actions = inviteActions({
     ctx,
@@ -129,7 +133,9 @@ export async function mountInvites(host: HTMLElement, ctx: AdminContext, id: str
           menuButton(`「${invitee.name}」のそのほかの操作`, [
             { label: '期限を変える', icon: 'expired', run: () => actions.setExpiry(invitee) },
             { label: '名前を直す', icon: 'edit', run: () => actions.rename(invitee) },
-            { label: '取り消し', icon: 'ban', run: () => actions.revoke(invitee) },
+            ...(invitee.status === 'revoked'
+              ? []
+              : [{ label: '取り消し', icon: 'ban' as const, run: () => actions.revoke(invitee) }]),
             { label: '削除…', icon: 'trash', danger: true, run: () => actions.remove(invitee) },
           ]),
         ),

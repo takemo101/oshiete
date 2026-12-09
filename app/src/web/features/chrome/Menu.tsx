@@ -1,8 +1,8 @@
-// ヘッダの「メニュー」：書き出し・読み込み（直せるとき）・回答の確認・最初からやり直す（共同回答は、出さない）。外側のクリック・Esc で閉じる。
+// ヘッダの「メニュー」：書き出し・読み込み（直せるとき。共同回答も）・回答の確認・最初からやり直す（直せるとき。共同回答は、出さない）。外側のクリック・Esc で閉じる。
 import { useEffect, useRef, useState } from 'react';
 import { definitionFileName, definitionText } from '../../definition';
 import { useApp, useAppStore } from '../../store/context';
-import { editable, isAi, isCollaborative } from '../../store/derive';
+import { canReset, editable, isAi } from '../../store/derive';
 import { downloadText } from '../export/files';
 import { usePickAnswersFile } from '../export/import-file';
 import { confirmReset } from '../screens/confirm-reset';
@@ -13,7 +13,7 @@ export function Menu() {
   const screen = useApp((s) => s.screen);
   const ai = useApp(isAi);
   const canEdit = useApp(editable);
-  const collaborative = useApp(isCollaborative); // 共同回答は、1 つの回答を、みんなで持つ：読み込みは、共有の回答の、ファイルにある質問だけの上書き。やり直しは、出さない
+  const canRestart = useApp(canReset);
   const pickFile = usePickAnswersFile();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -84,7 +84,7 @@ export function Menu() {
           const { survey } = store.getState();
           downloadText(definitionFileName(survey), definitionText(survey), 'application/json;charset=utf-8');
         })}
-        {canEdit && !collaborative ? (
+        {canRestart ? (
           <>
             <hr />
             {item('最初からやり直す', () => void confirmReset(store), 'danger')}

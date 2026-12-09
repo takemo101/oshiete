@@ -38,6 +38,8 @@ export interface SurveySummary {
   /** 回答者から見た状態（期限切れは `closed`） */
   readonly effectiveStatus: Status;
   readonly expired: boolean;
+  /** 参照のみのとき、回答者に出す一言（なければ空） */
+  readonly closeMessage: string;
   readonly deadline: string | null;
   readonly hash: string;
   readonly hasPassword: boolean;
@@ -100,6 +102,7 @@ function parseSurveySummary(v: unknown): SurveySummary | undefined {
   const createdAt = asString(v.createdAt);
   const updatedAt = asString(v.updatedAt);
   const respondents = parseCounts(v.respondents);
+  const closeMessage = v.closeMessage === undefined || v.closeMessage === null ? '' : asString(v.closeMessage);
   // 古い応答（access なし）は、password
   const access = v.access === undefined ? 'password' : oneOf(ACCESSES, v.access);
   const invites = v.invites === undefined ? undefined : parseInviteCounts(v.invites);
@@ -115,6 +118,7 @@ function parseSurveySummary(v: unknown): SurveySummary | undefined {
     hash === undefined ||
     typeof v.hasPassword !== 'boolean' ||
     typeof v.expired !== 'boolean' ||
+    closeMessage === undefined ||
     createdAt === undefined ||
     updatedAt === undefined ||
     respondents === undefined
@@ -130,6 +134,7 @@ function parseSurveySummary(v: unknown): SurveySummary | undefined {
     status,
     effectiveStatus,
     expired: v.expired,
+    closeMessage,
     deadline,
     hash,
     hasPassword: v.hasPassword,

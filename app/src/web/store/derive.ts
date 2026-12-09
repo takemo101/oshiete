@@ -60,9 +60,9 @@ export const isHost = (s: Pick<AppState, 'link'>): boolean => s.link?.host != nu
 /** AI モード（ローカルのサーバーと、AI の往復をする） */
 export const isAi = (s: Pick<AppState, 'link'>): boolean => s.link !== null && s.link.host === null;
 
-/** 「AI に送る」を押せる：AI モードで、送っている最中でなく、送る内容（未送信の質問）がある（必須が残っていても送れる） */
+/** 「AI に送る」を押せる：AI モードで、直せる状態（AI が終えたあとでない）で、送っている最中でなく、送る内容（未送信の質問）がある（必須が残っていても送れる） */
 export const canSendToAi = (s: Pick<AppState, 'link' | 'unsent'>): boolean =>
-  isAi(s) && s.link !== null && !s.link.submitting && s.unsent.length > 0;
+  isAi(s) && editable(s) && s.link !== null && !s.link.submitting && s.unsent.length > 0;
 
 /** ホスト型の「完了」（提出）を押せる：直せる状態で、送っている最中でなく、必須が満たされていて、入力の形も正しい */
 export const canSubmit = (s: Pick<AppState, 'link' | 'missing' | 'invalid'>): boolean =>
@@ -116,6 +116,9 @@ export const bodyOf = (sheet: AnswerSheet): SheetBody => ({
 
 /** 共同回答（ホスト型で、1 つの回答を、全員で編集する） */
 export const isCollaborative = (s: Pick<AppState, 'room'>): boolean => s.room !== null;
+
+/** 「最初からやり直す」の入口（メニュー・導入）を出す：直せるとき。共同回答は、1 つの回答を、みんなで持つので、出さない。読み込みの入口は、`editable`（共同回答も） */
+export const canReset = (s: Pick<AppState, 'link' | 'room'>): boolean => editable(s) && !isCollaborative(s);
 
 /** 参加者の一覧（自分を含める：サーバーが、まだ、自分を数えていないときも）。`me`＝自分 */
 export function participantsOf(

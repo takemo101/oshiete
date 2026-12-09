@@ -316,18 +316,19 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
   });
 
   /* ---------- 回答者：入る ---------- */
-  /** クッキーの署名・対象・期間が正しければ、その中身（パスワードの版は、見ない：呼ぶ側が決める） */
-  const passOf = async (c: Context, sid: SurveyId): Promise<Pass | undefined> => {
-    const token = getCookie(c, passCookieName(sid));
+  /** クッキーの署名・対象・期間が正しく、このアンケートを作ったあとに発行されたものなら、その中身（パスワードの版は、見ない：呼ぶ側が決める）。削除して同じ ID で公開し直したアンケートは、別のアンケート：以前のクッキーは、入口（パスワード）を通さない */
+  const passOf = async (c: Context, survey: Pick<StoredSurvey, 'id' | 'createdAt'>): Promise<Pass | undefined> => {
+    const token = getCookie(c, passCookieName(survey.id));
     if (token === undefined) return undefined;
     const pass = await signer.verify(token, nowMs());
-    return pass?.sid === sid ? pass : undefined;
+    return pass?.sid === survey.id && pass.iat >= Date.parse(survey.createdAt) ? pass : undefined;
   };
   const issuePass = async (c: Context, survey: StoredSurvey, pid: Pid): Promise<void> => {
     const token = await signer.sign({ sid: survey.id, pid, pv: survey.passwordVersion, iat: nowMs() });
     setCookie(c, passCookieName(survey.id), token, {
       httpOnly: true,
-      secure: true,
+      // https のときだけ（手元の http〔host dev〕では、Safari が Secure のクッキーを受けない。Workers は常に https）
+      secure: new URL(c.req.url).protocol === 'https:',
       // Lax：他サイト（メール・Slack）のリンクから開いても、入ったままにする。書き込みは、独自のヘッダーと Origin の検査で守る
       sameSite: 'Lax',
       path: '/',
@@ -400,14 +401,13 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
       if (entry === undefined) return c.html(invitePromptPage(), 200, { 'content-security-policy': PLAIN_CSP });
       return servePage(c, entry.survey, { kind: 'invite', name: entry.invite.name });
     }
-    let pass = await passOf(c, id);
-    if (pass?.pv !== survey.passwordVersion) pass = undefined;
-    if (pass === undefined) {
+    const before = await passOf(c, survey);
+    if (before?.pv !== survey.passwordVersion) {
       if (survey.passwordHash !== null) {
         return c.html(gatePage(survey, null), 200, { 'content-security-policy': PLAIN_CSP });
       }
-      // パスワードなし：URL を知っていれば入れる。匿名の ID だけを、クッキーで渡す
-      await issuePass(c, survey, newPid(deps.random));
+      // パスワードなし：URL を知っていれば入れる。匿名の ID だけを、クッキーで渡す。パスワードを外した（版が上がった）あとも、以前の ID（署名が正しいクッキー）を引き継ぐ：自分の回答に戻れる
+      await issuePass(c, survey, before?.pid ?? newPid(deps.random));
     }
     return servePage(c, survey, { kind: 'anonymous' });
   });
@@ -465,7 +465,7 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
       return notFoundHtml(c);
     }
     // 以前の ID（署名が正しいクッキー）があれば引き継ぐ：パスワードを変えたあとも、自分の回答に戻れる
-    const before = await passOf(c, id);
+    const before = await passOf(c, unlocked.value);
     await issuePass(c, unlocked.value, before?.pid ?? newPid(deps.random));
     return asJson ? c.json({ ok: true }) : c.redirect(`/s/${id}`, 303);
   });
@@ -488,7 +488,7 @@ export function createHostApp(deps: HostDeps): Hono<AppEnv> {
       await next();
       return;
     }
-    const pass = await passOf(c, id);
+    const pass = await passOf(c, survey);
     if (pass === undefined || pass.pv !== survey.passwordVersion) {
       return c.json({ ok: false, error: '認証が必要です（パスワードを入力してください）' }, 401);
     }

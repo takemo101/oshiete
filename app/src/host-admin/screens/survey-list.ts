@@ -17,6 +17,7 @@ import { openConfirm } from '../parts/confirm-modal';
 import { copyUrlButton } from '../parts/copy-url-button';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
+import { redrawKeepingFocus } from '../parts/keep-focus';
 import { skeleton } from '../parts/loading';
 import { menuButton } from '../parts/menu';
 import { statusChip } from '../parts/status-chip';
@@ -112,7 +113,8 @@ export async function mountSurveyList(host: HTMLElement, ctx: AdminContext): Pro
       return;
     }
     surveys = result.value;
-    draw();
+    // 削除などのあと、押したカードが消えても、フォーカスは、一覧の頭（見出し）へ戻す
+    redrawKeepingFocus(body, 'data-survey', draw, () => host.querySelector<HTMLElement>('h2'));
   };
   const finish = (message: string): void => {
     ctx.toast(message);
@@ -192,7 +194,7 @@ export async function mountSurveyList(host: HTMLElement, ctx: AdminContext): Pro
       body.replaceChildren(
         emptyState(
           'まだ、アンケートがありません',
-          'アンケートの JSON を選んで公開すると、回答者に渡す URL とパスワードを作ります。',
+          'アンケートの JSON を選んで公開すると、回答者に渡す URL を作ります（配布・共同回答は、パスワードも作ります）。',
           el(
             'a',
             { class: 'btn primary', href: hrefOf({ kind: 'publish' }) },

@@ -5,7 +5,7 @@ import { type AnswerEntry, buildAnswersDoc, invalidOf, isAnswerable, problemOf, 
 import { Md } from '../../markdown/Md';
 import { plainText } from '../../markdown/render';
 import { useApp, useAppStore } from '../../store/context';
-import { editable, isAi, isHost } from '../../store/derive';
+import { editable, isAi, isCollaborative, isHost } from '../../store/derive';
 import { STATUS_LABEL, StatusIcon } from '../chrome/icons';
 import { cardIdOf } from '../question/anchors';
 
@@ -93,6 +93,7 @@ export function ReviewScreen() {
   const canEdit = useApp(editable);
   const ai = useApp(isAi);
   const host = useApp(isHost);
+  const collaborative = useApp(isCollaborative);
   const waiting = link?.waiting === true;
   const finishLabel = ai ? '「AI に送る」' : '「完了」';
 
@@ -111,7 +112,7 @@ export function ReviewScreen() {
       <p className="lead">
         {!canEdit
           ? host
-            ? 'このアンケートは、参照のみです。あなたの回答は、見るだけです（書き出しは、右上のメニューからできます）。'
+            ? `このアンケートは、参照のみです。${collaborative ? 'みんなの回答' : 'あなたの回答'}は、見るだけです（書き出しは、右上のメニューからできます）。`
             : 'このアンケートは終了しました。回答は、見るだけです（書き出しは、右上のメニューからできます）。'
           : waiting
             ? 'AI に送った回答です。直したいところがあれば、直せます（直した回答は、次に送るときに含まれます）。'

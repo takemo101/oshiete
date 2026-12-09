@@ -12,6 +12,7 @@ import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
 import { openFormModal } from '../parts/form-modal';
 import { issuedKeySecret } from '../parts/issued-key';
+import { redrawKeepingFocus } from '../parts/keep-focus';
 import { skeleton } from '../parts/loading';
 import { nameProblem } from '../parts/name-rule';
 import { showSecret } from '../parts/secret-modal';
@@ -138,7 +139,7 @@ export async function mountKeys(host: HTMLElement, ctx: AdminContext): Promise<v
       return;
     }
     rows = result.value;
-    drawList();
+    redrawKeepingFocus(listHost, 'data-key', drawList, () => createButton);
   }
 
   function rowOf(key: ApiKey): HTMLElement {
@@ -203,7 +204,7 @@ export async function mountKeys(host: HTMLElement, ctx: AdminContext): Promise<v
       rows.length === 0
         ? emptyState(
             'まだ、API キーがありません',
-            '上のフォームで作ると、AI から、この画面のアンケートを操作できます。',
+            '「API キーを作る」で作ると、AI から、この画面のアンケートを操作できます。',
           )
         : el('ul', { class: 'stack-list' }, ...rows.map(rowOf)),
     );

@@ -90,6 +90,41 @@ export async function mountSettings(host: HTMLElement, ctx: AdminContext, id: st
     );
   }
   const label = statusLabel(survey);
+  const passwordLead = (s: SurveySummary): string =>
+    s.hasPassword
+      ? 'いまは、パスワードがあります。'
+      : 'いまは、パスワードがありません（URL を知っていれば、誰でも入れます）。';
+  const passwordCard = isInvite(survey)
+    ? undefined
+    : section(
+        'パスワード',
+        passwordLead(survey),
+        passwordPanel(survey, ctx, (password, noPassword) => {
+          void refreshPassword();
+          if (password === undefined) {
+            ctx.toast(
+              noPassword ? 'パスワードなしにしました（URL を知っていれば、入れます）。' : 'パスワードを変えました。',
+            );
+            return;
+          }
+          openSecret(
+            {
+              host,
+              opener: () => host.querySelector<HTMLElement>('form[aria-label$="のパスワード"] button[type="submit"]'),
+            },
+            issuedPasswordSecret({ heading: `「${survey.title}」のパスワードを変えました`, password }, ctx),
+          );
+        }),
+      );
+  /** パスワードを変えたあと：頭の「パスワードあり／なし」と、節の説明を、いまの状態にそろえる（モーダルは、そのまま） */
+  async function refreshPassword(): Promise<void> {
+    const fresh = await ctx.client.listSurveys();
+    const now = fresh.ok ? fresh.value.find((s) => s.id === id) : undefined;
+    if (now === undefined) return;
+    host.querySelector('.survey-head')?.replaceWith(surveyHeader(id, now, 'settings', ctx));
+    const lead = passwordCard?.querySelector('.setting-lead');
+    if (lead) lead.textContent = passwordLead(now);
+  }
   host.replaceChildren(
     header,
     el(
@@ -100,41 +135,17 @@ export async function mountSettings(host: HTMLElement, ctx: AdminContext, id: st
         `いまは「${label.text}」：${label.meaning}。`,
         statusPanel(survey, ctx, (message) => ctx.navigate({ kind: 'settings', id }, message)),
       ),
-      isInvite(survey)
-        ? section(
-            'パスワード',
-            '招待では、パスワードは使いません。',
-            el(
-              'a',
-              { class: 'btn outline', href: hrefOf({ kind: 'invites', id }) },
-              icon('mail', 16),
-              '招待者を管理する',
-            ),
-          )
-        : section(
-            'パスワード',
-            survey.hasPassword
-              ? 'いまは、パスワードがあります。'
-              : 'いまは、パスワードがありません（URL を知っていれば、誰でも入れます）。',
-            passwordPanel(survey, ctx, (password, noPassword) => {
-              if (password === undefined) {
-                ctx.toast(
-                  noPassword
-                    ? 'パスワードなしにしました（URL を知っていれば、入れます）。'
-                    : 'パスワードを変えました。',
-                );
-                return;
-              }
-              openSecret(
-                {
-                  host,
-                  opener: () =>
-                    host.querySelector<HTMLElement>('form[aria-label$="のパスワード"] button[type="submit"]'),
-                },
-                issuedPasswordSecret({ heading: `「${survey.title}」のパスワードを変えました`, password }, ctx),
-              );
-            }),
+      passwordCard ??
+        section(
+          'パスワード',
+          '招待では、パスワードは使いません。',
+          el(
+            'a',
+            { class: 'btn outline', href: hrefOf({ kind: 'invites', id }) },
+            icon('mail', 16),
+            '招待者を管理する',
           ),
+        ),
       !isInvite(survey) &&
         section(
           '回答用の URL',
