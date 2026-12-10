@@ -391,6 +391,41 @@ D1 の表：`surveys`（上の項目。`definition` は JSON 文字列）・`res
 
 **書き出し**：「設定」タブの「書き出し」カードと、一覧の「…」メニューに、「定義（JSON）をダウンロード」「HTML（オフライン用）をダウンロード」（上の `definition`・`html` を呼ぶ。管理者の認証つき）。
 
+### 回答の見せ方（`AnswerView`）
+
+回答の表示は、**文字の塊ではなく、種類ごとの見せ方のモデル**を、画面が描く。回答者の「回答の確認」画面（`app/src/web/features/review/`）と、管理画面の「回答の詳細」（`app/src/host-admin/parts/`）が、**同じモデル**を使う。
+
+- **モデル**（`app/src/shared/answers/view.ts`。純粋）：`AnswerView` は、次の 10 種の和型。選択肢の id → ラベルの解決・値の検査・色の決めは、**モデルを作る側で済ませる**（画面が、文字列を読み解かない）。
+
+| `kind` | 質問の種類 | 中身 |
+| --- | --- | --- |
+| `chips` | single・multi | `items: {label, other}[]`・`multiple`・`other`（「その他」に書いた内容） |
+| `bool` | yesno | `value`・`label`・`tone`（`positive`＝はい／`neutral`＝いいえ。画面は、色だけでなく ✓・✕ と文字も出す） |
+| `meter` | scale | `min`・`max`・`value`・`position`（0〜1）・`valueLabel`・`minLabel`・`maxLabel` |
+| `ranking` | rank | `ranked`（順位の順）・`rest`（順位をつけなかった項目） |
+| `shares` | allocate | `unit`・`total`（合計の目標）・`sum`（配分の合計）・`items: {label, swatch, value, ratio}[]`（`swatch`＝色の番号 0〜5。凡例・棒・行で同じ色） |
+| `table` | matrix | `columns`・`rows: {label, cells}[]`・`multiple` |
+| `list` | list | `items` |
+| `quote` | text | `text`（書かれた文字を、そのまま。Markdown としては読まない） |
+| `scalar` | number・date | `text`・`unit`（date は `2025年4月1日（火）`。実在しない日付は入力のまま） |
+| `compare` | compare | `chosen`・`opinions: {option, text}[]`（案名つき）・`pins: {where, text, x, y}[]`（`where`＝「案 A・画像 2」） |
+
+- **`QuestionKind.view(q, e): AnswerView | null`**（`app/src/shared/survey/kinds/*.ts`）：質問の種類の登録簿の型に含まれる。**足し忘れは、コンパイルエラー**。`info` は `null`。見せる中身がなければ（未回答・わからない・答えたくない・条件で非表示）`null`。`answerViewOf(q, e)`（`view-of.ts`）が呼ぶ。
+- **`entryViewOf(q, e)`**（`entry-view.ts`）：回答 1 件の、画面に出す全体：`{id, status, statusLabel, tone（ok｜warn｜danger｜muted）, body（AnswerView｜null）, comment, problem}`。`problem`＝途中の理由（入力の誤りは、その理由）。サーバーの `AnswersDoc` からも、画面の回答シートから作った `buildAnswersDoc` からも、同じ形で作れる。`entryViewsOf(survey, doc)` が、回答ファイルの順に、質問ごとに作る（定義にない質問・答えない質問は、含めない）。種類の見せ方が作れないとき（外から来た値が合わない）は、書き出した文字（`text`）を `quote` として見せる。
+- **変えないもの**：`textOf`・`markdown`・回答ファイルの形式・CSV。互換のため。
+
+**回答者の確認画面**：質問ごとの行に、状態・`body` の描画・補足・途中の理由を出す。一覧の上に、**要約**（回答 n / m 問・未回答・必須の未回答〔直せるときだけ〕）と、**「未回答・途中だけ表示」のトグル**（隠している件数を `role="status"` で言う）。**モード（オフライン・AI・配布・招待・共同回答）で分岐しない**、同じ部品。見せ方の表は、[ui-design.md](ui-design.md#回答の見せ方確認画面管理画面の回答の詳細)。
+
+**管理画面の「回答の詳細」**：
+
+- 一覧の行の「見る」で、**モーダル**（大きめ：`lg`）が開く。上に、回答者（共同回答・招待の名前・匿名の ID）・状態（提出済み／途中）・取り込みの印・更新と提出の時刻・「n / m 問に回答」・書いた人（共同回答）・回答者の名前（本人の入力）。本文は、**質問ごとのカード**（節の見出し・番号・題・状態・回答のビュー・補足・途中の理由）。
+- 下に、**前の回答・次の回答**（`←`・`→` のキーでも。同じダイアログの中身を差し替える）・この回答を削除（確認つき。**共同回答では出さない**）・閉じる。
+- URL は、見ている回答に追従する：`#/s/<id>/responses/<rid>`（そのまま開ける。閉じると `#/s/<id>/responses`）。
+- **回答一覧**の行：題つきの抜粋（2 行）と「n / m 問」。**集計**の自由記述：引用（取り込み・招待の名前つき）。
+- **縮退**：定義が読めない・質問が見つからないときは、題と、書き出された文字（`text`）だけを出す。
+
+**確かめたこと**：自動テスト（`app/test/shared/answer-view.test.ts`・`app/e2e/review.spec.ts` ほか）と、実際の Chrome（幅 1180・390・320、ライト・ダーク）で、全 13 種のフィクスチャを目視。**未確認**：印刷の実機の見た目・色覚・実際のキーボード操作でのフォーカストラップ。
+
 ### CLI（ホスト型）
 設定：`<root>/.oshiete/host.json`（`{url, user, auth}`。コミットしない。`auth` がない古いファイルは、`basic` として動く。`access` では `user` は使わない）。**`basic`：管理者のパスワードは、環境変数 `OSHIETE_HOST_PASSWORD`**（保存しない）。**`access`：Access のサービストークンを、環境変数 `OSHIETE_HOST_ACCESS_CLIENT_ID`・`OSHIETE_HOST_ACCESS_CLIENT_SECRET` で渡す**（保存しない・出力しない。Basic のヘッダーは付けない）。`--url`・`--user`・`--auth` で上書きできる（`auth` の既定は、`host.json` の `auth`、なければ `basic`）。
 | コマンド | 内容 |

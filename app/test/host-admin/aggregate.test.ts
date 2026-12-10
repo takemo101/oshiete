@@ -76,3 +76,26 @@ describe('集計', () => {
     expect(within(root).getByRole('alert')).toHaveTextContent('集計できません');
   });
 });
+
+describe('集計の自由記述：引用の形', () => {
+  test('取り込んだ回答（rid が imp_）には、「取り込み」の印。長い文は折りたたみ、文字のまま', async () => {
+    const long = `<b onclick=alert(1)>${'長い感想。'.repeat(80)}`;
+    const imported = {
+      ...aggregate,
+      questions: aggregate.questions.map((q, i) =>
+        i === 0 ? { ...q, texts: [{ respondent: 'imp_0123', kind: 'answer', text: long }, ...q.texts] } : q,
+      ),
+    };
+    const { fetch } = fakeFetch(
+      route('GET', '/api/admin/surveys', json([survey()])),
+      route('GET', '/api/admin/surveys/cafe/aggregate', json(imported)),
+    );
+    const { root } = await mount(fetch, '#/s/cafe/aggregate');
+    const quotes = [...root.querySelectorAll<HTMLElement>('[data-question="q1"] .quote')];
+    expect(quotes[0]).toHaveTextContent('取り込み');
+    expect(quotes[1]).not.toHaveTextContent('取り込み');
+    expect(quotes[0]?.querySelector('.av-quote')).toHaveClass('is-folded');
+    expect(quotes[0]?.querySelector('b')).toBeNull();
+    expect(quotes[0]?.textContent).toContain('<b onclick=alert(1)>');
+  });
+});

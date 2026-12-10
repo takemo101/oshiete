@@ -26,5 +26,6 @@ export const infoKind: QuestionKind<InfoQuestion> = {
   fits: () => false,
   extras: () => NO_EXTRAS,
   markdown: () => null,
+  view: () => null,
   seconds: (q) => Math.min(60, 5 + Math.ceil(q.description.length / 25)),
 };

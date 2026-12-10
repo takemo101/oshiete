@@ -570,7 +570,7 @@ describe('確認画面', () => {
     return found(document.querySelector<HTMLElement>('.rv-item'), '確認画面の行');
   };
 
-  it('選んだ案の名前と、「意見 n 件・ピン n 件」が出る', () => {
+  it('選んだ案の名前・案ごとの意見（案の名前つき）・ピンの場所と本文が出る（件数だけにしない）', () => {
     const { store } = setup();
     act(() => store.getState().setValue(DESIGN, 'a'));
     give(store, {
@@ -578,21 +578,32 @@ describe('確認画面', () => {
       pins: [pin('a', 0, 10, 20, 'ここ'), pin('c', 0, 80, 80, 'そこ')],
     });
     const row = within(review(store));
-    expect(row.getByText('案 A')).toBeInTheDocument();
-    expect(row.getByText('意見 2 件・ピン 2 件')).toBeInTheDocument();
+    expect(row.getByRole('list', { name: '選んだ案' })).toHaveTextContent('案 A');
+    const opinions = within(row.getByRole('region', { name: '案ごとの意見' }));
+    expect(opinions.getByText('案 A')).toBeInTheDocument();
+    expect(opinions.getByText('良い')).toBeInTheDocument();
+    expect(opinions.getByText('案 C')).toBeInTheDocument();
+    expect(opinions.getByText('惜しい')).toBeInTheDocument();
+    expect(opinions.queryByText('案 B')).toBeNull(); // 空白だけの意見は、出さない
+    const pins = within(row.getByRole('region', { name: 'ピン付きコメント' }));
+    expect(pins.getByText('ここ')).toBeInTheDocument();
+    expect(pins.getByText('そこ')).toBeInTheDocument();
+    expect(pins.getByText(/^案 A・/)).toBeInTheDocument();
   });
 
   it('選んでいなくても、意見・ピンがあれば出る（片方だけなら、その片方だけ）', () => {
     const { store } = setup();
     give(store, { notes: { b: '選ばないが、書いた' } });
-    expect(within(review(store)).getByText('意見 1 件')).toBeInTheDocument();
-    expect(within(review(store)).queryByText(/ピン/)).toBeNull();
+    const row = within(review(store));
+    expect(row.getByText('選ばないが、書いた')).toBeInTheDocument();
+    expect(row.queryByRole('region', { name: 'ピン付きコメント' })).toBeNull();
+    expect(row.queryByRole('list', { name: '選んだ案' })).toBeNull();
   });
 
   it('意見もピンもなければ、その行は出ない', () => {
     const { store } = setup();
     act(() => store.getState().setValue(DESIGN, 'a'));
-    expect(within(review(store)).queryByText(/件/)).toBeNull();
+    expect(within(review(store)).queryByRole('region')).toBeNull(); // 意見・ピンの欄が出ない
   });
 });
 

@@ -5,7 +5,7 @@ import { type ImportReport, parseImportReport } from './api/import';
 import { type Invitee, type IssuedInvite, parseInvitees, parseIssuedList, parseReissued } from './api/invites';
 import { type ApiKey, type CreatedKey, type KeyScope, parseApiKeys, parseCreatedKey } from './api/keys';
 import { isRecord, parseAck } from './api/parse';
-import { parseResponses, type ResponseRow } from './api/responses';
+import { parseResponses, type ResponseSet } from './api/responses';
 import {
   type Access,
   type PasswordResult,
@@ -82,7 +82,8 @@ export interface AdminClient {
   open(id: string, deadline: string | null | undefined): Promise<ApiResult<true>>;
   deleteSurvey(id: string): Promise<ApiResult<true>>;
   aggregate(id: string): Promise<ApiResult<AggregateResult>>;
-  responses(id: string): Promise<ApiResult<readonly ResponseRow[]>>;
+  /** 回答の一覧と、管理者の定義（回答を、質問の種類ごとに見せるため） */
+  responses(id: string): Promise<ApiResult<ResponseSet>>;
   deleteResponse(id: string, rid: string): Promise<ApiResult<true>>;
   /** 回答ファイル（`.md`・`.json`）を、匿名の回答として取り込む（配布＋パスワードのアンケートだけ） */
   importAnswers(id: string, request: ImportRequest): Promise<ApiResult<ImportReport>>;

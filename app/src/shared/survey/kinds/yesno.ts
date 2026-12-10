@@ -3,7 +3,7 @@ import { isString } from '../../json';
 import { invariant } from '../../result';
 import { IssueCollector } from '../issues';
 import type { YesNoQuestion } from '../types';
-import { NO_EXTRAS, type QuestionKind } from './kind';
+import { hasValue, NO_EXTRAS, type QuestionKind } from './kind';
 import { choiceMarkdown, choiceState, choiceText } from './single';
 import { readingSeconds } from './timing';
 
@@ -30,5 +30,11 @@ export const yesNoKind: QuestionKind<YesNoQuestion> = {
   fits: (q, value) => q.options.some((o) => o.id === value),
   extras: () => NO_EXTRAS,
   markdown: choiceMarkdown,
+  view(q, e) {
+    const o = hasValue(e) ? q.options.find((x) => x.id === e.value) : undefined;
+    return o
+      ? { kind: 'bool', value: o.id === 'yes', label: o.label, tone: o.id === 'yes' ? 'positive' : 'neutral' }
+      : null;
+  },
   seconds: (q) => 8 + readingSeconds(q),
 };

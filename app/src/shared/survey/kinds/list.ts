@@ -3,7 +3,7 @@ import { asList, isInteger, isString } from '../../json';
 import { IssueCollector } from '../issues';
 import type { ListQuestion } from '../types';
 import { integerField, stringField } from './fields';
-import { NO_EXTRAS, type QuestionKind } from './kind';
+import { hasValue, NO_EXTRAS, type QuestionKind } from './kind';
 import { readingSeconds } from './timing';
 
 /** 空でない項目だけ（前後の空白は除く） */
@@ -49,5 +49,9 @@ export const listKind: QuestionKind<ListQuestion> = {
   fits: (_q, value) => Array.isArray(value) && value.every(isString),
   extras: () => NO_EXTRAS,
   markdown: (_q, e) => (e.status === 'answered' || e.status === 'partial' ? (e.text ?? '').split('\n') : null),
+  view(_q, e) {
+    const list = hasValue(e) ? (asList(e.value) ?? []).filter(isString) : [];
+    return list.length > 0 ? { kind: 'list', items: list } : null;
+  },
   seconds: (q) => 60 + readingSeconds(q),
 };

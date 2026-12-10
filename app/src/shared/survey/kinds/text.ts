@@ -4,7 +4,7 @@ import { isString, pick } from '../../json';
 import { IssueCollector } from '../issues';
 import type { TextQuestion } from '../types';
 import { integerField, stringField } from './fields';
-import { NO_EXTRAS, type QuestionKind } from './kind';
+import { hasValue, NO_EXTRAS, type QuestionKind } from './kind';
 import { readingSeconds } from './timing';
 
 const INPUT_TYPES = ['text', 'email', 'tel', 'url'] as const;
@@ -86,5 +86,6 @@ export const textKind: QuestionKind<TextQuestion> = {
     const text = e.text ?? '';
     return text.includes('\n') || q.multiline ? quote(text) : [`**${text}**`];
   },
+  view: (_q, e) => (hasValue(e) && e.text ? { kind: 'quote', text: e.text } : null),
   seconds: (q) => (q.multiline ? 120 : 40) + readingSeconds(q),
 };

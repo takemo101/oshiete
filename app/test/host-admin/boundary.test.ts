@@ -12,7 +12,8 @@ describe('応答の parse（境界）', () => {
   test('見本は、通る', () => {
     expect(parseSurveyList([survey()])).toHaveLength(1);
     expect(parseAggregate(aggregate)?.questions).toHaveLength(5);
-    expect(parseResponses(responses)).toHaveLength(2);
+    expect(parseResponses(responses)?.rows).toHaveLength(2);
+    expect(parseResponses(responses)?.survey?.title).toBe('カフェの感想');
   });
 
   test('形の違うものは、一部だけ拾わず、全体を断る', () => {
@@ -29,6 +30,13 @@ describe('応答の parse（境界）', () => {
     ).toBeUndefined();
     expect(parseResponses({ responses: [{ rid: 'a', status: 'other' }] })).toBeUndefined();
     expect(parseResponses(null)).toBeUndefined();
+    // 回答の中身（回答ファイルの形）でないものも、断る
+    expect(parseResponses({ responses: [{ ...responses.responses[0], doc: { answers: [] } }] })).toBeUndefined();
+  });
+
+  test('定義が読めなくても、回答の一覧は読める（回答は、文字で出す）', () => {
+    expect(parseResponses({ ...responses, survey: { id: 'cafe' } })?.survey).toBeUndefined();
+    expect(parseResponses({ ...responses, survey: undefined })?.rows).toHaveLength(2);
   });
 });
 

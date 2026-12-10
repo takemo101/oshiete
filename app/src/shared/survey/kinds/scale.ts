@@ -1,7 +1,7 @@
 import { asList, isInteger, isString, pick } from '../../json';
 import { IssueCollector } from '../issues';
 import type { ScaleQuestion } from '../types';
-import { NO_EXTRAS, type QuestionKind } from './kind';
+import { hasValue, NO_EXTRAS, type QuestionKind } from './kind';
 import { readingSeconds } from './timing';
 
 const STYLES = ['buttons', 'stars', 'slider'] as const;
@@ -66,6 +66,23 @@ export const scaleKind: QuestionKind<ScaleQuestion> = {
     }
     if (ends.length) lines.push(`（${ends.join('、')}）`);
     return lines;
+  },
+  view(q, e) {
+    const v = e.value;
+    if (!hasValue(e) || !isInteger(v) || v < q.min || v > q.max) return null;
+    const minLabel = q.labels ? q.labels[0] : q.minLabel;
+    const maxLabel = q.labels ? q.labels[q.labels.length - 1] : q.maxLabel;
+    const valueLabel = q.labels ? q.labels[v - q.min] : v === q.max ? q.maxLabel : v === q.min ? q.minLabel : undefined;
+    return {
+      kind: 'meter',
+      min: q.min,
+      max: q.max,
+      value: v,
+      position: (v - q.min) / (q.max - q.min),
+      valueLabel,
+      minLabel,
+      maxLabel,
+    };
   },
   seconds: (q) => 10 + readingSeconds(q),
 };

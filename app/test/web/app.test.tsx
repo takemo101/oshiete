@@ -117,8 +117,11 @@ describe('導入 → ページ → 確認 → 完了', () => {
     expect(button('完了')).toBeDisabled();
     const item = main().getByText('困りごと').closest('li');
     if (!item) throw new Error('確認の行がありません');
-    expect(within(item).getByText('転記、遅い')).toBeInTheDocument();
-    expect(within(item).getByText('補足：補足の文')).toBeInTheDocument();
+    expect(within(item).getByText('転記')).toBeInTheDocument(); // 選んだ選択肢は、チップごと
+    expect(within(item).getByText('遅い')).toBeInTheDocument();
+    expect(within(item).getByText('2 件')).toBeInTheDocument();
+    expect(within(item).getByText('補足')).toBeInTheDocument(); // 補足のラベル
+    expect(within(item).getByText('補足の文')).toBeInTheDocument(); // 引用
     expect(within(item).getByText('回答済み')).toBeInTheDocument();
     await user.click(main().getByRole('button', { name: /Q1　何で管理/ }));
     expect(main().getByRole('heading', { name: '何で管理していますか？' })).toBeInTheDocument();
