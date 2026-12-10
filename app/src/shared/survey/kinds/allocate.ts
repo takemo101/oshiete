@@ -1,7 +1,8 @@
+import { SWATCH_COUNT } from '../../answers/view';
 import { isInteger, isObject, isString } from '../../json';
 import { IssueCollector } from '../issues';
 import type { AllocateQuestion } from '../types';
-import { NO_EXTRAS, type QuestionKind } from './kind';
+import { hasValue, NO_EXTRAS, type QuestionKind } from './kind';
 import { parseOptions } from './options';
 import { readingSeconds } from './timing';
 
@@ -65,6 +66,25 @@ export const allocateKind: QuestionKind<AllocateQuestion> = {
     if (e.status !== 'answered' && e.status !== 'partial') return null;
     const v = isObject(e.value) ? e.value : {};
     return q.options.map((o) => `- ${o.label}：${v[o.id] || 0}${q.unit}`);
+  },
+  view(q, e) {
+    if (!hasValue(e)) return null;
+    const v = shares(q, e.value);
+    const sum = totalOf(v);
+    if (sum === 0) return null;
+    const whole = Math.max(q.total, sum);
+    return {
+      kind: 'shares',
+      unit: q.unit,
+      total: q.total,
+      sum,
+      items: q.options.map((o, i) => ({
+        label: o.label,
+        swatch: i % SWATCH_COUNT,
+        value: v[o.id] ?? 0,
+        ratio: (v[o.id] ?? 0) / whole,
+      })),
+    };
   },
   seconds: (q) => 60 + readingSeconds(q),
 };

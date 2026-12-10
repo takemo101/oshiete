@@ -4,7 +4,7 @@ import { isFiniteNumber } from '../../json';
 import { IssueCollector } from '../issues';
 import type { NumberQuestion } from '../types';
 import { numberField, stringField } from './fields';
-import { NO_EXTRAS, type QuestionKind } from './kind';
+import { hasValue, NO_EXTRAS, type QuestionKind } from './kind';
 import { readingSeconds } from './timing';
 
 /** 範囲の言い方（下限・上限の、あるほうだけ） */
@@ -46,5 +46,9 @@ export const numberKind: QuestionKind<NumberQuestion> = {
   fits: (_q, value) => typeof value === 'number',
   extras: () => NO_EXTRAS,
   markdown: (_q, e) => (e.status === 'answered' || e.status === 'partial' ? boldLines(e) : null),
+  view: (q, e) =>
+    hasValue(e) && isFiniteNumber(e.value)
+      ? { kind: 'scalar', text: String(e.value), unit: q.unit || undefined }
+      : null,
   seconds: (q) => 15 + readingSeconds(q),
 };

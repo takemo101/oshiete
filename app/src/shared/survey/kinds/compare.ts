@@ -7,7 +7,7 @@ import { asList, isString, pick } from '../../json';
 import { IssueCollector } from '../issues';
 import { parsePreview, pinWhere } from '../preview';
 import type { CompareQuestion, Option } from '../types';
-import type { EntryExtras, QuestionKind } from './kind';
+import { type EntryExtras, hasValue, type QuestionKind } from './kind';
 import { optionIds, parseOptions, parseRecommendation } from './options';
 
 /** 案の数（最小・最大） */
@@ -130,6 +130,15 @@ export const compareKind: QuestionKind<CompareQuestion> = {
       });
     }
     return lines;
+  },
+  view(q, e) {
+    const chosen = hasValue(e) ? chosenOf(q, e.value).map((id) => labelOf(q.options, id)) : [];
+    const opinions = q.options.flatMap((o) =>
+      e.notes?.[o.id] ? [{ option: o.label, text: e.notes[o.id] ?? '' }] : [],
+    );
+    const pins = (e.pins ?? []).map((p) => ({ where: pinWhere(q, p), text: p.text, x: p.x, y: p.y }));
+    if (chosen.length === 0 && opinions.length === 0 && pins.length === 0) return null;
+    return { kind: 'compare', chosen, opinions, pins };
   },
   seconds: (q) => 45 + Math.min(60, Math.ceil(q.description.length / 20)),
 };

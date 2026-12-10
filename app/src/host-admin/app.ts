@@ -76,6 +76,7 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
     mcpUrl: `${env.window.location.origin}/mcp`,
     toast: toaster.show,
     respondentUrl: (id) => `${env.window.location.origin}/s/${encodeURIComponent(id)}`,
+    replaceRoute: (route) => env.window.history.replaceState(null, '', hrefOf(route)),
     navigate: (route, message) => {
       pendingNotice = message;
       const hash = hrefOf(route);
@@ -127,7 +128,9 @@ export function mountAdmin(root: HTMLElement, env: AdminEnvironment): AdminApp {
     else keysLink.removeAttribute('aria-current');
     main.replaceChildren(page);
     pending = Promise.resolve(mountRoute(route, page)).then(() => {
-      if (mine === generation) page.querySelector<HTMLElement>('h2')?.focus();
+      // モーダルが開いていれば（URL から開いた回答の詳細）、そちらが、フォーカスを持つ
+      if (mine === generation && page.querySelector('dialog[open]') === null)
+        page.querySelector<HTMLElement>('h2')?.focus();
     });
   }
 

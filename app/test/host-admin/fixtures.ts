@@ -76,8 +76,48 @@ export const aggregate = {
   ],
 };
 
+/** 回答ファイル（AnswersDoc）の形で、1 件分を作る（サーバーが返す `doc` と同じ） */
+export const answersDoc = (
+  answers: readonly Record<string, unknown>[],
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> => ({
+  format: 'oshiete.answers/1',
+  survey: { id: 'cafe', title: 'カフェの感想', round: 1, hash: 'h1' },
+  status: 'complete',
+  progress: {
+    total: answers.length,
+    requiredMissing: 0,
+    answered: answers.length,
+    unknown: 0,
+    declined: 0,
+    partial: 0,
+    unanswered: 0,
+    skipped: 0,
+  },
+  exportedAt: '2026-12-03T10:00:00.000Z',
+  answers,
+  ...extra,
+});
+
+/** 管理者の定義（`/responses` の応答に入っている） */
+export const cafeDefinition = {
+  id: 'cafe',
+  title: 'カフェの感想',
+  sections: [
+    {
+      id: 'main',
+      title: '基本',
+      questions: [
+        { id: 'q1', type: 'single', title: 'よく飲むのは？', options: ['コーヒー', '紅茶'] },
+        { id: 'q5', type: 'text', title: '自由記述' },
+        { id: 'q6', type: 'text', title: '未回答の質問' },
+      ],
+    },
+  ],
+};
+
 export const responses = {
-  survey: 'cafe',
+  survey: cafeDefinition,
   hash: 'h1',
   share: 'distribute',
   responses: [
@@ -86,29 +126,38 @@ export const responses = {
       status: 'submitted',
       updatedAt: '2026-12-03T10:00:00.000Z',
       submittedAt: '2026-12-03T10:00:00.000Z',
-      doc: {
-        format: 'oshiete.answers/1',
-        respondent: { name: '<i>匿名</i>' },
-        answers: [
-          { id: 'q1', type: 'single', question: 'よく飲むのは？', status: 'answered', text: 'コーヒー' },
+      doc: answersDoc(
+        [
+          {
+            id: 'q1',
+            section: '基本',
+            type: 'single',
+            question: 'よく飲むのは？',
+            status: 'answered',
+            value: 'o1',
+            text: 'コーヒー',
+          },
           {
             id: 'q5',
+            section: '基本',
             type: 'text',
             question: '自由記述',
             status: 'answered',
+            value: '<img src=x onerror=alert(1)>',
             text: '<img src=x onerror=alert(1)>',
             comment: '<u>補足</u>',
           },
-          { id: 'q6', type: 'text', question: '未回答の質問', status: 'unanswered' },
+          { id: 'q6', section: '基本', type: 'text', question: '未回答の質問', status: 'unanswered' },
         ],
-      },
+        { respondent: { name: '<i>匿名</i>' } },
+      ),
     },
     {
       rid: 'ef56ab78',
       status: 'partial',
       updatedAt: '2026-12-03T11:00:00.000Z',
       submittedAt: null,
-      doc: { answers: [] },
+      doc: answersDoc([], { status: 'partial' }),
     },
   ],
 };

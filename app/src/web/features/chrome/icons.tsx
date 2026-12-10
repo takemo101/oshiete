@@ -135,15 +135,8 @@ export const TipIcon = () => (
   </Icon>
 );
 
-/** 状態ごとの、読み上げ・ツールチップ・確認画面の文字（印は、下の `StatusIcon`） */
-export const STATUS_LABEL: Readonly<Record<AnswerStatus, string>> = {
-  answered: '回答済み',
-  partial: '途中',
-  unknown: 'わからない',
-  declined: '答えたくない',
-  unanswered: '未回答',
-  skipped: '対象外',
-};
+/** 状態ごとの、読み上げ・ツールチップ・確認画面の文字（印は、下の `StatusIcon`）。文字の決めは shared（管理画面と同じ） */
+export { STATUS_LABEL } from '../../../shared';
 
 /** 質問の状態（回答済み＝塗りつぶしのチェック・途中＝半分・わからない＝？・答えたくない＝−・未回答＝細い丸・対象外＝点）。色は、親の `st-*` が決める */
 export function StatusIcon({ status }: { readonly status: AnswerStatus }) {

@@ -3,7 +3,7 @@ import type { Answer } from '../../answers/types';
 import { asList, isInteger, isString } from '../../json';
 import { IssueCollector } from '../issues';
 import type { RankQuestion } from '../types';
-import { NO_EXTRAS, type QuestionKind } from './kind';
+import { hasValue, NO_EXTRAS, type QuestionKind } from './kind';
 import { optionIds, parseOptions } from './options';
 import { readingSeconds } from './timing';
 
@@ -56,6 +56,17 @@ export const rankKind: QuestionKind<RankQuestion> = {
     const rest = q.options.filter((o) => !order.includes(o.id)).map((o) => o.label);
     if (rest.length) lines.push('', `（順位をつけなかった項目：${rest.join('、')}）`);
     return lines;
+  },
+  view(q, e) {
+    if (!hasValue(e)) return null;
+    const ids = (asList(e.value) ?? []).filter(isString).filter((id, i, all) => all.indexOf(id) === i);
+    const order = ids.filter((id) => q.options.some((o) => o.id === id));
+    if (order.length === 0) return null;
+    return {
+      kind: 'ranking',
+      ranked: order.map((id) => labelOf(q.options, id)),
+      rest: q.options.filter((o) => !order.includes(o.id)).map((o) => o.label),
+    };
   },
   seconds: (q) => 45 + readingSeconds(q),
 };

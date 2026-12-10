@@ -3,7 +3,7 @@ import { asList, isString, pick } from '../../json';
 import { IssueCollector } from '../issues';
 import type { MultiQuestion, Option } from '../types';
 import { integerField } from './fields';
-import { NO_EXTRAS, type QuestionKind } from './kind';
+import { hasValue, NO_EXTRAS, type QuestionKind } from './kind';
 import { optionIds, otherText, parseAllowOther, parseOptions, parseRecommendation } from './options';
 import { choiceMarkdown } from './single';
 import { readingSeconds } from './timing';
@@ -66,5 +66,14 @@ export const multiKind: QuestionKind<MultiQuestion> = {
   },
   extras: () => NO_EXTRAS,
   markdown: choiceMarkdown,
+  view(q, e) {
+    if (!hasValue(e)) return null;
+    const items = (asList(e.value) ?? []).flatMap((id) => {
+      const o = q.options.find((x) => x.id === id);
+      return o ? [{ label: o.label, other: o.other === true }] : [];
+    });
+    if (items.length === 0) return null;
+    return { kind: 'chips', items, multiple: true, other: items.some((i) => i.other) && e.other ? e.other : undefined };
+  },
   seconds: (q) => 25 + readingSeconds(q),
 };

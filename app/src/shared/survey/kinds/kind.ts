@@ -1,6 +1,7 @@
 // 質問の種類ごとの振る舞い（docs/design-principles.md の 3）。種類ごとに 1 ファイルで実装し、`kinds/index.ts` の登録簿に並べる。
 // 種類を足して実装を忘れると、登録簿の型で、コンパイルが通らない。
 import type { Answer, AnswerEntry, AnswerValue, ValueState } from '../../answers/types';
+import type { AnswerView } from '../../answers/view';
 import type { JsonObject } from '../../json';
 import type { Result } from '../../result';
 import type { WarningSink } from '../issues';
@@ -38,8 +39,13 @@ export interface QuestionKind<Q extends Question> {
   extras(q: Q, a: Answer | undefined): EntryExtras;
   /** 回答ファイル（.md）の、回答の行。書く内容がない（値も意見もない）ときは null */
   markdown(q: Q, e: AnswerEntry): string[] | null;
+  /** 画面に見せる形（確認画面・管理画面の回答の詳細）。見せる中身がなければ null。選択肢の id → ラベルの解決は、ここで済ませる */
+  view(q: Q, e: AnswerEntry): AnswerView | null;
   /** 答えるのにかかる秒数の見込み（質問文の読む時間を含む） */
   seconds(q: Q): number;
 }
 
 export const NO_EXTRAS: EntryExtras = {};
+
+/** 値のある回答（答えた・途中）か。`view` が、見せる中身を持つ条件の 1 つ */
+export const hasValue = (e: AnswerEntry): boolean => e.status === 'answered' || e.status === 'partial';

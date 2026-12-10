@@ -13,6 +13,7 @@ export {
 } from './aggregate';
 export { encodeCsv, toCSV } from './csv';
 export { ANSWERS_FORMAT, buildAnswersDoc } from './doc';
+export { type EntryTone, type EntryView, entryViewOf, entryViewsOf, STATUS_LABEL } from './entry-view';
 export { parseAnswersDoc, parseAnswersFile } from './file';
 export { type EntryFit, type Fit, fitOf } from './fit';
 export { type Followup, followupDefinition } from './followup';
@@ -31,3 +32,6 @@ export {
   statusOf,
 } from './status';
 export type * from './types';
+export type * from './view';
+export { SWATCH_COUNT } from './view';
+export { answerViewOf } from './view-of';

@@ -63,13 +63,12 @@ describe('回答一覧', () => {
     );
     const { root, app } = await mount(fetch, '#/s/cafe/responses');
     await goto(app, '#/s/cafe/responses/ef56ab78');
-    const trigger = within(root).getByRole('button', { name: 'この回答を削除' });
-    await user.click(trigger);
+    await user.click(within(root).getByRole('button', { name: 'この回答を削除' }));
     const dialog = within(await within(root).findByRole('dialog', { name: /を削除する/ }));
     expect(dialog.getByRole('button', { name: 'やめる' })).toHaveFocus();
     await user.click(dialog.getByRole('button', { name: 'やめる' }));
-    expect(root.querySelector('dialog')).toBeNull();
-    expect(trigger).toHaveFocus();
+    expect(root.querySelectorAll('dialog')).toHaveLength(1); // 詳細は、開いたまま
+    expect(within(root).getByRole('button', { name: 'この回答を削除' })).toHaveFocus();
     expect(calls.filter((c) => c.method === 'DELETE')).toEqual([]);
   });
 

@@ -3,7 +3,7 @@ import type { Answer } from '../../answers/types';
 import { asList, isFilled, isObject, isString } from '../../json';
 import { IssueCollector } from '../issues';
 import type { MatrixQuestion } from '../types';
-import { NO_EXTRAS, type QuestionKind } from './kind';
+import { hasValue, NO_EXTRAS, type QuestionKind } from './kind';
 import { optionIds, parseOptions } from './options';
 import { readingSeconds } from './timing';
 
@@ -87,6 +87,20 @@ export const matrixKind: QuestionKind<MatrixQuestion> = {
       lines.push(`| ${mdCell(r.label)} | ${q.columns.map((c) => (set.has(c.id) ? '**●**' : '')).join(' | ')} |`);
     }
     return lines;
+  },
+  view(q, e) {
+    if (!hasValue(e) || !isObject(e.value)) return null;
+    const v = cells(e.value);
+    const rows = q.rows.map((r) => {
+      const x = v[r.id];
+      const picked = isFilled(x) ? (asList(x) ?? [x]).map((y) => String(y)) : [];
+      return {
+        label: r.label,
+        cells: picked.filter((id) => q.columns.some((c) => c.id === id)).map((id) => labelOf(q.columns, id)),
+      };
+    });
+    if (rows.every((r) => r.cells.length === 0)) return null;
+    return { kind: 'table', columns: q.columns.map((c) => c.label), rows, multiple: q.multiple };
   },
   seconds: (q) => 15 * q.rows.length + readingSeconds(q),
 };

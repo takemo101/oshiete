@@ -1,9 +1,10 @@
 import { checkLine } from '../../answers/lines';
 import type { Answer, AnswerEntry, ValueState } from '../../answers/types';
+import type { AnswerView } from '../../answers/view';
 import { isString, pick } from '../../json';
 import { IssueCollector } from '../issues';
 import type { Option, SingleQuestion, YesNoQuestion } from '../types';
-import { NO_EXTRAS, type QuestionKind } from './kind';
+import { hasValue, NO_EXTRAS, type QuestionKind } from './kind';
 import { optionIds, otherText, parseAllowOther, parseOptions, parseRecommendation } from './options';
 import { readingSeconds } from './timing';
 
@@ -36,6 +37,19 @@ export const choiceMarkdown = (q: { readonly options: readonly Option[] }, e: An
   });
 };
 
+/** 選んだ選択肢（単一）：選択肢にない id は、見せない */
+export const choiceView = (q: { readonly options: readonly Option[] }, e: AnswerEntry): AnswerView | null => {
+  if (!hasValue(e)) return null;
+  const o = q.options.find((x) => x.id === e.value);
+  if (!o) return null;
+  return {
+    kind: 'chips',
+    items: [{ label: o.label, other: o.other === true }],
+    multiple: false,
+    other: o.other && e.other ? e.other : undefined,
+  };
+};
+
 export const singleKind: QuestionKind<SingleQuestion> = {
   answerable: true,
   recommendable: true,
@@ -58,5 +72,6 @@ export const singleKind: QuestionKind<SingleQuestion> = {
   fits: (q, value) => isString(value) && optionIds(q.options).has(value),
   extras: () => NO_EXTRAS,
   markdown: choiceMarkdown,
+  view: choiceView,
   seconds: (q) => 15 + readingSeconds(q),
 };

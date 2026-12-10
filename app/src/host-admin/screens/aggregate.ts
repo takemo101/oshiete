@@ -4,7 +4,9 @@ import type { SurveySummary } from '../api/survey';
 import type { AdminContext } from '../context';
 import { formatNumber } from '../datetime';
 import { el, on } from '../element';
-import { answerStatusLabel, isCollaborative, isInvite } from '../labels';
+import { icon } from '../icons';
+import { answerStatusLabel, isCollaborative, isImportedResponse, isInvite } from '../labels';
+import { quoteText } from '../parts/answer-view';
 import { barRow, heatTable, histogram } from '../parts/charts';
 import { emptyState } from '../parts/empty-state';
 import { failurePanel, firstFailure } from '../parts/failure-banner';
@@ -135,6 +137,8 @@ function matrix(q: QuestionAggregate): HTMLElement | undefined {
 
 interface Quote {
   readonly who: string;
+  /** 回答ファイルから取り込んだ回答（`rid` が `imp_`）：印を添える */
+  readonly imported: boolean;
   readonly tag: string;
   readonly text: string;
 }
@@ -148,8 +152,14 @@ function quotes(title: string, items: readonly Quote[]): HTMLElement | undefined
     el(
       'li',
       i < INITIAL_TEXTS ? { class: 'quote' } : { class: 'quote', hidden: true },
-      el('p', { class: 'quote-text' }, q.text),
-      el('p', { class: 'quote-by' }, q.tag !== '' && el('span', { class: 'tag' }, q.tag), el('span', {}, q.who)),
+      quoteText(q.text),
+      el(
+        'p',
+        { class: 'quote-by' },
+        q.tag !== '' && el('span', { class: 'tag' }, q.tag),
+        el('span', {}, q.who),
+        q.imported && el('span', { class: 'chip chip-neutral' }, icon('file', 14), '取り込み'),
+      ),
     ),
   );
   const rest = items.length - INITIAL_TEXTS;
@@ -226,17 +236,28 @@ export function renderQuestion(q: QuestionAggregate, index: number, style: Respo
     q.values.length > 0 ? el('ul', { class: 'chips' }, ...q.values.map((v) => el('li', {}, v))) : undefined,
     quotes(
       '回答（自由記述）',
-      q.texts.map((t) => ({ who: by(t.respondent), tag: KIND_LABEL[t.kind], text: t.text })),
+      q.texts.map((t) => ({
+        who: by(t.respondent),
+        imported: isImportedResponse(t.respondent),
+        tag: KIND_LABEL[t.kind],
+        text: t.text,
+      })),
     ),
     quotes(
       '案ごとの意見',
-      q.notes.map((x) => ({ who: by(x.respondent), tag: x.optionLabel, text: x.text })),
+      q.notes.map((x) => ({
+        who: by(x.respondent),
+        imported: isImportedResponse(x.respondent),
+        tag: x.optionLabel,
+        text: x.text,
+      })),
     ),
     quotes(
       'ピン',
       q.pins.map((x) => ({
         who: by(x.respondent),
-        tag: [x.optionLabel, x.where].filter((s) => s !== '').join('・'),
+        imported: isImportedResponse(x.respondent),
+        tag: x.where.startsWith(x.optionLabel) ? x.where : [x.optionLabel, x.where].filter((s) => s !== '').join('・'),
         text: x.text,
       })),
     ),

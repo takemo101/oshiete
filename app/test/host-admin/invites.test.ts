@@ -2,7 +2,7 @@
 import { waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test } from 'vitest';
-import { INVITEES, invitee, inviteSurvey, survey, URL_A, URL_B } from './fixtures';
+import { answersDoc, INVITEES, invitee, inviteSurvey, survey, URL_A, URL_B } from './fixtures';
 import { type Call, fakeFetch, json, mount, route } from './support';
 
 afterEach(() => {
@@ -516,7 +516,7 @@ describe('パスワードの節・公開の手順・名前の表示', () => {
       status: 'submitted',
       updatedAt: '2026-12-03T10:00:00.000Z',
       submittedAt: '2026-12-03T10:00:00.000Z',
-      doc: { answers: [{ id: 'q1', type: 'single', question: 'Q', status: 'answered', text: 'A' }] },
+      doc: answersDoc([{ id: 'q1', type: 'single', question: 'Q', status: 'answered', text: 'A' }]),
     };
     const { fetch } = fakeFetch(
       listRoute(inviteSurvey()),

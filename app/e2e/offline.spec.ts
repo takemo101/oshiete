@@ -93,7 +93,7 @@ test.describe('sample.survey.json：通しの流れ', () => {
     await page.getByRole('button', { name: '確認へ' }).click();
     await expect(page.getByRole('heading', { name: '回答の確認' })).toBeVisible();
     await expect(page.locator('.rv-a', { hasText: '入力の手間を減らしたい' })).toBeVisible();
-    await expect(page.locator('.rv-a', { hasText: '1. 操作が簡単' })).toBeVisible();
+    await expect(page.locator('.av-ranked li').first()).toHaveText(/^1\s*操作が簡単$/); // 順位のバッジ 1
     expect(errors).toEqual([]);
   });
 

@@ -20984,6 +20984,9 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
+// src/shared/answers/view.ts
+var SWATCH_COUNT = 6;
+
 // src/shared/json.ts
 var isObject2 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var isString = (v) => typeof v === "string";
@@ -21041,6 +21044,7 @@ var formatIssue = (i) => i.path ? `${i.path}: ${i.message}` : i.message;
 
 // src/shared/survey/kinds/kind.ts
 var NO_EXTRAS = {};
+var hasValue = (e) => e.status === "answered" || e.status === "partial";
 
 // src/shared/ids.ts
 var SURVEY_ID_MAX = 48;
@@ -21187,6 +21191,25 @@ var allocateKind = {
     if (e.status !== "answered" && e.status !== "partial") return null;
     const v = isObject2(e.value) ? e.value : {};
     return q.options.map((o) => `- ${o.label}\uFF1A${v[o.id] || 0}${q.unit}`);
+  },
+  view(q, e) {
+    if (!hasValue(e)) return null;
+    const v = shares(q, e.value);
+    const sum = totalOf(v);
+    if (sum === 0) return null;
+    const whole = Math.max(q.total, sum);
+    return {
+      kind: "shares",
+      unit: q.unit,
+      total: q.total,
+      sum,
+      items: q.options.map((o, i) => ({
+        label: o.label,
+        swatch: i % SWATCH_COUNT,
+        value: v[o.id] ?? 0,
+        ratio: (v[o.id] ?? 0) / whole
+      }))
+    };
   },
   seconds: (q) => 60 + readingSeconds(q)
 };
@@ -21358,11 +21381,27 @@ var compareKind = {
     }
     return lines;
   },
+  view(q, e) {
+    const chosen = hasValue(e) ? chosenOf(q, e.value).map((id) => labelOf(q.options, id)) : [];
+    const opinions = q.options.flatMap(
+      (o) => e.notes?.[o.id] ? [{ option: o.label, text: e.notes[o.id] ?? "" }] : []
+    );
+    const pins = (e.pins ?? []).map((p) => ({ where: pinWhere(q, p), text: p.text, x: p.x, y: p.y }));
+    if (chosen.length === 0 && opinions.length === 0 && pins.length === 0) return null;
+    return { kind: "compare", chosen, opinions, pins };
+  },
   seconds: (q) => 45 + Math.min(60, Math.ceil(q.description.length / 20))
 };
 
 // src/shared/survey/kinds/date.ts
 var ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+var WEEKDAYS = ["\u65E5", "\u6708", "\u706B", "\u6C34", "\u6728", "\u91D1", "\u571F"];
+function readableDate(iso) {
+  const [y = 0, m = 0, d = 0] = iso.split("-").map(Number);
+  const at = new Date(Date.UTC(y, m - 1, d));
+  if (at.getUTCFullYear() !== y || at.getUTCMonth() !== m - 1 || at.getUTCDate() !== d) return iso;
+  return `${y}\u5E74${m}\u6708${d}\u65E5\uFF08${WEEKDAYS[at.getUTCDay()]}\uFF09`;
+}
 var dateKind = {
   answerable: true,
   recommendable: false,
@@ -21375,6 +21414,10 @@ var dateKind = {
   fits: (_q, value) => isString(value),
   extras: () => NO_EXTRAS,
   markdown: (_q, e) => e.status === "answered" || e.status === "partial" ? boldLines(e) : null,
+  view(_q, e) {
+    const text = isString(e.value) ? e.value.trim() : "";
+    return hasValue(e) && text ? { kind: "scalar", text: readableDate(text), unit: void 0 } : null;
+  },
   seconds: (q) => 10 + readingSeconds(q)
 };
 
@@ -21399,6 +21442,7 @@ var infoKind = {
   fits: () => false,
   extras: () => NO_EXTRAS,
   markdown: () => null,
+  view: () => null,
   seconds: (q) => Math.min(60, 5 + Math.ceil(q.description.length / 25))
 };
 
@@ -21452,6 +21496,10 @@ var listKind = {
   fits: (_q, value) => Array.isArray(value) && value.every(isString),
   extras: () => NO_EXTRAS,
   markdown: (_q, e) => e.status === "answered" || e.status === "partial" ? (e.text ?? "").split("\n") : null,
+  view(_q, e) {
+    const list4 = hasValue(e) ? (asList(e.value) ?? []).filter(isString) : [];
+    return list4.length > 0 ? { kind: "list", items: list4 } : null;
+  },
   seconds: (q) => 60 + readingSeconds(q)
 };
 
@@ -21531,6 +21579,20 @@ var matrixKind = {
     }
     return lines;
   },
+  view(q, e) {
+    if (!hasValue(e) || !isObject2(e.value)) return null;
+    const v = cells(e.value);
+    const rows = q.rows.map((r) => {
+      const x = v[r.id];
+      const picked = isFilled(x) ? (asList(x) ?? [x]).map((y) => String(y)) : [];
+      return {
+        label: r.label,
+        cells: picked.filter((id) => q.columns.some((c) => c.id === id)).map((id) => labelOf(q.columns, id))
+      };
+    });
+    if (rows.every((r) => r.cells.length === 0)) return null;
+    return { kind: "table", columns: q.columns.map((c) => c.label), rows, multiple: q.multiple };
+  },
   seconds: (q) => 15 * q.rows.length + readingSeconds(q)
 };
 
@@ -21557,6 +21619,17 @@ var choiceMarkdown = (q, e) => {
     return checkLine(on, text);
   });
 };
+var choiceView = (q, e) => {
+  if (!hasValue(e)) return null;
+  const o = q.options.find((x) => x.id === e.value);
+  if (!o) return null;
+  return {
+    kind: "chips",
+    items: [{ label: o.label, other: o.other === true }],
+    multiple: false,
+    other: o.other && e.other ? e.other : void 0
+  };
+};
 var singleKind = {
   answerable: true,
   recommendable: true,
@@ -21578,6 +21651,7 @@ var singleKind = {
   fits: (q, value) => isString(value) && optionIds(q.options).has(value),
   extras: () => NO_EXTRAS,
   markdown: choiceMarkdown,
+  view: choiceView,
   seconds: (q) => 15 + readingSeconds(q)
 };
 
@@ -21634,6 +21708,15 @@ var multiKind = {
   },
   extras: () => NO_EXTRAS,
   markdown: choiceMarkdown,
+  view(q, e) {
+    if (!hasValue(e)) return null;
+    const items2 = (asList(e.value) ?? []).flatMap((id) => {
+      const o = q.options.find((x) => x.id === id);
+      return o ? [{ label: o.label, other: o.other === true }] : [];
+    });
+    if (items2.length === 0) return null;
+    return { kind: "chips", items: items2, multiple: true, other: items2.some((i) => i.other) && e.other ? e.other : void 0 };
+  },
   seconds: (q) => 25 + readingSeconds(q)
 };
 
@@ -21672,6 +21755,7 @@ var numberKind = {
   fits: (_q, value) => typeof value === "number",
   extras: () => NO_EXTRAS,
   markdown: (_q, e) => e.status === "answered" || e.status === "partial" ? boldLines(e) : null,
+  view: (q, e) => hasValue(e) && isFiniteNumber(e.value) ? { kind: "scalar", text: String(e.value), unit: q.unit || void 0 } : null,
   seconds: (q) => 15 + readingSeconds(q)
 };
 
@@ -21719,6 +21803,17 @@ var rankKind = {
     const rest = q.options.filter((o) => !order2.includes(o.id)).map((o) => o.label);
     if (rest.length) lines.push("", `\uFF08\u9806\u4F4D\u3092\u3064\u3051\u306A\u304B\u3063\u305F\u9805\u76EE\uFF1A${rest.join("\u3001")}\uFF09`);
     return lines;
+  },
+  view(q, e) {
+    if (!hasValue(e)) return null;
+    const ids = (asList(e.value) ?? []).filter(isString).filter((id, i, all) => all.indexOf(id) === i);
+    const order2 = ids.filter((id) => q.options.some((o) => o.id === id));
+    if (order2.length === 0) return null;
+    return {
+      kind: "ranking",
+      ranked: order2.map((id) => labelOf(q.options, id)),
+      rest: q.options.filter((o) => !order2.includes(o.id)).map((o) => o.label)
+    };
   },
   seconds: (q) => 45 + readingSeconds(q)
 };
@@ -21783,6 +21878,23 @@ var scaleKind = {
     }
     if (ends.length) lines.push(`\uFF08${ends.join("\u3001")}\uFF09`);
     return lines;
+  },
+  view(q, e) {
+    const v = e.value;
+    if (!hasValue(e) || !isInteger(v) || v < q.min || v > q.max) return null;
+    const minLabel = q.labels ? q.labels[0] : q.minLabel;
+    const maxLabel = q.labels ? q.labels[q.labels.length - 1] : q.maxLabel;
+    const valueLabel = q.labels ? q.labels[v - q.min] : v === q.max ? q.maxLabel : v === q.min ? q.minLabel : void 0;
+    return {
+      kind: "meter",
+      min: q.min,
+      max: q.max,
+      value: v,
+      position: (v - q.min) / (q.max - q.min),
+      valueLabel,
+      minLabel,
+      maxLabel
+    };
   },
   seconds: (q) => 10 + readingSeconds(q)
 };
@@ -21854,6 +21966,7 @@ var textKind = {
     const text = e.text ?? "";
     return text.includes("\n") || q.multiline ? quote(text) : [`**${text}**`];
   },
+  view: (_q, e) => hasValue(e) && e.text ? { kind: "quote", text: e.text } : null,
   seconds: (q) => (q.multiline ? 120 : 40) + readingSeconds(q)
 };
 
@@ -21880,6 +21993,10 @@ var yesNoKind = {
   fits: (q, value) => q.options.some((o) => o.id === value),
   extras: () => NO_EXTRAS,
   markdown: choiceMarkdown,
+  view(q, e) {
+    const o = hasValue(e) ? q.options.find((x) => x.id === e.value) : void 0;
+    return o ? { kind: "bool", value: o.id === "yes", label: o.label, tone: o.id === "yes" ? "positive" : "neutral" } : null;
+  },
   seconds: (q) => 8 + readingSeconds(q)
 };
 
@@ -22358,7 +22475,7 @@ function tally2(statuses) {
 function entryOf(q, sectionTitle, visible, a) {
   const kind = kindOf(q);
   const status3 = visible ? statusOf(q, a) : "skipped";
-  const hasValue = (status3 === "answered" || status3 === "partial") && a !== void 0;
+  const hasValue2 = (status3 === "answered" || status3 === "partial") && a !== void 0;
   const extras = visible && a ? kind.extras(q, a) : {};
   return {
     id: q.id,
@@ -22366,10 +22483,10 @@ function entryOf(q, sectionTitle, visible, a) {
     type: q.type,
     question: q.title,
     status: status3,
-    value: hasValue ? kind.clean(q, a) : void 0,
-    text: hasValue ? kind.textOf(q, a) : void 0,
+    value: hasValue2 ? kind.clean(q, a) : void 0,
+    text: hasValue2 ? kind.textOf(q, a) : void 0,
     invalid: status3 === "partial" ? invalidOf(q, a) ?? void 0 : void 0,
-    other: hasValue && isString(a.other) && a.other.trim() ? a.other.trim() : void 0,
+    other: hasValue2 && isString(a.other) && a.other.trim() ? a.other.trim() : void 0,
     comment: visible && a && isString(a.comment) && a.comment.trim() ? a.comment.trim() : void 0,
     notes: extras.notes,
     pins: extras.pins
@@ -22406,6 +22523,17 @@ function buildAnswersDoc(s, sheet, opts = {}) {
     exportedAt: opts.now || (/* @__PURE__ */ new Date()).toISOString(),
     answers: entries
   };
+}
+
+// src/shared/survey/questions.ts
+var indexes = /* @__PURE__ */ new WeakMap();
+function questionIndex(survey) {
+  let index = indexes.get(survey);
+  if (index === void 0) {
+    index = new Map(survey.questions.map((q) => [q.id, q]));
+    indexes.set(survey, index);
+  }
+  return index;
 }
 
 // src/shared/answers/types.ts
@@ -22528,17 +22656,6 @@ function parsePins(v) {
     });
   }
   return pins;
-}
-
-// src/shared/survey/questions.ts
-var indexes = /* @__PURE__ */ new WeakMap();
-function questionIndex(survey) {
-  let index = indexes.get(survey);
-  if (index === void 0) {
-    index = new Map(survey.questions.map((q) => [q.id, q]));
-    indexes.set(survey, index);
-  }
-  return index;
 }
 
 // src/shared/answers/fit.ts
@@ -29953,7 +30070,7 @@ function lastEventIdOf(header) {
 }
 
 // src/host/embedded.ts
-var EMBEDDED_VERSION = true ? "0.7.6" : "0.0.0-dev";
+var EMBEDDED_VERSION = true ? "0.7.7" : "0.0.0-dev";
 
 // src/server/files.ts
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -34703,7 +34820,7 @@ async function watch(args, ctx) {
 }
 
 // src/cli/version.ts
-var VERSION = true ? "0.7.6" : "0.0.0-dev";
+var VERSION = true ? "0.7.7" : "0.0.0-dev";
 
 // src/cli/help/options.ts
 var ROOT_OPT = {
